@@ -11,6 +11,8 @@ Le diff net affiché est un diff ligne à ligne ordinaire entre la base reconsti
 
 Un tiers peut déplacer du code du Work Item : un même écart tiers supprime alors des lignes et les réinsère à l'identique ailleurs. Ces lignes restent attribuées au Work Item, à condition que chacune n'apparaisse qu'une fois dans la source. Une alerte « code du Work Item déplacé par un tiers » s'affiche dans tous les cas.
 
+Deux options, « Ignorer les espaces » et « Ignorer la casse », s'appliquent à tout le calcul : l'attribution, la base, les chevauchements et le diff affiché. Si elles ne portaient que sur le diff affiché, un tiers qui réindente du code du Work Item le lui retirerait quand même. Dans les littéraux, les espaces et la casse comptent toujours, parce qu'ils changent ce que le programme affiche ou écrit. Les deux options sont désactivées à chaque ouverture.
+
 ## Considered Options
 
 - **Annuler les change sets intermédiaires par fusion 3-way**, comme un `git revert`, en partant de l'Avant n : écarté. La fusion part en conflit dès qu'un écart tiers touche des lignes du Work Item. Il faudrait alors trancher ces conflits arbitrairement, justement là où la revue a besoin d'y voir clair.
