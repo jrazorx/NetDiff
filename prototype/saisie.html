@@ -1,0 +1,1024 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE NetDiff — parcours de saisie</title>
+<!--
+  PROTOTYPE JETABLE. Ne pas déployer, ne pas reprendre tel quel.
+  Question : quel parcours de saisie pour NetDiff ?
+  Cinq variantes structurellement différentes sur cette seule page, choisies par ?variant=A|B|C|D|E
+  ou par la barre flottante en bas (flèches ← → du clavier aussi).
+  Ouvrir par double-clic (file://). Aucune ressource réseau : la CSP ci-dessus l'interdit (ADR-0002).
+  Données : COBOL synthétique généré dans la page. Le diff net est une maquette : on juge le parcours, pas l'algorithme.
+  La barre flottante n'existe que dans ce fichier : il n'y a pas de build de production à protéger.
+-->
+<style>
+:root{
+  --bg:#f5f6f8; --panel:#fff; --line:#d8dce3; --line2:#e9ecf1; --ink:#1c2330; --mut:#667085; --mut2:#98a2b3;
+  --acc:#2457d6; --acc-bg:#eaf0ff; --ok:#16794a; --ok-bg:#e7f5ee;
+  --add:#e3f4e8; --add-ink:#11663a; --add-strong:#bfe6cb; --del:#fce9e8; --del-ink:#a1261c; --del-strong:#f6c6c2;
+  --ov:#e8710a; --ov-bg:#fff1e3; --warn:#9a4a00; --warn-bg:#fff5e6;
+  --mono:ui-monospace,"Cascadia Mono","Cascadia Code",Consolas,"Liberation Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:14px/1.45 var(--sans);color:var(--ink);background:var(--bg)}
+button,input,select,textarea{font:inherit;color:inherit}
+#app{min-height:100%;padding-bottom:72px}
+.top{display:flex;align-items:center;gap:14px;padding:8px 16px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+.top .logo{font-weight:700;letter-spacing:.2px}
+.top .logo small{font-weight:500;color:var(--mut);margin-left:6px}
+.top .wi{display:flex;align-items:center;gap:6px;color:var(--mut)}
+.top .wi input{width:90px;padding:3px 6px;border:1px solid var(--line);border-radius:5px;font-family:var(--mono);color:var(--ink)}
+.top .grow{flex:1}
+.top .logo,.top .wi,.top>.mut{white-space:nowrap;flex:none}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border:1px solid var(--line);background:#fff;border-radius:6px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:#b8c0cc;background:#fafbfc}
+.btn.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.primary:hover{background:#1c48b8}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--mut)}
+.btn.ghost:hover{background:#eef0f3;color:var(--ink)}
+.btn.sm{padding:2px 7px;font-size:12px}
+.btn.big{padding:10px 18px;font-size:15px}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.on{background:var(--acc-bg);border-color:#b9c9f5;color:var(--acc)}
+.seg{display:inline-flex}.seg .btn{border-radius:0}.seg .btn:first-child{border-radius:6px 0 0 6px}.seg .btn:last-child{border-radius:0 6px 6px 0}.seg .btn+.btn{margin-left:-1px}
+.mut{color:var(--mut)} .small{font-size:12px} .mono{font-family:var(--mono)}
+.ovc{color:var(--ov);font-weight:600;white-space:nowrap}
+.stat{font-family:var(--mono);font-size:12px;white-space:nowrap}
+.stat .a{color:var(--add-ink)} .stat .d{color:var(--del-ink)}
+.warn{display:flex;gap:6px;align-items:flex-start;padding:5px 8px;margin-top:6px;border-radius:5px;background:var(--warn-bg);color:var(--warn);font-size:12px;border:1px solid #f3d3a6}
+.note{padding:6px 10px;border-radius:6px;background:#eef2f7;color:#3b4658;font-size:12.5px}
+/* Nom de la source */
+.srcname{font:600 15px var(--mono);padding:3px 7px;border:1px solid transparent;border-radius:5px;background:transparent;width:13ch}
+.srcname:hover,.srcname:focus{border-color:var(--line);background:#fff;outline:none}
+.srcname.todo{border-color:#f0b46b;background:var(--warn-bg)}
+.nb{font-size:11px;padding:1px 6px;border-radius:9px;background:#eef0f3;color:var(--mut);white-space:nowrap}
+.nb.todo{background:var(--warn-bg);color:var(--warn)}
+/* Zone de collage */
+.zone{position:relative;border-radius:7px}
+.zone.empty textarea{display:block;width:100%;height:100%;min-height:64px;resize:none;border:1.5px dashed #b9c2cf;border-radius:7px;background:#fbfcfd;padding:10px;font:13px var(--sans);color:var(--mut);cursor:text}
+.zone.empty textarea:focus{outline:none;border-color:var(--acc);background:#f6f9ff}
+.zone.empty textarea.drag{border-color:var(--acc);background:var(--acc-bg)}
+.zone.empty textarea::placeholder{color:var(--mut)}
+.zone.full{display:flex;align-items:center;gap:8px;padding:7px 9px;border:1px solid #bfe0cd;background:var(--ok-bg);min-height:38px}
+.zone.full .lbl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.zone.full .lbl b{font-family:var(--mono)}
+.zone.full .ck{color:var(--ok);font-weight:700}
+.zone.full .acts{display:flex;gap:2px}
+.zone.full.prec{border-style:dashed;background:#f0f7f3}
+.zone.full.vide{background:#f3f4f6;border-color:var(--line)}
+.zone .alt{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+/* Écart tiers */
+.gap{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:12px;border:1px solid var(--line);background:#fff;font:12px var(--mono);cursor:pointer;white-space:nowrap}
+.gap:hover{border-color:#9aa6b8}
+.gap.conn{border-style:dashed;color:var(--mut);cursor:default;font-family:var(--sans)}
+.gap.pend{color:var(--mut2);cursor:default;border-style:dotted;font-family:var(--sans)}
+.gap.alert{border-color:#f0b46b;background:var(--warn-bg);color:var(--warn)}
+.gap .t{font-family:var(--sans);color:var(--mut)}
+/* Modale */
+.mback{position:fixed;inset:0;background:rgba(20,26,38,.45);display:flex;align-items:center;justify-content:center;z-index:100}
+.modal{background:#fff;border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.3);width:min(1000px,94vw);max-height:88vh;display:flex;flex-direction:column}
+.modal header{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.modal header h3{margin:0;font-size:15px;flex:1}
+.modal .body{padding:14px 16px;overflow:auto}
+.modal textarea.view{width:100%;height:60vh;font:12.5px var(--mono);white-space:pre;border:1px solid var(--line);border-radius:6px;padding:8px}
+.modal h4{margin:12px 0 4px;font-size:13px}
+.help p,.help li{margin:4px 0}
+.toast{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);background:#1c2330;color:#fff;padding:8px 14px;border-radius:8px;font-size:13px;z-index:90;box-shadow:0 6px 20px rgba(0,0,0,.25);transition:opacity .3s}
+/* Diff net */
+.dnet{background:#fff;border:1px solid var(--line);border-radius:8px;display:flex;flex-direction:column;min-width:0}
+.dtool{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line)}
+.dtool .ttl{font-weight:600}
+.dtool .keys{font-size:11.5px;color:var(--mut)}
+.dtool kbd{font:11px var(--mono);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:#fafbfc}
+.dscroll{overflow:auto;flex:1}
+table.d{border-collapse:collapse;font:12.5px/1.5 var(--mono);width:max-content;min-width:100%}
+table.d td{padding:0;vertical-align:top;white-space:pre}
+table.d td.m{width:14px;min-width:14px;text-align:center}
+table.d td.ln{color:var(--mut2);text-align:right;padding:0 8px 0 6px;user-select:none;min-width:6ch}
+table.d td.c{padding-right:12px}
+table.d td.c>span.code{display:block;width:66ch;min-height:1.5em;
+  background-image:linear-gradient(90deg,transparent calc(1ch - 1px),var(--g) calc(1ch - 1px),var(--g) 1ch,transparent 1ch),
+    linear-gradient(90deg,transparent calc(5ch - 1px),var(--g) calc(5ch - 1px),var(--g) 5ch,transparent 5ch),
+    linear-gradient(90deg,transparent calc(66ch - 1px),var(--g2) calc(66ch - 1px),var(--g2) 66ch,transparent 66ch);--g:#e3e7ed;--g2:#cfd5de}
+table.d td.sep{width:1px;background:var(--line)}
+table.d tr.add td.c.r,table.d tr.u-add td.c{background:var(--add)}
+table.d tr.del td.c.l,table.d tr.u-del td.c{background:var(--del)}
+table.d tr.chg td.c.l{background:var(--del)} table.d tr.chg td.c.r{background:var(--add)}
+table.d tr.add td.c.l,table.d tr.del td.c.r{background:repeating-linear-gradient(135deg,#fafafa 0 4px,#f2f3f5 4px 8px)}
+table.d td.pm{width:2ch;color:var(--mut2);user-select:none}
+table.d tr.u-add td.pm{color:var(--add-ink)} table.d tr.u-del td.pm{color:var(--del-ink)}
+table.d tr.fold td{background:#f1f4f8;color:var(--mut);font-family:var(--sans);font-size:12px;padding:3px 10px;cursor:pointer}
+table.d tr.fold td:hover{background:#e6ebf2;color:var(--ink)}
+table.d tr.ban td{background:var(--ov-bg);color:#8a4300;font-family:var(--sans);font-size:12px;padding:4px 10px;cursor:pointer;border-top:1px solid #f6cf9f;border-bottom:1px solid #f6cf9f}
+table.d tr.banl td.c{background:#fff7ee;text-decoration:line-through;text-decoration-color:#e8a25e}
+.ovm{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--ov);margin-top:5px;cursor:help;box-shadow:0 0 0 2px #fff}
+table.d tr.focus td{box-shadow:inset 0 2px 0 var(--acc),inset 0 -2px 0 var(--acc)}
+.dempty{padding:40px 20px;text-align:center;color:var(--mut)}
+/* Coloration COBOL */
+.k{color:#1f45b0;font-weight:600}.ct{color:#7b3b9e}.s{color:#a3401a}.n{color:#08746f}.cm{color:#6b7b5b;font-style:italic}.lv{color:#8a5a00;font-weight:600}.pc{color:#08746f}
+/* Barre flottante du prototype */
+#proto-bar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:200;display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:999px;
+  background:#111;color:#fff;box-shadow:0 8px 28px rgba(0,0,0,.35),0 0 0 2px #ffd400;font:12.5px var(--sans);white-space:nowrap}
+#proto-bar button{background:#2a2a2a;color:#fff;border:0;border-radius:999px;padding:4px 10px;cursor:pointer}
+#proto-bar button:hover{background:#444}
+#proto-bar button.on{background:#ffd400;color:#111}
+#proto-bar .lab{min-width:230px;text-align:center;font-weight:600}
+#proto-bar .tag{background:#ffd400;color:#111;border-radius:999px;padding:1px 7px;font-weight:700;font-size:11px}
+#proto-bar .sep{width:1px;height:18px;background:#444;margin:0 2px}
+#proto-bar .st{color:#aaa;font-size:11.5px}
+.grow{flex:1}
+.gap .a,.stat .a{color:var(--add-ink)} .gap .d,.stat .d{color:var(--del-ink)} .gap.alert .a,.gap.alert .d{color:inherit}
+table.d tr.hd td{font:11.5px var(--sans);color:var(--mut);padding:3px 0;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff;z-index:1}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="modal-root"></div>
+<div id="proto-bar"></div>
+<script>
+"use strict";
+/* ================= Outils ================= */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmt = n => n.toLocaleString('fr-FR');
+const plural = (n, s, p) => fmt(n) + ' ' + (n > 1 ? (p || s + 's') : s);
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 } }
+function hash(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) } return h >>> 0 }
+let toastT;
+function toast(msg, ms = 2600) {
+  let t = $('#toast'); if (!t) { t = document.createElement('div'); t.id = 'toast'; t.className = 'toast'; document.body.appendChild(t) }
+  t.innerHTML = msg; t.style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(() => t.style.opacity = 0, ms);
+}
+function copyText(text) {
+  const fallback = () => { const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = 0; document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy') } catch (e) { } ta.remove(); return ok };
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text).then(() => true, fallback);
+  return Promise.resolve(fallback());
+}
+
+/* ================= État (en mémoire seulement) ================= */
+const S = { wi: 'T0007', sources: [], cur: null, seq: 1, ui: { mode: 'sbs', expandAll: false, unfold: {}, ban: {} } };
+const srcById = id => S.sources.find(s => s.id === id);
+const curSrc = () => srcById(S.cur) || S.sources[0] || null;
+function newSource(name) {
+  const s = { id: 's' + (S.seq++), name: name || '', nameSt: name ? 'manuel' : 'inconnu', kind: null, dels: [{ av: null, ap: null }] };
+  S.sources.push(s); S.cur = s.id; return s;
+}
+function removeSource(id) { S.sources = S.sources.filter(s => s.id !== id); if (S.cur === id) S.cur = S.sources[0]?.id || null }
+const slotName = (i, side) => (side === 'av' ? 'Avant ' : 'Après ') + (i + 1);
+const hasText = s => s.dels.some(d => d.av || d.ap);
+const anyText = () => S.sources.some(hasText);
+
+/* ================= Détection du nom de la source ================= */
+function copyName(n) {
+  if (n.includes(':')) {
+    const p = n.split(':'); let r = (p[0] + (p[1] || '')).toUpperCase();
+    if (r.length < 7) r = '?'.repeat(7 - r.length) + r;
+    return r;
+  }
+  return n.slice(0, 7).toUpperCase();
+}
+function detectName(lines) {
+  for (let k = 0; k < Math.min(lines.length, 3000); k++) {
+    const L = lines[k]; if (L.length < 8) continue;
+    if (L[6] === '*' || L[6] === '/') continue;           // commentaires sautés
+    const t = L.slice(7, 72);
+    let m = t.match(/PROGRAM-ID\.?\s+([A-Z0-9#@$-]+)/i);
+    if (m) return { name: m[1].replace(/\.$/, '').toUpperCase(), kind: 'pgm' };
+    m = t.match(/^\s*(\d{1,2})\s+([^\s.]+)/);
+    if (m) { const lv = +m[1]; if ((lv >= 1 && lv <= 49) || lv === 77) return { name: copyName(m[2]), kind: 'cpy' } }
+  }
+  return null;
+}
+const sameName = (a, b) => a.length === b.length && [...a].every((c, k) => c === '?' || b[k] === '?' || c === b[k]);
+
+/* ================= Zones (un Avant ou un Après) ================= */
+function mkZone(text, from, file) {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n'); if (lines.length && lines[lines.length - 1] === '') lines.pop();
+  return zFromLines(lines, from, file);
+}
+function zFromLines(lines, from, file) { const d = detectName(lines); return { lines, n: lines.length, from, file, det: d && d.name, kind: d && d.kind } }
+const zPrec = () => ({ from: 'prec' });
+const zVide = () => ({ lines: [], n: 0, from: 'vide' });
+function zv(s, i, side) {                     // zone résolue (« = Après précédent » suit l'Après i-1)
+  const z = s.dels[i] && s.dels[i][side];
+  if (z && z.from === 'prec') return i > 0 ? s.dels[i - 1].ap : null;
+  return z;
+}
+function rewarn(s) {
+  for (const d of s.dels) for (const z of [d.av, d.ap]) if (z && z.det) z.warn = (s.name && !sameName(z.det, s.name)) ? `Ce texte ressemble à ${z.det}, pas à ${s.name}.` : null;
+}
+function setZone(s, i, side, z) {
+  s.dels[i][side] = z; S.ui.replacing = null;
+  if (!z || z.from === 'prec' || z.from === 'vide') return;
+  if (z.kind && !s.kind) s.kind = z.kind;
+  if (s.nameSt === 'inconnu' || (s.nameSt === 'saisir' && !s.name)) {
+    if (z.det) { s.name = z.det; s.nameSt = z.det.includes('?') ? 'todo' : 'auto' } else s.nameSt = 'saisir';
+  }
+  rewarn(s);
+}
+function renameSource(s, v) { s.name = v.trim().toUpperCase(); s.nameSt = s.name.includes('?') ? 'todo' : (s.name ? 'manuel' : 'saisir'); rewarn(s) }
+function complete(s) { let k = 0; for (let i = 0; i < s.dels.length; i++) { if (zv(s, i, 'av') && zv(s, i, 'ap')) k++; else break } return k }
+function nextSlot(s) { for (let i = 0; i < s.dels.length; i++) for (const side of ['av', 'ap']) if (!s.dels[i][side]) return { i, side }; return null }
+function moveDel(s, i, dir) { const j = i + dir; if (j < 0 || j >= s.dels.length) return; [s.dels[i], s.dels[j]] = [s.dels[j], s.dels[i]] }
+
+/* ================= Écart tiers (statistiques sommaires) ================= */
+function msDiff(a, b) {
+  const cnt = (arr) => { const m = new Map(); for (const l of arr) m.set(l, (m.get(l) || 0) + 1); return m };
+  const ma = cnt(a), mb = cnt(b); let add = 0, del = 0; const addIdx = [], delIdx = [];
+  for (let j = 0; j < b.length; j++) { const c = ma.get(b[j]); if (c) ma.set(b[j], c - 1); else { add++; if (addIdx.length < 400) addIdx.push(j) } }
+  for (let j = 0; j < a.length; j++) { const c = mb.get(a[j]); if (c) mb.set(a[j], c - 1); else { del++; if (delIdx.length < 400) delIdx.push(j) } }
+  return { add, del, addIdx, delIdx };
+}
+const gapCache = new WeakMap();
+function gapInfo(s, i) {                       // écart tiers entre Après i+1 et Avant i+2 (indices 0-based : i et i+1)
+  if (i + 1 >= s.dels.length) return null;
+  const raw = s.dels[i + 1].av, A = zv(s, i, 'ap'), B = zv(s, i + 1, 'av');
+  if (raw && raw.from === 'prec') return A ? { conn: true, add: 0, del: 0 } : null;
+  if (!A || !B) return null;
+  let c = gapCache.get(A); if (!c) { c = new WeakMap(); gapCache.set(A, c) }
+  let r = c.get(B);
+  if (!r) { r = msDiff(A.lines, B.lines); r.conn = !r.add && !r.del; r.ratio = (r.add + r.del) / Math.max(1, A.n + B.n); r.alert = r.ratio > 0.3 && r.add + r.del > 20; c.set(B, r) }
+  return r;
+}
+
+/* ================= COBOL synthétique ================= */
+const A_ = t => '       ' + t, B_ = t => '           ' + t, C_ = t => '      *' + t;
+const P4 = p => 'P' + String(p).padStart(4, '0');
+function stmtLines(r, T, p, q) {
+  const a = `${p}-${q}`, x = r() * 7 | 0, W = 'WS-' + (T ? T + '-' : '');
+  switch (x) {
+    case 0: return [B_(`MOVE ${W}ZONE-${a} TO ${W}CUMUL-${p}`)];
+    case 1: return [B_(`ADD WS-QTE-${a} TO ${W}CPT-${p}`)];
+    case 2: return [B_(`COMPUTE ${W}MT-${a} = WS-QTE-${a} * WS-PU-${p}`)];
+    case 3: return [B_(`IF ${W}TOP-${a} = 'O'`), B_(`   PERFORM ${P4(p + 1)}-TRAITEMENT`), B_('END-IF')];
+    case 4: return [C_(` CONTROLE DU LOT ${a}${T ? ' (' + T + ')' : ''}`)];
+    case 5: return [B_(`DISPLAY 'LOT ${a} TRAITE' ${W}NUM-${p}`)];
+    default: return [B_(`MOVE SPACES TO ${W}LIB-${a}`)];
+  }
+}
+function genPgm(name, n, seed) {
+  const r = mulberry32(seed), L = [C_('-'.repeat(60)), C_(` ${name} - FACTURATION (EXEMPLE SYNTHETIQUE)`), C_('-'.repeat(60)),
+  A_('IDENTIFICATION DIVISION.'), A_(`PROGRAM-ID. ${name}.`), A_('AUTHOR. EQUIPE-EXEMPLE.'), A_('ENVIRONMENT DIVISION.'), A_('DATA DIVISION.'), A_('WORKING-STORAGE SECTION.')];
+  const nws = Math.max(12, n / 15 | 0);
+  for (let k = 1; k <= nws; k++) { L.push(A_(`01  WS-GRP-${k}.`)); L.push(B_(`05  WS-ZONE-${k}`.padEnd(26) + ` PIC X(${(r() * 40 | 0) + 1}).`)); L.push(B_(`05  WS-CPT-${k}`.padEnd(26) + ' PIC S9(7) COMP-3.')) }
+  L.push(A_('PROCEDURE DIVISION.'));
+  let p = 1;
+  while (L.length < n - 2) { L.push(A_(`${P4(p)}-TRAITEMENT.`)); const m = 4 + (r() * 10 | 0); for (let q = 0; q < m; q++) L.push(...stmtLines(r, '', p, q)); L.push(B_('.')); p++ }
+  L.length = Math.min(L.length, n - 2); L.push(B_('GOBACK'), B_('.'));
+  return L;
+}
+const PICS = ['PIC X(10).', 'PIC 9(5).', 'PIC S9(7)V99 COMP-3.', 'PIC X.', 'PIC 9(8).', 'PIC X(32).'];
+function genCpy(tag, n, seed) {
+  const r = mulberry32(seed), L = [C_(` COPY ${tag.replace(/:/g, '')} - ENREGISTREMENT (EXEMPLE SYNTHETIQUE)`), A_(`01  ${tag}-ENREG.`)];
+  let k = 1; while (L.length < n) { L.push(r() < .15 ? B_(`05  ${tag}-GRP-${k}.`) : B_(`    10  ${tag}-ZONE-${k}`.padEnd(40) + PICS[r() * PICS.length | 0])); k++ }
+  return L;
+}
+function mutate(src, r, nAdd, nDel, T, kind, tag) {
+  const L = src.slice(), start = Math.min(L.length, 12);
+  for (let d = 0; d < nDel && L.length > start + 2; d++) L.splice(start + (r() * (L.length - start) | 0), 1);
+  for (let a = 0; a < nAdd;) {
+    const pos = start + (r() * (L.length - start + 1) | 0);
+    const blk = kind === 'cpy' ? [B_(`    10  ${tag}-${T}-Z${r() * 1e5 | 0}`.padEnd(40) + PICS[r() * PICS.length | 0])] : stmtLines(r, T, r() * 9000 | 0, a);
+    L.splice(pos, 0, ...blk); a += blk.length;
+  }
+  return L;
+}
+const TIERS = ['T0012', 'T0031', 'T0044', 'T0058'];
+function genChain(base, kind, nDel, seed, o = {}) {        // renvoie [{av, ap}] en tableaux de lignes, 'prec' ou 'vide'
+  const r = mulberry32(seed), out = []; let prev = null;
+  for (let i = 0; i < nDel; i++) {
+    let av = i === 0 ? (o.vide ? 'vide' : base) : (o.conn || []).includes(i) ? 'prec' : mutate(prev, r, 4 + (r() * 14 | 0), 1 + (r() * 5 | 0), TIERS[i % 4], kind, o.tag);
+    const avL = av === 'prec' ? prev : av === 'vide' ? [] : av;
+    const ap = mutate(avL, r, 3 + (r() * 20 | 0), r() * 6 | 0, 'T0007', kind, o.tag);
+    out.push({ av, ap }); prev = ap;
+  }
+  return out;
+}
+function loadChain(name, chain) {
+  const s = newSource(); s.nameSt = 'inconnu';
+  s.dels = chain.map(() => ({ av: null, ap: null }));
+  chain.forEach((d, i) => {
+    setZone(s, i, 'av', d.av === 'prec' ? zPrec() : d.av === 'vide' ? zVide() : d.av ? zFromLines(d.av, 'colle') : null);
+    setZone(s, i, 'ap', d.ap ? zFromLines(d.ap, 'colle') : null);
+  });
+  return s;
+}
+
+/* ================= Jeux de données du prototype ================= */
+function scenario(kind) {
+  S.sources = []; S.cur = null; S.ui.unfold = {}; S.ui.ban = {}; S.ui.replacing = null;
+  if (kind === 'vide') { newSource() }
+  if (kind === 'exemple') {
+    loadChain('PGMFACT1', genChain(genPgm('PGMFACT1', 2400, 11), 'pgm', 3, 101, { conn: [1] }));
+    loadChain('CPCLIEN', genChain(genCpy(':CPCLIEN:', 180, 22), 'cpy', 2, 102, { tag: ':CPCLIEN:' }));
+    const ad = genChain(genCpy(':ADRESS:', 90, 33), 'cpy', 2, 103, { tag: ':ADRESS:' });
+    ad[1] = { av: genCpy(':CPCLIEN:', 180, 22), ap: null };   // texte collé dans la mauvaise source
+    loadChain('?ADRESS', ad);
+    const rl = genChain(genPgm('PGMRELA2', 900, 44), 'pgm', 2, 104);
+    rl[1].av = mutate(genPgm('PGMRELA2', 900, 45), mulberry32(9), 10, 4, 'T0031', 'pgm');   // Avant 2 sans rapport : désordre
+    loadChain('PGMRELA2', rl);
+  }
+  if (kind === 'charge') {
+    loadChain('PGMFACT1', genChain(genPgm('PGMFACT1', 30000, 11), 'pgm', 10, 201, { conn: [3, 7] }));
+    loadChain('CPCLIEN', genChain(genCpy(':CPCLIEN:', 180, 22), 'cpy', 2, 102, { tag: ':CPCLIEN:' }));
+  }
+  S.cur = S.sources[0]?.id || null; S.scen = kind;
+  VARIANTS[V].reset?.();
+}
+// Presse-papiers d'exemple : pour tester un vrai Ctrl+V
+let CLIP = null, clipI = 0;
+function clipItems() {
+  if (CLIP) return CLIP;
+  const items = [], add = (name, ch) => ch.forEach((d, i) => {
+    const av = d.av === 'prec' ? ch[i - 1].ap : d.av;
+    items.push({ label: `${name} · Avant ${i + 1}${d.av === 'prec' ? ' (= Après ' + i + ')' : ''}`, lines: av }, { label: `${name} · Après ${i + 1}`, lines: d.ap });
+  });
+  add('PGMFACT1', genChain(genPgm('PGMFACT1', 2400, 11), 'pgm', 3, 101, { conn: [1] }));
+  add('CPCLIEN', genChain(genCpy(':CPCLIEN:', 180, 22), 'cpy', 2, 102, { tag: ':CPCLIEN:' }));
+  return CLIP = items;
+}
+
+/* ================= Morceaux d'interface partagés ================= */
+function zoneLabel(s, i, side, short, noName) {
+  const raw = s.dels[i][side];
+  if (raw.from === 'prec') { const p = zv(s, i, side); return short ? (p ? `<span class="ck">✓</span> = Après ${i}` : `= Après ${i} ?`) : (p ? `<span class="ck">✓</span> = Après ${i} <span class="mut">(${fmt(p.n)} lignes)</span>` : `= Après ${i} <span class="mut">(pas encore collé)</span>`) }
+  if (raw.from === 'vide') return short ? `<span class="ck">✓</span> vide` : `<span class="ck">✓</span> Vide <span class="mut">— source créée par le WI</span>`;
+  if (short) return `<span class="ck">✓</span> ${fmt(raw.n)} l.`;
+  return `<span class="ck">✓</span> ${noName ? '' : `<b>${esc(raw.det || s.name || '?')}</b> — `}${fmt(raw.n)} lignes — ${raw.from === 'fichier' ? 'fichier ' + esc(raw.file) : 'collé'}`;
+}
+function zoneActs(key, raw, short) {
+  const v = raw.from !== 'vide' && raw.from !== 'prec' ? `<button class="btn ghost sm" data-a="z-view" data-k="${key}" title="Voir le texte">${short ? '👁' : 'voir'}</button>` : '';
+  return `${v}<button class="btn ghost sm" data-a="z-repl" data-k="${key}" title="Remplacer">${short ? '↻' : 'remplacer'}</button><button class="btn ghost sm" data-a="z-clear" data-k="${key}" title="Vider">✕</button>`;
+}
+function altButtons(i, side, key) {
+  if (side !== 'av') return '';
+  return i > 0 ? `<button class="btn sm" data-a="z-prec" data-k="${key}" title="Personne n'a livré entre la livraison ${i} et la livraison ${i + 1}">Avant = Après précédent</button>`
+    : `<button class="btn sm" data-a="z-vide" data-k="${key}" title="La source a été créée par le Work Item">Avant 1 vide (source créée par le WI)</button>`;
+}
+function zoneHTML(s, i, side, o = {}) {
+  const key = `${s.id}:${i}:${side}`, raw = s.dels[i][side];
+  if (raw && S.ui.replacing !== key) {
+    const cls = raw.from === 'prec' ? 'prec' : raw.from === 'vide' ? 'vide' : '';
+    return `<div class="zone full ${cls}" title="${slotName(i, side)}"><div class="lbl">${zoneLabel(s, i, side, o.short, o.noName)}</div><div class="acts">${zoneActs(key, raw, o.short)}</div></div>${raw.warn && !o.noWarn ? `<div class="warn">⚠ ${esc(raw.warn)}</div>` : ''}`;
+  }
+  let alt = o.noAlt ? '' : altButtons(i, side, key);
+  if (S.ui.replacing === key) alt += `<button class="btn ghost sm" data-a="z-cancel">Annuler</button>`;
+  const ph = o.ph || `Colle ici l'${slotName(i, side)} (Ctrl+V), ou dépose un fichier`;
+  return `<div class="zone empty"><textarea data-zone="${key}" placeholder="${esc(ph)}" spellcheck="false"></textarea>${alt ? `<div class="alt">${alt}</div>` : ''}</div>`;
+}
+function nameField(s) {
+  const st = s.nameSt;
+  const badge = { auto: '<span class="nb">détecté</span>', todo: '<span class="nb todo">à compléter</span>', saisir: '<span class="nb todo">non détecté : à saisir</span>', inconnu: '<span class="nb">détecté au premier collage</span>' }[st] || '';
+  return `<input class="srcname ${st === 'todo' || st === 'saisir' ? 'todo' : ''}" data-a="rename" data-s="${s.id}" value="${esc(s.name)}" placeholder="Nom ?" spellcheck="false" title="Nom de la source (modifiable)">${badge}`;
+}
+function gapHTML(s, i, o = {}) {
+  const g = gapInfo(s, i), lbl = o.noLabel ? '' : '<span class="t">écart tiers</span> ';
+  if (!g) return `<span class="gap pend" title="Écart tiers entre l'Après ${i + 1} et l'Avant ${i + 2} : il faut les deux textes">${o.noLabel ? '?' : 'écart tiers ?'}</span>`;
+  if (g.conn) return `<span class="gap conn" title="Écart tiers vide entre l'Après ${i + 1} et l'Avant ${i + 2}">${o.noLabel ? 'connectées' : 'livraisons connectées'}</span>`;
+  const tip = g.alert ? `L'Après ${i + 1} et l'Avant ${i + 2} sont très différents : paires inversées ou collées dans le désordre ?` : `Écart tiers entre l'Après ${i + 1} et l'Avant ${i + 2} : cliquer pour voir son diff`;
+  return `<button class="gap ${g.alert ? 'alert' : ''}" data-a="gap" data-s="${s.id}" data-i="${i}" title="${tip}">${g.alert ? '⚠ ' : ''}${lbl}<span class="a">+${fmt(g.add)}</span> / <span class="d">−${fmt(g.del)}</span></button>`;
+}
+function gapAlertHTML(s, i) {
+  const g = gapInfo(s, i);
+  return g && g.alert ? `<div class="warn">⚠ L'Après ${i + 1} et l'Avant ${i + 2} sont très différents (${Math.round(g.ratio * 100)} % des lignes). Paires inversées, ou textes collés dans le désordre ?</div>` : '';
+}
+function statHTML(s) {
+  const D = netData(s); if (!D) return `<span class="mut small">—</span>`;
+  return `<span class="stat"><span class="a">+${D.st.add}</span> / <span class="d">−${D.st.del}</span></span> <span class="ovc" title="Chevauchements">● ${D.st.ov}</span>`;
+}
+function topbar(mid = '') {
+  return `<div class="top"><span class="logo">NetDiff<small>diff net d'un Work Item</small></span><label class="wi">Work Item <input data-a="wi" value="${esc(S.wi)}"></label>${mid}<span class="grow"></span><span class="mut small" title="Rien n'est envoyé ni conservé (ADR-0002)">🔒 rien n'est envoyé ni conservé</span><button class="btn ghost" data-a="help">? Aide</button></div>`;
+}
+function modal(title, body) {
+  $('#modal-root').innerHTML = `<div class="mback" data-a="m-back"><div class="modal"><header><h3>${title}</h3><button class="btn ghost" data-a="m-close">✕</button></header><div class="body">${body}</div></div></div>`;
+}
+const closeModal = () => $('#modal-root').innerHTML = '';
+function viewZone(key) {
+  const [id, i, side] = key.split(':'), s = srcById(id), z = zv(s, +i, side);
+  modal(`${esc(s.name || '?')} — ${slotName(+i, side)} <span class="mut small">(${fmt(z.n)} lignes)</span>`, `<textarea class="view" readonly spellcheck="false"></textarea>`);
+  $('.modal textarea.view').value = z.lines.join('\n');
+}
+function showGap(s, i) {
+  const A = zv(s, i, 'ap'), B = zv(s, i + 1, 'av'), g = gapInfo(s, i);
+  const rows = (idx, L, cls, sg) => idx.map(j => `<tr class="${cls}"><td class="ln">${j + 1}</td><td class="pm">${sg}</td><td class="c"><span class="code">${hl(L[j].slice(6, 72))}</span></td></tr>`).join('');
+  modal(`Écart tiers — ${esc(s.name)} : Après ${i + 1} → Avant ${i + 2}`,
+    `${gapAlertHTML(s, i)}<p class="mut small">Modifications apportées par d'autres Work Items entre les deux livraisons. (Maquette : liste brute des lignes, pas encore un vrai diff.)</p>
+    <h4>Lignes apparues dans l'Avant ${i + 2} <span class="stat"><span class="a">+${fmt(g.add)}</span></span></h4><table class="d">${rows(g.addIdx, B.lines, 'u-add', '+')}</table>
+    <h4>Lignes disparues depuis l'Après ${i + 1} <span class="stat"><span class="d">−${fmt(g.del)}</span></span></h4><table class="d">${rows(g.delIdx, A.lines, 'u-del', '−')}</table>`);
+}
+const HELP_COMMON = `<p><b>NetDiff</b> affiche le <b>diff net</b> d'un Work Item sur une source : son travail comme s'il avait été livré en une seule fois, après tout le travail des autres Work Items.</p>
+<ul><li>Ne colle que les sources qui ont eu un <b>écart tiers</b>. Pour les autres, le comparateur RDz suffit.</li>
+<li>Pour chaque livraison du Work Item, copie dans le comparateur RDz l'état complet <b>Avant</b> (volet gauche) puis <b>Après</b> (volet droit). Tu peux aussi déposer des fichiers.</li>
+<li>Personne n'a livré entre deux livraisons ? Utilise « Avant = Après précédent ».</li>
+<li>Source créée par le Work Item : l'Avant 1 est vide.</li>
+<li>Le nom de la source est détecté sur le premier texte collé, et reste modifiable.</li>
+<li>Rien n'est envoyé ni conservé : fermer l'onglet efface tout.</li></ul>`;
+/* ================= Coloration COBOL (colonnes 7 à 72) ================= */
+const KW = new Set('IDENTIFICATION ENVIRONMENT DATA PROCEDURE DIVISION SECTION PROGRAM-ID AUTHOR WORKING-STORAGE LINKAGE FILE FD COPY REPLACING MOVE TO IF ELSE END-IF PERFORM THRU THROUGH UNTIL VARYING END-PERFORM COMPUTE ROUNDED ADD SUBTRACT MULTIPLY DIVIDE GIVING DISPLAY CALL USING EVALUATE WHEN OTHER END-EVALUATE GO GOBACK EXIT STOP RUN INITIALIZE SET NOT AND OR OPEN CLOSE READ WRITE AT END INTO FROM BY OF VALUE VALUES PIC PICTURE REDEFINES OCCURS TIMES INDEXED COMP COMP-3 STRING DELIMITED INSPECT TALLYING CONTINUE'.split(' '));
+const CST = new Set('SPACE SPACES ZERO ZEROS ZEROES TRUE FALSE HIGH-VALUE HIGH-VALUES LOW-VALUE LOW-VALUES'.split(' '));
+const TOK = /'[^']*'?|"[^"]*"?|[A-Za-z0-9:?$#@-]+(?:\([0-9]+\)[A-Za-z0-9]*)*|\s+|./g;
+function hl(code) {
+  if (!code) return '';
+  if (code[0] === '*' || code[0] === '/') return `<span class="cm">${esc(code)}</span>`;
+  let out = '', pic = false, first = true;
+  for (const t of code.match(TOK) || []) {
+    if (/^\s+$/.test(t)) { out += t; continue }
+    let c = '';
+    if (t[0] === "'" || t[0] === '"') c = 's';
+    else if (pic && t !== '.') { c = 'pc'; pic = false }
+    else {
+      const u = t.toUpperCase();
+      if (first && /^\d{2}$/.test(t)) c = 'lv';
+      else if (KW.has(u)) { c = 'k'; if (u === 'PIC' || u === 'PICTURE') pic = true }
+      else if (CST.has(u)) c = 'ct';
+      else if (/^\d+(\.\d+)?$/.test(t)) c = 'n';
+    }
+    first = false;
+    out += c ? `<span class="${c}">${esc(t)}</span>` : esc(t);
+  }
+  return out;
+}
+
+/* ================= Diff net : MAQUETTE statique ================= */
+const a_ = t => ' ' + t, b_ = t => '     ' + t, c_ = t => '*' + t;      // contenu des colonnes 7 à 72
+function fillerPgm(n) {
+  const p = 100 + (n / 9 | 0), q = n % 9;
+  if (q === 0) return a_(`${P4(p)}-SUITE.`);
+  if (n % 23 === 0) return c_(` CONTROLE DU LOT ${p}-${q}`);
+  return [b_(`MOVE WS-ZONE-${p}-${q} TO WS-CUMUL-${p}`), b_(`ADD WS-QTE-${p}-${q} TO WS-CPT-${p}`), b_(`COMPUTE WS-MT-${p}-${q} = WS-QTE-${p}-${q} * WS-PU-${p}`), b_(`IF WS-TOP-${p}-${q} = 'O'`), b_(`   PERFORM ${P4(p + 1)}-SUITE`)][n % 5];
+}
+const fillerCpy = (n, T) => b_(`    10  ${T}-ZONE-${n}`.padEnd(40) + PICS[n % 6]);
+function mockOps(s) {
+  const N = (s.name || 'SOURCE').replace(/\?/g, 'X'), h = hash(N);
+  if (s.kind === 'cpy') {
+    const T = `:${N}:`, f = (x, p) => b_(`    10  ${T}-${x}`.padEnd(40) + p);
+    return [
+      { same: [c_(` COPY ${N} - ENREGISTREMENT (EXEMPLE SYNTHETIQUE)`), a_(`01  ${T}-ENREG.`)] }, { fill: 0 },
+      { add: [b_(`05  ${T}-T0007-REMISE.`), f('T0007-TAUX', 'PIC 9(3)V99.'), f('T0007-DATE', 'PIC X(10).')], del: [] }, { fill: 1 },
+      { del: [f('ZONE-41', 'PIC X(10).')], add: [f('ZONE-41', 'PIC X(25).')], ov: { r0: `Chevauchement : un tiers (T0012) a aussi modifié cette ligne, dans l'écart tiers 1 → 2.` } }, { fill: 2 },
+      ...(h & 1 ? [{ wiDel: [f('T0007-CODE', 'PIC X(3).')], tip: `Ligne ajoutée par le WI en livraison 1, supprimée par un tiers (T0031) dans l'écart tiers 1 → 2.` }] : []), { fill: 3 },
+      { del: [f('FILLER-9', 'PIC X(4).')], add: [] }, { fill: 4 }];
+  }
+  return [
+    { same: [c_('-'.repeat(60)), c_(` ${N} - FACTURATION (EXEMPLE SYNTHETIQUE)`), c_('-'.repeat(60)), a_('IDENTIFICATION DIVISION.'), a_(`PROGRAM-ID. ${N}.`), a_('AUTHOR. EQUIPE-EXEMPLE.'), a_('ENVIRONMENT DIVISION.'), a_('DATA DIVISION.'), a_('WORKING-STORAGE SECTION.')] }, { fill: 0 },
+    { add: [a_('01  WS-T0007-REMISE.'), b_('05  WS-T0007-TAUX         PIC 9(3)V99 VALUE ZERO.'), b_("05  WS-T0007-TOP          PIC X       VALUE 'N'."), b_("    88  WS-T0007-ACTIVE            VALUE 'O'.")], del: [] }, { fill: 1 },
+    { same: [a_('P0120-CALCUL-HT.'), b_('MOVE ZERO TO WS-MT-HT')] },
+    { del: [b_('COMPUTE WS-MT-HT = WS-QTE * WS-PU')], add: [b_('COMPUTE WS-MT-HT ROUNDED = WS-QTE * WS-PU'), b_('                 * (1 - WS-T0007-TAUX / 100)')] },
+    { same: [b_('IF WS-MT-HT > WS-PLAFOND'), b_('   MOVE WS-PLAFOND TO WS-MT-HT'), b_('END-IF')], ov: { 1: `Chevauchement : ligne apportée par le WI (livraison 1), modifiée par un tiers (T0031) dans l'écart tiers 2 → 3. Elle fait partie de la base reconstituée.` } }, { fill: 2 },
+    ...(h & 1 ? [{ wiDel: [b_("DISPLAY 'T0007 CONTROLE REMISE ' WS-T0007-TAUX"), b_('IF WS-T0007-TAUX > 50'), b_('   MOVE 50 TO WS-T0007-TAUX'), b_('END-IF')], tip: `Lignes ajoutées par le WI en livraison 1, supprimées par un tiers (T0012) dans l'écart tiers 1 → 2.` }] : []), { fill: 3 },
+    { add: [a_('P0450-T0007-REMISE.'), c_(' T0007 : REMISE COMMERCIALE SUR LE MONTANT HT'), b_('IF WS-T0007-ACTIVE'), b_('   COMPUTE WS-MT-REMISE ROUNDED ='), b_('           WS-MT-HT * WS-T0007-TAUX / 100'), b_('   SUBTRACT WS-MT-REMISE FROM WS-MT-HT'), ...(h & 2 ? [b_("   DISPLAY 'REMISE APPLIQUEE ' WS-MT-REMISE")] : []), b_('END-IF'), b_('.')], del: [] }, { fill: 4 },
+    { del: [b_('PERFORM P0390-ANCIEN-CALCUL'), b_('   THRU P0390-ANCIEN-CALCUL-FIN')], add: [b_('PERFORM P0450-T0007-REMISE')], ov: { l0: `Chevauchement : le WI modifie une ligne apportée par un tiers (T0044), dans l'écart tiers 2 → 3.` } }, { fill: 5 },
+    { same: [b_('GOBACK'), b_('.')] }];
+}
+function netData(s) {
+  const k = complete(s); if (!k) return null;
+  const last = zv(s, k - 1, 'ap'), key = [k, last.n, s.name, s.kind].join('|');
+  if (s._net && s._net.key === key && s._net.z === last) return s._net;
+  const ops = mockOps(s), cpy = s.kind === 'cpy', T = `:${(s.name || 'SOURCE').replace(/\?/g, 'X')}:`;
+  const nFill = ops.filter(o => 'fill' in o).length, E = ops.reduce((n, o) => n + (o.same ? o.same.length : 0) + (o.add ? o.add.length : 0), 0);
+  const F = Math.max(nFill * 14, last.n - E), W = [.08, .22, .25, .2, .15, .1];
+  const rows = [], st = { add: 0, del: 0, ov: 0 }; let ln = 0, rn = 0, h = 0, b = 0;
+  for (const o of ops) {
+    if ('fill' in o) { const c = Math.round(F * (W[o.fill] || .1)); for (let j = 0; j < c; j++) { ln++; rn++; const t = cpy ? fillerCpy(rn, T) : fillerPgm(rn); rows.push({ t: 'same', l: t, r: t, ln, rn }) } }
+    else if (o.same) o.same.forEach((t, j) => { ln++; rn++; const ov = o.ov && o.ov[j]; if (ov) st.ov++; rows.push({ t: 'same', l: t, r: t, ln, rn, ov }) });
+    else if (o.wiDel) { st.ov++; rows.push({ t: 'ban', id: 'b' + (b++), lines: o.wiDel, tip: o.tip }) }
+    else {
+      const m = Math.max(o.del.length, o.add.length), hid = h++;
+      for (let j = 0; j < m; j++) {
+        const L = o.del[j], R = o.add[j], row = { t: L != null && R != null ? 'chg' : L != null ? 'del' : 'add', h: hid, hs: j === 0 };
+        if (L != null) { row.l = L; row.ln = ++ln; st.del++ } if (R != null) { row.r = R; row.rn = ++rn; st.add++ }
+        const ovl = o.ov && o.ov['l' + j], ovr = o.ov && o.ov['r' + j];
+        if (ovl || ovr) { row.ov = ovl || ovr; row.ovSide = ovl ? 'l' : 'r'; st.ov++ }
+        rows.push(row);
+      }
+    }
+  }
+  return s._net = { key, z: last, rows, st, k };
+}
+function visibility(D, sid, all, useUnfold = true) {
+  const R = D.rows, n = R.length, vis = new Array(n).fill(!!all), ctx = 5;
+  if (all) return vis;
+  const anchor = i => R[i].t !== 'same' || R[i].ov;
+  let last = -1e9; for (let i = 0; i < n; i++) { if (anchor(i)) last = i; if (i - last <= ctx) vis[i] = true }
+  last = 1e9; for (let i = n - 1; i >= 0; i--) { if (anchor(i)) last = i; if (last - i <= ctx) vis[i] = true }
+  for (let i = 0; i < n;) { if (vis[i]) { i++; continue } let j = i; while (j < n && !vis[j]) j++; if (j - i < 3 || (useUnfold && S.ui.unfold[sid + ':' + i])) for (let q = i; q < j; q++) vis[q] = true; i = j }
+  return vis;
+}
+const ovMark = tip => tip ? `<span class="ovm" title="${esc(tip)}"></span>` : '';
+function rowsHTML(s, D) {
+  const R = D.rows, vis = visibility(D, s.id, S.ui.expandAll), uni = S.ui.mode === 'uni', cols = uni ? 5 : 6, code = t => `<span class="code">${t != null ? hl(t) : ''}</span>`;
+  let out = uni ? '' : `<tr class="hd"><td></td><td></td><td class="c l">Base reconstituée</td><td class="sep"></td><td></td><td class="c r">Après ${D.k} <span class="mut">(numéros réels)</span></td></tr>`;
+  for (let i = 0; i < R.length;) {
+    if (!vis[i]) { let j = i; while (j < R.length && !vis[j]) j++; out += `<tr class="fold" data-a="d-fold" data-f="${s.id}:${i}"><td colspan="${cols}">⋯ ${plural(j - i, 'ligne inchangée', 'lignes inchangées')} — cliquer pour déplier</td></tr>`; i = j; continue }
+    const r = R[i];
+    if (r.t === 'ban') {
+      const k = s.id + ':' + r.id, open = S.ui.ban[k];
+      out += `<tr class="ban" data-ov="1" data-a="d-ban" data-b="${k}"><td colspan="${cols}">${open ? '▾' : '▸'} ${plural(r.lines.length, 'ligne du WI supprimée', 'lignes du WI supprimées')} par un tiers ${ovMark(r.tip)} <span class="mut">${esc(r.tip)}</span></td></tr>`;
+      if (open) r.lines.forEach(t => out += uni ? `<tr class="banl"><td class="m"></td><td class="ln"></td><td class="ln"></td><td class="pm">×</td><td class="c">${code(t)}</td></tr>` : `<tr class="banl"><td class="m"></td><td class="ln"></td><td class="c l">${code(t)}</td><td class="sep"></td><td class="ln"></td><td class="c"></td></tr>`);
+      i++; continue;
+    }
+    if (uni && r.t !== 'same') {
+      const g = []; let j = i; while (j < R.length && vis[j] && R[j].t !== 'same' && R[j].t !== 'ban' && R[j].h === r.h) g.push(R[j++]);
+      let first = true; const at = (x, side) => { const a = (first ? ' data-hs="1"' : '') + (x.ov && x.ovSide === side ? ' data-ov="1"' : ''); first = false; return a };
+      g.forEach(x => { if (x.l != null) out += `<tr class="u-del"${at(x, 'l')}><td class="m">${ovMark(x.ovSide === 'l' && x.ov)}</td><td class="ln">${x.ln}</td><td class="ln"></td><td class="pm">−</td><td class="c">${code(x.l)}</td></tr>` });
+      g.forEach(x => { if (x.r != null) out += `<tr class="u-add"${at(x, 'r')}><td class="m">${ovMark(x.ovSide === 'r' && x.ov)}</td><td class="ln"></td><td class="ln">${x.rn}</td><td class="pm">+</td><td class="c">${code(x.r)}</td></tr>` });
+      i = j; continue;
+    }
+    const attrs = (r.hs ? ' data-hs="1"' : '') + (r.ov ? ' data-ov="1"' : '');
+    out += uni ? `<tr class="ctx"${attrs}><td class="m">${ovMark(r.ov)}</td><td class="ln">${r.ln}</td><td class="ln">${r.rn}</td><td class="pm"></td><td class="c">${code(r.r)}</td></tr>`
+      : `<tr class="${r.t === 'same' ? 'ctx' : r.t}"${attrs}><td class="m">${ovMark(r.ov)}</td><td class="ln">${r.ln ?? ''}</td><td class="c l">${code(r.l)}</td><td class="sep"></td><td class="ln">${r.rn ?? ''}</td><td class="c r">${code(r.r)}</td></tr>`;
+    i++;
+  }
+  return out;
+}
+function diffHTML(s, o = {}) {
+  if (!s) return `<div class="dnet ${o.cls || ''}"><div class="dempty">Aucune source pour l'instant.</div></div>`;
+  const D = netData(s), nm = `<span class="mono">${esc(s.name || 'source sans nom')}</span>`;
+  if (!D) return `<div class="dnet ${o.cls || ''}"><div class="dtool"><span class="ttl">Diff net — ${nm}</span></div><div class="dempty">Le diff net s'affichera dès que l'Avant 1 et l'Après 1 seront là.<br><span class="small">Il se recalcule tout seul à chaque collage.</span></div></div>`;
+  const uni = S.ui.mode === 'uni', k = D.k;
+  const inc = k < s.dels.length ? `<div class="note" style="margin:6px 10px 0">Livraison ${k + 1} incomplète : ce diff net s'arrête à l'Après ${k}.</div>` : '';
+  return `<div class="dnet ${o.cls || ''}"><div class="dtool"><span class="ttl">Diff net — ${nm}</span><span class="mut small">base reconstituée → Après ${k}</span>${statHTML(s)}<span class="grow"></span>
+    <span class="seg"><button class="btn sm ${uni ? '' : 'on'}" data-a="d-mode" data-m="sbs">Côte à côte</button><button class="btn sm ${uni ? 'on' : ''}" data-a="d-mode" data-m="uni">Unifiée</button></span>
+    <button class="btn sm" data-a="d-exp">${S.ui.expandAll ? 'Replier' : 'Tout déplier'}</button><button class="btn sm" data-a="d-copy" data-s="${s.id}">Copier en diff unifié</button>
+    <span class="keys" style="flex-basis:100%"><kbd>N</kbd> / <kbd>P</kbd> changement suivant / précédent · <kbd>C</kbd> chevauchement suivant · ${ovMark('Exemple de marqueur')} chevauchement : survoler pour le détail</span></div>${inc}
+    <div class="dscroll" data-keep="diff-${s.id}"><table class="d">${rowsHTML(s, D)}</table></div></div>`;
+}
+function unifiedText(s) {
+  const D = netData(s), R = D.rows, vis = visibility(D, s.id, false, false), pad = t => '      ' + t;
+  let out = `--- ${s.name} (base reconstituée)\n+++ ${s.name} (Après ${D.k})\n`;
+  for (let i = 0; i < R.length;) {
+    if (!vis[i]) { i++; continue }
+    let j = i; while (j < R.length && vis[j]) j++;
+    const seg = R.slice(i, j).filter(r => r.t !== 'ban');
+    out += `@@ -${seg.find(r => r.ln)?.ln || 0},${seg.filter(r => r.l != null).length} +${seg.find(r => r.rn)?.rn || 0},${seg.filter(r => r.r != null).length} @@\n`;
+    for (let q = 0; q < seg.length;) {
+      const r = seg[q];
+      if (r.t === 'same') { out += ' ' + pad(r.r) + '\n'; q++; continue }
+      const g = []; while (q < seg.length && seg[q].t !== 'same' && seg[q].h === r.h) g.push(seg[q++]);
+      g.forEach(x => { if (x.l != null) out += '-' + pad(x.l) + '\n' }); g.forEach(x => { if (x.r != null) out += '+' + pad(x.r) + '\n' });
+    }
+    i = j;
+  }
+  return out;
+}
+let navCur = null;
+function navigate(kind, dir) {
+  const list = $$(kind === 'c' ? 'table.d tr[data-ov]' : 'table.d tr[data-hs]');
+  if (!list.length) { toast(kind === 'c' ? 'Aucun chevauchement.' : 'Aucun changement.'); return }
+  let el;
+  if (navCur && document.contains(navCur)) {
+    const after = list.filter(x => navCur.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const before = list.filter(x => navCur.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_PRECEDING);
+    el = dir > 0 ? (after[0] || list[0]) : (before[before.length - 1] || list[list.length - 1]);
+  } else el = dir > 0 ? list[0] : list[list.length - 1];
+  navCur?.classList.remove('focus'); navCur = el; el.classList.add('focus');
+  const sc = el.closest('.dscroll');
+  if (sc && sc.scrollHeight > sc.clientHeight + 4) sc.scrollTop += el.getBoundingClientRect().top - sc.getBoundingClientRect().top - sc.clientHeight / 2;
+  else el.scrollIntoView({ block: 'center' });
+}
+/* ================= Variantes ================= */
+const VARIANTS = {};
+
+/* ---------- A : Chaîne en cartes (point de départ du grilling) ---------- */
+VARIANTS.A = {
+  name: 'Chaîne en cartes',
+  help: `<p><b>Cette variante :</b> à gauche, les sources du Work Item. Au centre, l'onglet <b>Chaîne</b> (une carte par livraison, Avant et Après côte à côte, l'écart tiers entre deux cartes) et l'onglet <b>Diff net</b>.</p>`,
+  css: `
+.vA{display:grid;grid-template-columns:250px 1fr;min-height:calc(100vh - 50px)}
+.vA-side{border-right:1px solid var(--line);background:#fbfbfc;padding:12px 10px;display:flex;flex-direction:column;gap:3px}
+.vA-side h4{margin:0 4px 6px;font-size:11.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--mut)}
+.vA-src{display:block;width:100%;text-align:left;padding:7px 9px;border-radius:7px;border:1px solid transparent;background:transparent;cursor:pointer}
+.vA-src:hover{background:#f0f2f5}
+.vA-src.on{background:#fff;border-color:var(--line);box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.vA-src .nm{font:600 13.5px var(--mono)} .vA-src .meta{display:flex;gap:8px;margin-top:2px}
+.vA-main{padding:14px 20px;min-width:0}
+.vA-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.vA-tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.vA-tabs button{display:flex;gap:8px;align-items:center;padding:7px 14px;border:0;background:none;border-bottom:2px solid transparent;cursor:pointer;color:var(--mut);font-weight:600}
+.vA-tabs button.on{color:var(--ink);border-bottom-color:var(--acc)}
+.vA-card{background:#fff;border:1px solid var(--line);border-radius:9px;padding:10px 12px;max-width:1100px}
+.vA-card header{display:flex;align-items:center;gap:4px;margin-bottom:8px}
+.vA-card header b{flex:1}
+.vA-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.vA-pair .lab{font-size:12px;color:var(--mut);margin-bottom:3px;font-weight:600}
+.vA-pair textarea{height:110px}
+.vA-gap{display:flex;align-items:center;gap:10px;max-width:1100px;margin:4px 0;padding-left:40px}
+.vA-gap:before{content:'';width:2px;height:30px;background:var(--line)}
+.vA-gap .warn{margin:0}
+.vA-tip{margin:6px 4px;font-size:12px;color:var(--mut)}`,
+  render() {
+    const s = curSrc();
+    const side = `<aside class="vA-side"><h4>Sources du Work Item</h4>${S.sources.map(x => `<button class="vA-src ${x === s ? 'on' : ''}" data-a="src-sel" data-s="${x.id}"><div class="nm">${esc(x.name || 'Nouvelle source')}${x.nameSt === 'todo' ? ' <span class="nb todo">à compléter</span>' : ''}</div><div class="meta">${statHTML(x)}</div></button>`).join('')}
+      <button class="btn ghost" data-a="src-add" style="margin-top:6px;justify-content:flex-start">+ Source</button><p class="vA-tip">Ne colle que les sources qui ont eu un écart tiers.</p></aside>`;
+    const tab = S.ui.aTab || 'chaine';
+    const head = `<div class="vA-head">${nameField(s)}<span class="grow"></span><button class="btn ghost sm" data-a="src-del" data-s="${s.id}">Retirer la source</button></div>`;
+    const tabs = `<div class="vA-tabs"><button class="${tab === 'chaine' ? 'on' : ''}" data-a="a-tab" data-t="chaine">Chaîne <span class="mut">${plural(s.dels.length, 'livraison')}</span></button><button class="${tab === 'net' ? 'on' : ''}" data-a="a-tab" data-t="net">Diff net ${netData(s) ? statHTML(s) : ''}</button></div>`;
+    const body = tab === 'net' ? diffHTML(s) : s.dels.map((d, i) => (i ? `<div class="vA-gap">${gapHTML(s, i - 1)}${gapAlertHTML(s, i - 1)}</div>` : '')
+      + `<section class="vA-card"><header><b>Livraison ${i + 1}</b><button class="btn ghost sm" data-a="del-up" data-s="${s.id}" data-i="${i}" ${i ? '' : 'disabled'} title="Monter">↑</button><button class="btn ghost sm" data-a="del-down" data-s="${s.id}" data-i="${i}" ${i < s.dels.length - 1 ? '' : 'disabled'} title="Descendre">↓</button><button class="btn ghost sm" data-a="del-rm" data-s="${s.id}" data-i="${i}" title="Supprimer la livraison">Supprimer</button></header>
+        <div class="vA-pair"><div><div class="lab">Avant ${i + 1}</div>${zoneHTML(s, i, 'av')}</div><div><div class="lab">Après ${i + 1}</div>${zoneHTML(s, i, 'ap')}</div></div></section>`).join('')
+      + `<div style="margin-top:12px"><button class="btn" data-a="del-add" data-s="${s.id}">+ Livraison</button></div>`;
+    return topbar() + `<div class="vA">${side}<main class="vA-main">${head}${tabs}${body}</main></div>`;
+  },
+  act(a, t) { if (a === 'a-tab') { S.ui.aTab = t.dataset.t; render(); return true } }
+};
+/* ---------- B : Assistant pas à pas ---------- */
+VARIANTS.B = {
+  name: 'Assistant pas à pas',
+  help: `<p><b>Cette variante :</b> l'assistant demande un seul texte à la fois, dans l'ordre de la chaîne (Avant 1, Après 1, Avant 2…), et passe tout seul à l'étape suivante après chaque collage. La frise en haut montre où tu en es : clique un point pour y revenir.</p>`,
+  css: `
+.vB-chips{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.vB-chip{display:flex;gap:6px;align-items:center;padding:3px 10px;border:1px solid var(--line);border-radius:14px;background:#fff;cursor:pointer;font-size:12.5px}
+.vB-chip b{font-family:var(--mono)} .vB-chip.on{background:var(--acc-bg);border-color:#b9c9f5}
+.vB-frise{display:flex;align-items:center;gap:0;padding:14px 20px;background:#fff;border-bottom:1px solid var(--line);overflow-x:auto}
+.vB-dot{flex:none;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:62px;padding:4px 6px;border:0;background:none;cursor:pointer;border-radius:8px}
+.vB-dot .c{width:26px;height:26px;border-radius:50%;border:2px solid #c3cad5;background:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff}
+.vB-dot .lab{font-size:11px;color:var(--mut);white-space:nowrap}
+.vB-dot.done .c{background:var(--ok);border-color:var(--ok)}
+.vB-dot.warn .c{background:#e8a33d;border-color:#e8a33d}
+.vB-dot.cur .c{box-shadow:0 0 0 4px var(--acc-bg);border-color:var(--acc)} .vB-dot.cur .lab{color:var(--acc);font-weight:700}
+.vB-dot.add .c{border-style:dashed;color:var(--mut);background:#fff} .vB-dot.net .c{border-radius:6px;width:auto;padding:0 8px;color:var(--ink);background:#fff}
+.vB-dot.net.cur .c{background:var(--acc);color:#fff}
+.vB-link{flex:none;width:14px;height:2px;background:#c3cad5;margin-bottom:16px}
+.vB-gap{flex:none;display:flex;align-items:center;margin:0 4px 16px}
+.vB-gap .gap{font-size:11px;padding:1px 7px}
+.vB-card{max-width:780px;margin:28px auto;background:#fff;border:1px solid var(--line);border-radius:12px;padding:22px 26px;box-shadow:0 2px 8px rgba(20,30,50,.05)}
+.vB-kick{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mut)}
+.vB-card h2{margin:6px 0 4px;font-size:22px}
+.vB-card .zone.empty textarea{height:190px;font-size:15px;text-align:center;padding-top:76px}
+.vB-card .zone.full{min-height:54px;font-size:14px}
+.vB-check{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:13px}
+.vB-decide{margin-top:16px;padding:14px 16px;border-radius:10px;background:#f4f7fb;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.vB-decide p{flex-basis:100%;margin:0 0 4px}
+.vB-nav{display:flex;align-items:center;gap:8px;margin-top:18px;padding-top:12px;border-top:1px solid var(--line2)}
+.vB-netwrap{padding:14px 20px}
+.vB-nethead{display:flex;align-items:center;gap:8px;margin-bottom:10px} .vB-nethead h2{margin:0;font-size:18px}`,
+  step(s) {
+    S.ui.bStep ||= {};
+    const st = S.ui.bStep[s.id];
+    if (st === 'net' || (st !== undefined && st < s.dels.length * 2)) return st;
+    const ns = nextSlot(s); return ns ? ns.i * 2 + (ns.side === 'ap' ? 1 : 0) : 'net';
+  },
+  render() {
+    const s = curSrc(), st = this.step(s), n = s.dels.length, name = `<b class="mono">${esc(s.name || 'nouvelle source')}</b>`;
+    const chips = `<div class="vB-chips">${S.sources.map(x => `<button class="vB-chip ${x === s ? 'on' : ''}" data-a="src-sel" data-s="${x.id}"><b>${esc(x.name || 'Nouvelle source')}</b><span class="mut">${complete(x)}/${x.dels.length}</span>${netData(x) ? `<span class="ovc">● ${netData(x).st.ov}</span>` : ''}</button>`).join('')}<button class="btn ghost sm" data-a="src-add">+ Source</button></div>`;
+    const dot = (i, side) => { const k = i * 2 + (side === 'ap' ? 1 : 0), z = s.dels[i][side]; return `<button class="vB-dot ${z ? 'done' : ''} ${z && z.warn ? 'warn' : ''} ${st === k ? 'cur' : ''}" data-a="b-step" data-n="${k}" title="${esc(z && z.warn || slotName(i, side))}"><span class="c">${z ? (z.warn ? '!' : '✓') : ''}</span><span class="lab">${slotName(i, side)}</span></button>` };
+    let frise = '';
+    for (let i = 0; i < n; i++) { frise += dot(i, 'av') + '<span class="vB-link"></span>' + dot(i, 'ap'); if (i < n - 1) frise += `<span class="vB-gap">${gapHTML(s, i, { noLabel: true })}</span>` }
+    frise += `<span class="vB-link"></span><button class="vB-dot add" data-a="b-more" title="Ajouter une livraison"><span class="c">+</span><span class="lab">livraison</span></button><span class="vB-link"></span><button class="vB-dot net ${st === 'net' ? 'cur' : ''}" data-a="b-step" data-n="net"><span class="c">Diff net</span><span class="lab">${netData(s) ? `+${netData(s).st.add} / −${netData(s).st.del}` : '&nbsp;'}</span></button>`;
+    let main;
+    if (st === 'net') main = `<div class="vB-netwrap"><div class="vB-nethead"><h2>Diff net de ${name}</h2><span class="grow"></span><button class="btn" data-a="b-more">+ Ajouter une livraison</button><button class="btn" data-a="src-add">+ Autre source</button></div>${diffHTML(s)}</div>`;
+    else {
+      const i = st >> 1, side = st % 2 ? 'ap' : 'av', z = s.dels[i][side], isNew = s.nameSt === 'inconnu';
+      const how = `Dans le comparateur RDz, ouvre la livraison ${i + 1}${isNew ? '' : ' de ' + name}, copie tout le volet de <b>${side === 'av' ? 'gauche' : 'droite'}</b> (Ctrl+A, Ctrl+C), puis colle-le ici (Ctrl+V).`;
+      let after = '';
+      if (side === 'av' && i > 0 && gapInfo(s, i - 1)) after = `<div class="vB-check">Contrôle de l'écart tiers depuis l'Après ${i} : ${gapHTML(s, i - 1)}</div>${gapAlertHTML(s, i - 1)}`;
+      if (side === 'ap' && z && i === n - 1) after = `<div class="vB-decide"><p><b>Livraison ${i + 1} complète.</b> Le Work Item a-t-il livré cette source une autre fois ?</p><button class="btn primary big" data-a="b-more">Oui : coller l'Avant ${i + 2}</button><button class="btn big" data-a="b-step" data-n="net">Non, c'était la dernière : voir le diff net</button></div>`;
+      const nextN = st + 1 >= n * 2 ? 'net' : st + 1;
+      main = `<div class="vB-card"><div class="vB-kick">Étape ${st + 1} sur ${n * 2} · Livraison ${i + 1} · ${isNew ? 'nouvelle source' : nameField(s)}</div>
+        <h2>${z ? slotName(i, side) + ' : collé' : "Colle l'" + slotName(i, side)}</h2><p class="mut">${how}</p>
+        ${zoneHTML(s, i, side, { ph: isNew && st === 0 ? "Colle ici l'Avant 1 : le nom de la source sera détecté" : `Colle ici l'${slotName(i, side)} (Ctrl+V), ou dépose un fichier` })}${after}
+        <div class="vB-nav"><button class="btn ghost" data-a="b-step" data-n="${st - 1}" ${st ? '' : 'disabled'}>← Précédent</button><span class="grow"></span>${n > 1 ? `<button class="btn ghost sm" data-a="del-rm" data-s="${s.id}" data-i="${i}">Supprimer la livraison ${i + 1}</button>` : ''}<button class="btn ${z ? 'primary' : ''}" data-a="b-step" data-n="${nextN}" ${z ? '' : 'disabled'}>${nextN === 'net' ? 'Voir le diff net →' : 'Suivant →'}</button></div></div>`;
+    }
+    return topbar(chips) + `<div class="vB-frise">${frise}</div>${main}`;
+  },
+  filled(s, i, side) {
+    S.ui.bStep ||= {}; const st = i * 2 + (side === 'ap' ? 1 : 0);
+    if (side === 'av') { S.ui.bStep[s.id] = st + 1; S.ui.focus = `${s.id}:${i}:ap` }
+    else if (i < s.dels.length - 1) { S.ui.bStep[s.id] = st + 1; S.ui.focus = `${s.id}:${i + 1}:av` }
+    else S.ui.bStep[s.id] = st;
+  },
+  act(a, t) {
+    const s = curSrc(); S.ui.bStep ||= {};
+    if (a === 'b-step') { const n = t.dataset.n; S.ui.bStep[s.id] = n === 'net' ? 'net' : +n; if (n !== 'net' && !s.dels[n >> 1][n % 2 ? 'ap' : 'av']) S.ui.focus = `${s.id}:${n >> 1}:${n % 2 ? 'ap' : 'av'}`; render(); return true }
+    if (a === 'b-more') { s.dels.push({ av: null, ap: null }); const i = s.dels.length - 1; S.ui.bStep[s.id] = i * 2; S.ui.focus = `${s.id}:${i}:av`; render(); return true }
+    if (a === 'src-add') { const x = newSource(); S.ui.bStep[x.id] = 0; S.ui.focus = `${x.id}:0:av`; render(); return true }
+  }
+};
+
+/* ---------- C : Frise horizontale, toutes les sources ---------- */
+VARIANTS.C = {
+  name: 'Frise horizontale',
+  help: `<p><b>Cette variante :</b> une ligne par source, une case par état (Avant 1, Après 1, Avant 2…), et l'écart tiers entre deux livraisons. La case à remplir ensuite est en bleu ; après un collage, la suivante prend la main. Le diff net de la source choisie s'affiche dessous.</p>`,
+  css: `
+.vC{padding:14px 16px}
+.vC h3{margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--mut)}
+.vC-grid{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:9px}
+.vC-row{display:flex;align-items:stretch;padding:8px 10px 8px 0;border-bottom:1px solid var(--line2);width:max-content;min-width:100%;background:#fff}
+.vC-row.on,.vC-row.on .vC-name{background:#f6f8ff}
+.vC-name{position:sticky;left:0;z-index:3;width:230px;flex:none;padding:2px 12px;background:#fff;cursor:pointer;border-right:1px solid var(--line2);margin-right:10px;display:flex;flex-direction:column;gap:4px}
+.vC-name .srcname{width:11ch}
+.vC-nact{display:flex;gap:2px;margin-left:-6px}
+.vC-pair{flex:none;width:262px}
+.vC-ph{display:flex;align-items:center;gap:2px;font-size:11.5px;color:var(--mut);font-weight:600;margin-bottom:3px;height:20px}
+.vC-tiles{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.vC-tile{height:86px;border-radius:7px;display:flex;flex-direction:column;padding:5px 7px;min-width:0}
+.vC-tile.full{background:var(--ok-bg);border:1px solid #bfe0cd}
+.vC-tile.full.prec{border-style:dashed;background:#f0f7f3} .vC-tile.full.vide{background:#f3f4f6;border-color:var(--line)}
+.vC-tile.full.warnb{background:var(--warn-bg);border-color:#f0b46b}
+.vC-tile.empty{border:1.5px dashed #b9c2cf;background:#fbfcfd}
+.vC-tile.empty.next{border-color:var(--acc);background:#f4f7ff}
+.vC-tile.empty:focus-within{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-bg)}
+.vC-tile textarea{flex:1;border:0;background:transparent;resize:none;font:12px var(--sans);padding:2px 0;outline:none;color:var(--mut);min-height:0}
+.vC-tile textarea.drag{background:var(--acc-bg)}
+.vC-tl{font-size:11px;color:var(--mut);font-weight:600}
+.vC-tv{font-size:13px;flex:1;display:flex;align-items:center;gap:4px;white-space:nowrap;overflow:hidden}
+.vC-ta{display:flex;justify-content:flex-end;margin:0 -5px -3px} .vC-ta .btn{padding:0 5px}
+.vC-mini{border:1px solid var(--line);background:#fff;border-radius:5px;font-size:11px;padding:0 5px;cursor:pointer;color:var(--mut);line-height:18px}
+.vC-mini:hover{color:var(--ink);border-color:#9aa6b8} .vC-mini:disabled{opacity:.35;cursor:default}
+.vC-tile .vC-mini{align-self:flex-start}
+.vC-gap{flex:none;width:104px;display:flex;align-items:center;justify-content:center;padding-top:22px;position:relative}
+.vC-gap:before{content:'';position:absolute;left:6px;right:6px;top:calc(50% + 11px);border-top:2px dotted #c9d0da}
+.vC-gap .gap{position:relative;font-size:11px;padding:1px 7px}
+.vC-addd{flex:none;align-self:flex-end;height:86px;width:92px;border:1.5px dashed var(--line);background:transparent;border-radius:7px;color:var(--mut);cursor:pointer}
+.vC-addd:hover{border-color:var(--acc);color:var(--acc)}
+.vC-al{padding:0 12px 8px 242px;border-bottom:1px solid var(--line2);background:#fff}
+.vC-al .warn{display:inline-flex;margin-right:8px}
+.vC-row.new .vC-name{color:var(--mut)}
+.vC-net{margin-top:14px}`,
+  tile(s, i, side) {
+    const key = `${s.id}:${i}:${side}`, raw = s.dels[i][side], ns = nextSlot(s), isNext = ns && ns.i === i && ns.side === side;
+    if (raw && S.ui.replacing !== key) return `<div class="vC-tile full ${raw.from} ${raw.warn ? 'warnb' : ''}" title="${esc(raw.warn || (raw.det ? raw.det + ' — ' + fmt(raw.n) + ' lignes' : slotName(i, side)))}"><div class="vC-tl">${slotName(i, side)}</div><div class="vC-tv">${raw.warn ? '⚠' : ''}${zoneLabel(s, i, side, true)}</div><div class="vC-ta">${zoneActs(key, raw, true)}</div></div>`;
+    const alt = side === 'av' ? (i ? `<button class="vC-mini" data-a="z-prec" data-k="${key}" title="Avant = Après précédent : personne n'a livré entre-temps">= Après ${i}</button>` : `<button class="vC-mini" data-a="z-vide" data-k="${key}" title="Avant 1 vide : source créée par le WI">vide</button>`) : '';
+    return `<div class="vC-tile empty ${isNext ? 'next' : ''}"><div class="vC-tl">${slotName(i, side)}</div><textarea data-zone="${key}" placeholder="${isNext ? 'Colle ici (Ctrl+V)' : 'Coller'}" spellcheck="false"></textarea>${alt}</div>`;
+  },
+  row(s) {
+    const on = s === curSrc();
+    let h = `<div class="vC-row ${on ? 'on' : ''}"><div class="vC-name" data-a="src-sel" data-s="${s.id}"><div>${nameField(s)}</div><div>${statHTML(s)}</div><div class="vC-nact"><button class="btn ghost sm" data-a="src-sel" data-s="${s.id}">${on ? '▼ diff net dessous' : 'Voir le diff net'}</button><button class="btn ghost sm" data-a="src-del" data-s="${s.id}" title="Retirer la source">✕</button></div></div>`;
+    s.dels.forEach((d, i) => {
+      if (i) h += `<div class="vC-gap">${gapHTML(s, i - 1, { noLabel: true })}</div>`;
+      h += `<div class="vC-pair"><div class="vC-ph"><span>Livraison ${i + 1}</span><span class="grow"></span><button class="vC-mini" data-a="del-up" data-s="${s.id}" data-i="${i}" ${i ? '' : 'disabled'} title="Déplacer avant">◀</button><button class="vC-mini" data-a="del-down" data-s="${s.id}" data-i="${i}" ${i < s.dels.length - 1 ? '' : 'disabled'} title="Déplacer après">▶</button><button class="vC-mini" data-a="del-rm" data-s="${s.id}" data-i="${i}" title="Supprimer la livraison">✕</button></div><div class="vC-tiles">${this.tile(s, i, 'av')}${this.tile(s, i, 'ap')}</div></div>`;
+    });
+    h += `<div class="vC-gap"></div><button class="vC-addd" data-a="del-add" data-s="${s.id}">+ Livraison</button></div>`;
+    const al = s.dels.map((d, i) => i ? gapAlertHTML(s, i - 1) : '').join('');
+    return h + (al ? `<div class="vC-al">${al}</div>` : '');
+  },
+  render() {
+    const add = `<div class="vC-row new"><div class="vC-name"><b>+ Source</b><span class="small">Ne colle que les sources qui ont eu un écart tiers.</span><button class="btn ghost sm" data-a="src-add" style="align-self:flex-start">Ajouter une ligne vide</button></div><div class="vC-pair"><div class="vC-ph">Livraison 1</div><div class="vC-tiles"><div class="vC-tile empty"><div class="vC-tl">Avant 1</div><textarea data-zone="new:0:av" placeholder="Colle ici l'Avant 1 d'une autre source" spellcheck="false"></textarea></div></div></div></div>`;
+    return topbar() + `<div class="vC"><h3>Chaînes du Work Item</h3><div class="vC-grid" data-keep="cgrid">${S.sources.map(s => this.row(s)).join('')}${add}</div><div class="vC-net">${diffHTML(curSrc())}</div></div>`;
+  },
+  receive(key, items) {
+    if (!key.startsWith('new:')) return false;
+    const s = newSource(); setZone(s, 0, 'av', mkZone(items[0].text, items[0].from, items[0].file)); S.ui.focus = `${s.id}:0:ap`; return true;
+  },
+  filled(s) { const ns = nextSlot(s); if (ns) S.ui.focus = `${s.id}:${ns.i}:${ns.side}` }
+};
+/* ---------- D : Écran partagé, diff net en direct ---------- */
+VARIANTS.D = {
+  name: 'Écran partagé, diff en direct',
+  help: `<p><b>Cette variante :</b> la saisie à gauche, le diff net à droite, toujours visible. Chaque collage recalcule le diff net sous tes yeux. Les sources sont des onglets en haut.</p>`,
+  css: `
+.vD-tabs{display:flex;gap:2px;align-items:flex-end;align-self:stretch;margin-bottom:-9px;min-width:0;overflow-x:auto;scrollbar-width:thin}
+.vD-tab{white-space:nowrap;flex:none;display:flex;gap:8px;align-items:center;padding:6px 12px;border:1px solid transparent;border-bottom:0;border-radius:7px 7px 0 0;background:none;cursor:pointer}
+.vD-tab b{font-family:var(--mono)} .vD-tab.on{background:var(--bg);border-color:var(--line)}
+.vD{display:grid;grid-template-columns:400px 1fr;gap:0;height:calc(100vh - 50px);margin-bottom:-72px}
+.vD-left{border-right:1px solid var(--line);background:#fff;overflow:auto;padding:12px 14px 90px}
+.vD-right{overflow:hidden;padding:12px 14px 80px;display:flex;flex-direction:column;min-width:0}
+.vD-right .dnet{flex:1;min-height:0}
+.vD-head{display:flex;align-items:center;gap:6px;margin-bottom:10px}
+.vD-grp{border:1px solid var(--line);border-radius:8px;padding:6px 8px 8px}
+.vD-gh{display:flex;align-items:center;gap:2px;font-size:12px;font-weight:600;color:var(--mut);margin-bottom:4px}
+.vD-slot{display:grid;grid-template-columns:58px 1fr;gap:6px;align-items:start;margin-top:4px}
+.vD-slot .lab{font-size:12px;color:var(--mut);padding-top:10px}
+.vD .zone.empty textarea{min-height:40px;height:40px;padding:10px 9px;font-size:12.5px}
+.vD .zone.full .acts .btn{padding:2px 5px}
+.vD-gap{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:6px 0 6px 28px;border-left:2px dotted #c9d0da;margin-left:22px}
+@keyframes vDflash{from{background:#fff3c4}to{background:#fff}}
+.vD-right .dnet.flash .dtool{animation:vDflash 1.4s ease-out}
+.vD-live{font-size:11.5px;color:var(--ok);margin-left:4px}`,
+  render() {
+    const s = curSrc(), D = netData(s), key = D ? D.key + D.z.n : '';
+    this.flash = this.lastKey !== undefined && this.lastSrc === s.id && key !== this.lastKey && !!D; this.lastKey = key; this.lastSrc = s.id;
+    const tabs = `<div class="vD-tabs">${S.sources.map(x => `<button class="vD-tab ${x === s ? 'on' : ''}" data-a="src-sel" data-s="${x.id}"><b>${esc(x.name || 'Nouvelle source')}</b>${netData(x) ? statHTML(x) : ''}</button>`).join('')}<button class="btn ghost sm" data-a="src-add" style="margin-bottom:8px">+ Source</button></div>`;
+    let pile = '';
+    s.dels.forEach((d, i) => {
+      if (i) pile += `<div class="vD-gap">${gapHTML(s, i - 1)}${gapAlertHTML(s, i - 1)}</div>`;
+      pile += `<div class="vD-grp"><div class="vD-gh"><span>Livraison ${i + 1}</span><span class="grow"></span><button class="btn ghost sm" data-a="del-up" data-s="${s.id}" data-i="${i}" ${i ? '' : 'disabled'} title="Monter">↑</button><button class="btn ghost sm" data-a="del-down" data-s="${s.id}" data-i="${i}" ${i < s.dels.length - 1 ? '' : 'disabled'} title="Descendre">↓</button><button class="btn ghost sm" data-a="del-rm" data-s="${s.id}" data-i="${i}" title="Supprimer la livraison">✕</button></div>
+        ${['av', 'ap'].map(side => `<div class="vD-slot"><span class="lab">${slotName(i, side)}</span><div>${zoneHTML(s, i, side, { ph: `Coller l'${slotName(i, side)} (Ctrl+V) ou déposer un fichier`, noName: true })}</div></div>`).join('')}</div>`;
+    });
+    return topbar(tabs) + `<div class="vD"><section class="vD-left" data-keep="dleft"><div class="vD-head">${nameField(s)}<span class="grow"></span><button class="btn ghost sm" data-a="src-del" data-s="${s.id}">Retirer</button></div>${pile}<div style="margin-top:10px"><button class="btn" data-a="del-add" data-s="${s.id}">+ Livraison</button></div><p class="mut small">Ne colle que les sources qui ont eu un écart tiers.</p></section>
+      <section class="vD-right">${diffHTML(s, { cls: this.flash ? 'flash' : '' })}</section></div>`;
+  },
+  after() { if (this.flash) { const t = $('.vD-right .dtool .ttl'); if (t) t.insertAdjacentHTML('beforeend', '<span class="vD-live">● recalculé</span>') } }
+};
+
+/* ---------- E : Boîte de dépôt unique ---------- */
+VARIANTS.E = {
+  name: 'Boîte de dépôt unique',
+  help: `<p><b>Cette variante :</b> une seule zone pour tout. Colle les textes l'un après l'autre, dans l'ordre de la chaîne ; NetDiff reconnaît la source par son nom et range chaque texte à la prochaine place libre de sa chaîne. Le journal montre où chaque texte est parti ; « Ranger ailleurs » corrige une erreur (en échangeant les deux textes si la place est prise).</p>`,
+  css: `
+.vE{padding:14px 18px}
+.vE-in{display:grid;grid-template-columns:1fr 330px;gap:14px;align-items:stretch}
+.vE-in .zone.empty textarea{height:150px;font-size:14.5px;padding:18px 22px;border-width:2px;line-height:1.6}
+.vE-next{background:#fff;border:1px solid var(--line);border-radius:9px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;font-size:13px}
+.vE-next b.mono{font-size:13.5px}
+.vE-next label{display:flex;gap:6px;align-items:flex-start;font-size:12.5px;color:var(--mut)}
+.vE-cols{display:grid;grid-template-columns:minmax(380px,1fr) minmax(420px,1.2fr);gap:14px;margin-top:14px}
+.vE-box{background:#fff;border:1px solid var(--line);border-radius:9px;padding:8px 10px;max-height:330px;overflow:auto}
+.vE-box h3{margin:2px 2px 8px;font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--mut)}
+.vE-log{display:flex;align-items:center;gap:8px;padding:5px 4px;border-top:1px solid var(--line2);font-size:12.5px}
+.vE-log .vE-n{color:var(--mut2);font:11px var(--mono);width:26px}
+.vE-log .vE-what{flex:1;min-width:0}
+.vE-log select{font-size:12px;max-width:150px;padding:1px 2px;border:1px solid var(--line);border-radius:5px;background:#fff}
+.vE-log.fresh{background:#fffbe6}
+.vE-strip{display:flex;align-items:center;gap:8px;padding:6px 4px;border-top:1px solid var(--line2)}
+.vE-strip.on{background:#f6f8ff}
+.vE-strip .srcname{width:10ch;font-size:13.5px}
+.vE-chips{display:flex;align-items:center;gap:2px;flex:1;flex-wrap:wrap}
+.vE-c{font:10.5px var(--mono);padding:1px 4px;border-radius:4px;border:1px dashed #b9c2cf;color:var(--mut2)}
+.vE-c.ok{background:var(--ok-bg);border:1px solid #bfe0cd;color:var(--ok)} .vE-c.w{background:var(--warn-bg);border-color:#f0b46b;color:var(--warn)}
+.vE-g .gap{font-size:10px;padding:0 5px;margin:0 2px}
+.vE-net{margin-top:14px}`,
+  locate(z) { for (const s of S.sources) for (let i = 0; i < s.dels.length; i++) for (const side of ['av', 'ap']) if (s.dels[i][side] === z) return { s, i, side }; return null },
+  sync() {
+    S.ui.eLog ||= []; S.ui.eSeq ||= 0;
+    S.ui.eLog = S.ui.eLog.filter(e => this.locate(e.z));
+    const known = new Set(S.ui.eLog.map(e => e.z));
+    for (const s of S.sources) s.dels.forEach(d => ['av', 'ap'].forEach(side => { const z = d[side]; if (z && !known.has(z)) S.ui.eLog.push({ id: ++S.ui.eSeq, z, how: S.scen === 'vide' ? 'saisi ailleurs' : "jeu d'exemple" }) }));
+  },
+  lastSrc() { return srcById(S.ui.eLast) || S.sources.filter(hasText).slice(-1)[0] || null },
+  deposit(text, from, file) {
+    const z = mkZone(text, from, file); let s, how;
+    if (z.det) {
+      s = S.sources.find(x => x.name && sameName(z.det, x.name)); how = s ? 'reconnu par son nom' : 'nouvelle source détectée';
+      if (!s) s = S.sources.find(x => x.nameSt === 'inconnu' && !hasText(x)) || newSource();
+    } else { s = this.lastSrc() || S.sources.find(x => !hasText(x)) || newSource(); how = 'nom non reconnu : rangé dans la dernière source utilisée' }
+    let slot = nextSlot(s);
+    if (S.ui.eVide && slot && slot.i === 0 && slot.side === 'av') { setZone(s, 0, 'av', zVide()); S.ui.eLog.push({ id: ++S.ui.eSeq, z: s.dels[0].av, how: 'source créée par le WI' }); slot = { i: 0, side: 'ap' }; S.ui.eVide = false }
+    if (!slot) { s.dels.push({ av: null, ap: null }); slot = { i: s.dels.length - 1, side: 'av' } }
+    setZone(s, slot.i, slot.side, z); S.cur = s.id; S.ui.eLast = s.id;
+    S.ui.eLog.push({ id: ++S.ui.eSeq, z, how, fresh: true });
+    return `${esc(s.name || 'source sans nom')} → ${slotName(slot.i, slot.side)}`;
+  },
+  receive(key, items) {
+    if (key !== 'inbox') return false;
+    this.sync(); S.ui.eLog.forEach(e => e.fresh = false);
+    const done = items.map(it => this.deposit(it.text, it.from, it.file));
+    toast('Rangé : ' + done.join(' · ')); S.ui.focus = 'inbox'; return true;
+  },
+  options(e) {
+    const here = this.locate(e.z); let o = `<option value="">Ranger ailleurs…</option>`;
+    for (const s of S.sources) {
+      if (!hasText(s) && s.nameSt === 'inconnu') continue;
+      o += `<optgroup label="${esc(s.name || 'sans nom')}">`;
+      s.dels.forEach((d, i) => ['av', 'ap'].forEach(side => { const k = `${s.id}:${i}:${side}`; if (here.s === s && here.i === i && here.side === side) return; o += `<option value="${k}">${slotName(i, side)}${d[side] ? ' (échanger)' : ''}</option>` }));
+      o += `<option value="${s.id}:new">Nouvelle livraison</option></optgroup>`;
+    }
+    return o + `<option value="newsrc">Nouvelle source</option>`;
+  },
+  change(a, t) {
+    if (a === 'e-vide') { S.ui.eVide = t.checked; return true }
+    if (a !== 'e-move' || !t.value) return false;
+    const e = S.ui.eLog.find(x => x.id === +t.dataset.e), from = this.locate(e.z); let to;
+    if (t.value === 'newsrc') { const s = newSource(); to = { s, i: 0, side: 'av' } }
+    else if (t.value.endsWith(':new')) { const s = srcById(t.value.split(':')[0]); s.dels.push({ av: null, ap: null }); to = { s, i: s.dels.length - 1, side: 'av' } }
+    else to = keyOf(t.value);
+    const other = to.s.dels[to.i][to.side];
+    from.s.dels[from.i][from.side] = null; setZone(to.s, to.i, to.side, e.z);
+    if (other) setZone(from.s, from.i, from.side, other);
+    rewarn(from.s); e.how = 'rangé à la main'; S.cur = to.s.id; S.dirty = true; return true;
+  },
+  act(a, t) {
+    if (a === 'e-rm') { const e = S.ui.eLog.find(x => x.id === +t.dataset.e), l = this.locate(e.z); if (l) setZone(l.s, l.i, l.side, null); render(); return true }
+    if (a === 'e-prec') { const s = this.lastSrc(), ns = nextSlot(s) || { i: s.dels.length, side: 'av' }; if (ns.i >= s.dels.length) s.dels.push({ av: null, ap: null }); setZone(s, ns.i, 'av', zPrec()); S.ui.eLog.push({ id: ++S.ui.eSeq, z: s.dels[ns.i].av, how: 'Avant = Après précédent' }); S.dirty = true; S.ui.focus = 'inbox'; render(); return true }
+  },
+  render() {
+    this.sync();
+    const last = this.lastSrc(), ns = last && (nextSlot(last) || { i: last.dels.length, side: 'av' });
+    const next = `<div class="vE-next"><div class="mut small">Si le nom n'est pas reconnu, le prochain texte ira dans :</div><div>${last ? `<b class="mono">${esc(last.name || 'source sans nom')}</b> · ${slotName(ns.i, ns.side)}` : `l'Avant 1 d'une nouvelle source`}</div>
+      ${last && ns.side === 'av' && ns.i > 0 ? `<button class="btn sm" data-a="e-prec" title="Personne n'a livré entre les deux livraisons">Avant = Après précédent (${esc(last.name)} · Avant ${ns.i + 1})</button>` : ''}
+      <label><input type="checkbox" data-a="e-vide" ${S.ui.eVide ? 'checked' : ''}> Le prochain texte est l'Après 1 d'une source créée par le WI (Avant 1 vide)</label></div>`;
+    const inbox = `<div class="zone empty"><textarea data-zone="inbox" spellcheck="false" placeholder="Colle ici tous les textes, l'un après l'autre (Ctrl+V), ou dépose plusieurs fichiers d'un coup.\nDans l'ordre de la chaîne : Avant 1, Après 1, Avant 2…\nPlusieurs sources ? NetDiff reconnaît chacune par son nom et range le texte à sa place."></textarea></div>`;
+    const log = S.ui.eLog.slice().reverse().map(e => { const l = this.locate(e.z), k = `${l.s.id}:${l.i}:${l.side}`;
+      return `<div class="vE-log ${e.fresh ? 'fresh' : ''}"><span class="vE-n">#${e.id}</span><div class="vE-what"><b class="mono">${esc(l.s.name || 'sans nom')}</b> → ${slotName(l.i, l.side)} <span class="mut">· ${e.z.from === 'prec' ? '= Après ' + l.i : e.z.from === 'vide' ? 'vide' : fmt(e.z.n) + ' lignes'} · ${esc(e.how)}</span>${e.z.warn ? `<div class="warn">⚠ ${esc(e.z.warn)}</div>` : ''}</div>
+        <select data-a="e-move" data-e="${e.id}">${this.options(e)}</select>${e.z.lines && e.z.n ? `<button class="btn ghost sm" data-a="z-view" data-k="${k}">voir</button>` : ''}<button class="btn ghost sm" data-a="e-rm" data-e="${e.id}" title="Retirer ce texte">✕</button></div>` }).join('') || `<p class="mut small">Rien de déposé pour l'instant.</p>`;
+    const strips = S.sources.filter(s => hasText(s) || s.nameSt !== 'inconnu').map(s => {
+      const chips = s.dels.map((d, i) => (i ? `<span class="vE-g">${gapHTML(s, i - 1, { noLabel: true })}</span>` : '') + ['av', 'ap'].map(side => { const z = d[side]; return `<span class="vE-c ${z ? 'ok' : ''} ${z && z.warn ? 'w' : ''}" title="${esc(z && z.warn || slotName(i, side))}">${side === 'av' ? 'Av' : 'Ap'}${i + 1}</span>` }).join('')).join('');
+      const al = s.dels.map((d, i) => i ? gapAlertHTML(s, i - 1) : '').join('');
+      return `<div class="vE-strip ${s === curSrc() ? 'on' : ''}">${nameField(s)}<div class="vE-chips">${chips}</div>${statHTML(s)}<button class="btn sm ${s === curSrc() ? 'on' : ''}" data-a="src-sel" data-s="${s.id}">Diff net</button><button class="btn ghost sm" data-a="src-del" data-s="${s.id}" title="Retirer la source">✕</button></div>${al}`;
+    }).join('') || `<p class="mut small">Les sources apparaîtront ici au premier dépôt.</p>`;
+    return topbar() + `<div class="vE"><div class="vE-in">${inbox}${next}</div><div class="vE-cols"><div class="vE-box" data-keep="elog"><h3>Journal des dépôts</h3>${log}</div><div class="vE-box"><h3>Rangement par source</h3>${strips}</div></div><div class="vE-net">${diffHTML(curSrc())}</div></div>`;
+  }
+};
+/* ================= Rendu, événements, barre flottante ================= */
+const KEYS = Object.keys(VARIANTS);
+const params = new URLSearchParams(location.search);
+let V = (params.get('variant') || 'A').toUpperCase(); if (!VARIANTS[V]) V = 'A';
+{ const st = document.createElement('style'); st.textContent = KEYS.map(k => VARIANTS[k].css || '').join('\n'); document.head.appendChild(st) }
+function setParam(k, v) { try { const u = new URL(location.href); u.searchParams.set(k, v); history.replaceState(null, '', u) } catch (e) { } }
+function render() {
+  const keep = {}; $$('[data-keep]').forEach(el => keep[el.dataset.keep] = [el.scrollTop, el.scrollLeft]);
+  const wy = window.scrollY;
+  $('#app').innerHTML = VARIANTS[V].render();
+  $$('[data-keep]').forEach(el => { const k = keep[el.dataset.keep]; if (k) { el.scrollTop = k[0]; el.scrollLeft = k[1] } });
+  window.scrollTo(0, wy);
+  if (S.ui.focus) { const t = $(`[data-zone="${S.ui.focus}"]`); S.ui.focus = null; if (t) { t.focus({ preventScroll: true }); t.scrollIntoView({ block: 'nearest' }) } }
+  VARIANTS[V].after?.();
+  bar();
+}
+function setVariant(k) { V = k; setParam('variant', k); VARIANTS[V].reset?.(); navCur = null; window.scrollTo(0, 0); render() }
+function loadScenario(k) {
+  if (S.dirty && !confirm('Remplacer les textes collés par ce jeu de données ?')) return;
+  const go = () => { scenario(k); S.dirty = false; setParam('data', k); window.scrollTo(0, 0); render() };
+  if (k === 'charge') { toast('Génération de 10 livraisons × 30 000 lignes…', 4000); setTimeout(go, 30) } else go();
+}
+function bar() {
+  const nz = S.sources.reduce((a, s) => a + s.dels.reduce((b, d) => b + (d.av ? 1 : 0) + (d.ap ? 1 : 0), 0), 0);
+  const it = clipItems()[clipI % clipItems().length];
+  const SC = { vide: ['Vide', 'Session neuve'], exemple: ['Exemple', '4 sources : chaîne connectée, copy, nom à compléter, mauvais collage, désordre'], charge: ['10 × 30 000 lignes', 'PGMFACT1 : 10 livraisons de 30 000 lignes'] };
+  $('#proto-bar').innerHTML = `<span class="tag">PROTOTYPE</span><button data-pa="prev" title="Variante précédente (←)">◀</button><span class="lab">${V} · ${VARIANTS[V].name}</span><button data-pa="next" title="Variante suivante (→)">▶</button><span class="sep"></span><span class="st">Données</span>`
+    + Object.entries(SC).map(([k, [l, t]]) => `<button data-pa="sc" data-k="${k}" class="${S.scen === k ? 'on' : ''}" title="${t}">${l}</button>`).join('')
+    + `<span class="sep"></span><button data-pa="clip" title="Copie le prochain texte d'exemple dans le presse-papiers, pour essayer un vrai Ctrl+V">📋 Copier « ${esc(it.label)} »</button><span class="st">${plural(S.sources.length, 'source')} · ${nz} zone${nz > 1 ? 's' : ''}</span>`;
+}
+$('#proto-bar').addEventListener('click', e => {
+  const t = e.target.closest('[data-pa]'); if (!t) return; const i = KEYS.indexOf(V);
+  if (t.dataset.pa === 'prev') setVariant(KEYS[(i - 1 + KEYS.length) % KEYS.length]);
+  if (t.dataset.pa === 'next') setVariant(KEYS[(i + 1) % KEYS.length]);
+  if (t.dataset.pa === 'sc') loadScenario(t.dataset.k);
+  if (t.dataset.pa === 'clip') { const items = clipItems(), it = items[clipI % items.length]; copyText(it.lines.join('\n') + '\n').then(ok => { toast(ok ? `« ${esc(it.label)} » copié : colle-le où tu veux.` : 'Copie impossible dans ce navigateur.'); if (ok) clipI++; bar() }) }
+});
+const keyOf = k => { const [id, i, side] = k.split(':'); return { s: srcById(id), i: +i, side } };
+function fixPrec(s) { if (s.dels[0]?.av?.from === 'prec') s.dels[0].av = null }
+function filled(s, i, side) { S.dirty = true; VARIANTS[V].filled?.(s, i, side) }
+function receive(key, items) {
+  S.dirty = true;
+  if (VARIANTS[V].receive?.(key, items)) { render(); return }
+  const { s, i, side } = keyOf(key), it = items[0];
+  setZone(s, i, side, mkZone(it.text, it.from, it.file));
+  if (items.length > 1) toast(`Un seul fichier par zone : ${esc(it.file)} retenu.`);
+  filled(s, i, side); render();
+}
+function shared(a, t) {
+  switch (a) {
+    case 'm-back': case 'm-close': closeModal(); return;
+    case 'help': modal('Aide', `<div class="help">${HELP_COMMON}${VARIANTS[V].help || ''}</div>`); return;
+    case 'z-view': viewZone(t.dataset.k); return;
+    case 'gap': showGap(srcById(t.dataset.s), +t.dataset.i); return;
+    case 'd-copy': copyText(unifiedText(srcById(t.dataset.s))).then(ok => toast(ok ? 'Diff unifié copié dans le presse-papiers.' : 'Copie impossible.')); return;
+    case 'z-clear': { const { s, i, side } = keyOf(t.dataset.k); setZone(s, i, side, null); break }
+    case 'z-repl': S.ui.replacing = S.ui.focus = t.dataset.k; break;
+    case 'z-cancel': S.ui.replacing = null; break;
+    case 'z-prec': { const { s, i, side } = keyOf(t.dataset.k); setZone(s, i, side, zPrec()); filled(s, i, side); break }
+    case 'z-vide': { const { s, i, side } = keyOf(t.dataset.k); setZone(s, i, side, zVide()); filled(s, i, side); break }
+    case 'src-add': { const s = newSource(); S.ui.focus = `${s.id}:0:av`; break }
+    case 'src-sel': S.cur = t.dataset.s; navCur = null; break;
+    case 'src-del': { const s = srcById(t.dataset.s); if (hasText(s) && !confirm(`Retirer la source ${s.name || 'sans nom'} et ses textes ?`)) return; removeSource(s.id); if (!S.sources.length) newSource(); break }
+    case 'del-add': { const s = srcById(t.dataset.s); s.dels.push({ av: null, ap: null }); S.ui.focus = `${s.id}:${s.dels.length - 1}:av`; break }
+    case 'del-rm': { const s = srcById(t.dataset.s), i = +t.dataset.i, d = s.dels[i]; if ((d.av || d.ap) && !confirm(`Supprimer la livraison ${i + 1} et ses textes ?`)) return; s.dels.splice(i, 1); if (!s.dels.length) s.dels.push({ av: null, ap: null }); fixPrec(s); break }
+    case 'del-up': case 'del-down': { const s = srcById(t.dataset.s); moveDel(s, +t.dataset.i, a === 'del-up' ? -1 : 1); fixPrec(s); break }
+    case 'd-mode': S.ui.mode = t.dataset.m; break;
+    case 'd-exp': S.ui.expandAll = !S.ui.expandAll; S.ui.unfold = {}; break;
+    case 'd-fold': S.ui.unfold[t.dataset.f] = true; break;
+    case 'd-ban': S.ui.ban[t.dataset.b] = !S.ui.ban[t.dataset.b]; break;
+    default: return;
+  }
+  render();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-a]'); if (!t || t.closest('#proto-bar')) return;
+  const a = t.dataset.a; if (a === 'm-back' && e.target !== t) return;
+  if (t.matches('input, select, textarea')) return;
+  if (VARIANTS[V].act?.(a, t, e)) return;
+  shared(a, t);
+});
+document.addEventListener('paste', e => {
+  const z = e.target.closest && e.target.closest('[data-zone]'); if (!z) return;
+  e.preventDefault(); const text = e.clipboardData.getData('text');
+  if (!text) { toast('Le presse-papiers ne contient pas de texte.'); return }
+  receive(z.dataset.zone, [{ text, from: 'colle' }]);
+});
+document.addEventListener('input', e => { const z = e.target.closest?.('textarea[data-zone]'); if (z && z.value.includes('\n')) { const text = z.value; z.value = ''; receive(z.dataset.zone, [{ text, from: 'colle' }]) } });
+document.addEventListener('dragover', e => { e.preventDefault(); const z = e.target.closest?.('[data-zone]'); if (z) z.classList.add('drag'); else e.dataTransfer.dropEffect = 'none' });
+document.addEventListener('dragleave', e => e.target.closest?.('[data-zone]')?.classList.remove('drag'));
+document.addEventListener('drop', e => {
+  e.preventDefault(); const z = e.target.closest?.('[data-zone]'); if (!z) return;
+  const files = [...e.dataTransfer.files];
+  if (files.length) Promise.all(files.map(f => f.text().then(text => ({ text, from: 'fichier', file: f.name })))).then(items => receive(z.dataset.zone, items));
+  else { const text = e.dataTransfer.getData('text'); if (text) receive(z.dataset.zone, [{ text, from: 'colle' }]) }
+});
+document.addEventListener('change', e => {
+  const t = e.target, a = t.dataset?.a;
+  if (a === 'rename') { renameSource(srcById(t.dataset.s), t.value); render() }
+  else if (a === 'wi') S.wi = t.value.trim();
+  else if (VARIANTS[V].change?.(a, t, e)) render();
+});
+document.addEventListener('keydown', e => {
+  const tg = e.target;
+  if (e.key === 'Escape' && $('#modal-root').innerHTML) { closeModal(); return }
+  if (tg.closest && tg.closest('input, textarea, select, [contenteditable]')) { if (e.key === 'Enter' && tg.matches('input')) tg.blur(); return }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const i = KEYS.indexOf(V); setVariant(KEYS[(i + (e.key === 'ArrowRight' ? 1 : -1) + KEYS.length) % KEYS.length]); e.preventDefault(); return }
+  const k = e.key.toLowerCase();
+  if (k === 'n') navigate('h', 1); else if (k === 'p') navigate('h', -1); else if (k === 'c') navigate('c', 1);
+});
+window.addEventListener('beforeunload', e => { if (S.dirty && anyText()) { e.preventDefault(); e.returnValue = '' } });
+scenario(['vide', 'exemple', 'charge'].includes(params.get('data')) ? params.get('data') : 'exemple');
+render();
+</script>
+</body>
+</html>
