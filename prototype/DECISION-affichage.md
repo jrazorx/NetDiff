@@ -1,6 +1,6 @@
 # Décision : affichage du diff net de NetDiff
 
-> **Brouillon.** La variante retenue reste à choisir. Les sections marquées « à compléter » seront remplies une fois le choix fait.
+> La variante **A** est retenue. La raison détaillée du choix et les emprunts éventuels aux autres variantes restent à compléter.
 
 ## La question
 
@@ -37,32 +37,52 @@ La vue unifiée est commune aux trois variantes : un cadre par différence, avec
   - A et B : les repères sont à l'échelle de ce qui est affiché, donc alignés sur le curseur de l'ascenseur. Une zone repliée n'y compte que pour une ligne, ce qui resserre les repères quand on déplie tout.
   - C : le plan est à l'échelle des vraies sources. Il ne bouge pas quand on déplie ou replie, seul le cadre gris change, mais il n'est plus aligné sur le curseur de l'ascenseur.
 - **Ctrl+F et `hidden="until-found"`.** L'événement `beforematch` déplie la zone, des deux côtés dans B, et les repères et les liaisons se recalent. Vérifié par un événement simulé : le vrai Ctrl+F reste à essayer à la main.
-- **Conséquence pour la charge.** Le texte replié est déjà dans le DOM, pour que Ctrl+F le trouve. Le rendu coûte donc autant replié que déplié : environ 0,7 à 0,9 s pour 40 289 lignes côte à côte, et 0,45 à 0,5 s en vue unifiée. Le prototype construit le HTML naïvement, par `innerHTML`, avec `content-visibility: auto` par blocs de 200 lignes. Ensuite, le défilement, la synchronisation de B, le dessin des bandes et les repères coûtent moins de 1 ms par frame, peinture non comprise. Passer à la différence suivante prend de 10 à 18 ms.
+- **Conséquence pour la charge.** Le texte replié est déjà dans le DOM, pour que Ctrl+F le trouve. Le rendu coûte donc autant replié que déplié : environ 0,7 à 0,9 s pour 40 289 lignes côte à côte, et 0,45 à 0,5 s en vue unifiée. Le prototype construit le HTML naïvement, par `innerHTML`, avec `content-visibility: auto`. Ensuite, le défilement, la synchronisation de B, le dessin des bandes et les repères coûtent moins de 1 ms par frame, peinture non comprise. Passer à la différence suivante prend de 10 à 18 ms.
+- **Le défilement ralentit au premier passage sur la grosse source**, comme l'a constaté l'utilisateur. Chaque bloc `content-visibility` qui apparaît pour la première fois doit être stylé, mis en page et peint en entier ; les passages suivants sont fluides. Avec des blocs de 200 lignes, un défilement rapide perdait une frame sur cinq (21 à 23 frames de plus de 17 ms sur 119, mesuré dans Chromium sans écran). Avec des blocs de 50 lignes, il n'en perd plus que 0 ou 1. Le prototype passe donc à 50 lignes par bloc.
+- **La barre de défilement « téléportée » au bord droit de l'écran.** `contain-intrinsic-size: auto 4000px` fixe aussi la largeur des blocs pas encore rendus. Le document mesurait alors 4 000 px de large, et le ruban suivait l'ascenseur jusqu'au bord de la fenêtre. Correctif : ne donner que la hauteur (`contain-intrinsic-height`) et fixer la largeur du document, qui est connue (colonnes 7 à 72, numéros, marges).
+- **Les repères de colonnes** (8, 12, 72) étaient trois dégradés peints sur chaque ligne. Ce sont maintenant six traits sur toute la hauteur du document. Les mesures n'ont pas montré de différence nette, mais c'est plus simple.
 - **Toutes les lignes font 20 px**, zones repliées et bandeaux compris. Les positions des repères, des bandes et de la synchronisation se calculent donc sans lire le DOM.
 - **Les toggles.** Avec « Ignorer les espaces », la différence `ws-mt-tva / ws-mt-ttc` disparaît. Avec « Ignorer la casse », `MOVE ZERO TO WS-NB-…` disparaît, mais `display 'Fin normale…'` reste, parce que la casse change dans un littéral. Le prototype suit ici l'ADR-0003, dans la version que la session de grilling vient de committer sur `main`, sans rien trancher de plus.
 - **Le surlignage intra-ligne** compare les lignes par jetons (mots et suites d'espaces). Un simple préfixe et suffixe communs surlignait `pic s9(9)v99` pour une différence d'espaces seulement.
 
 ## Variante retenue
 
-*À compléter après le choix.*
+**A, panneaux alignés** : lignes de remplissage, un cadre par côté, une liaison droite et courte dans une gouttière étroite, un ruban de repères à droite de l'ascenseur, à l'échelle de ce qui est affiché.
 
 ## Raison du choix
 
-*À compléter.*
+Préférence de l'utilisateur après avoir essayé les trois variantes. *Raison détaillée à compléter.*
 
 ## Éléments empruntés aux autres variantes
 
-*À compléter.*
+*Aucun pour l'instant. À confirmer.*
+
+## Retouches demandées après le choix
+
+Elles sont faites dans le prototype, et valent pour les trois variantes sauf mention contraire :
+
+1. **Pas de soulignement** sous le surlignage intra-ligne : il gênait la lecture.
+2. **Un surlignage intra-ligne plus voyant en thème sombre.** Le fond est franc (vert `#2a7a47`, rouge `#a23542`) et le texte y est blanc, ce qui garde le contraste AA. En thème clair, les couleurs du code restent sur un fond pâle.
+3. **Plus de choses réagissent au survol** :
+   - toute ligne, avec ou sans différence, s'éclaircit légèrement ;
+   - dans A, la ligne correspondante de l'autre côté s'éclaircit aussi ;
+   - la différence survolée reçoit un léger voile sur ses deux cadres, et son repère s'encadre finement ;
+   - un fragment intra-ligne survolé s'encadre, ainsi que son vis-à-vis de l'autre côté (`30` ↔ `45`) ;
+   - les bandeaux et les marqueurs de chevauchement réagissent aussi.
+4. **Les repères prennent au survol l'aspect de la sélection** (cadre de 2 px), pour savoir sur lequel on va cliquer. Leur zone cliquable déborde de 3 px.
+5. **Des repères de même largeur.** La forme codait le type (moitié gauche pour une suppression, moitié droite pour un ajout), ce qui n'était pas compréhensible. Seules la couleur et la hauteur varient. La hauteur est proportionnelle au nombre de lignes de la différence, avec un minimum de 4 px.
+6. **Des infobulles en clair** sur les repères. Par exemple : « Différence 5 / 10 — modification · ligne 177 de la base → lignes 181 à 183 de l'Après · Cliquer pour la sélectionner ». Ou, pour un ajout : « lignes 386 à 394 de l'Après, insérées après la ligne 383 de la base ». La même formulation sert dans la barre d'outils.
 
 ## Couleurs du prototype
 
-Contraste vérifié par calcul : tout texte coloré atteint au moins 4,5:1 sur chacun des fonds ci-dessous, et chaque repère au moins 3:1 sur le panneau. Aucune information ne repose sur la seule couleur :
+Contraste vérifié par calcul : tout texte coloré atteint au moins 4,5:1 sur chacun des fonds ci-dessous, y compris éclairci par le survol et par la sélection. Chaque repère atteint au moins 3:1 sur le panneau. Ce qui ne repose pas sur la seule couleur :
 
 - les signes + / − / × dans la marge du code ;
-- la forme des repères dans le ruban (suppression = moitié gauche, côté base ; ajout = moitié droite, côté Après ; modification = toute la largeur ; chevauchement = losange) ;
-- une lettre dans le marqueur de chevauchement ;
-- un soulignement sous le surlignage intra-ligne ;
-- un cadre en pointillé pour un côté vide (A).
+- une lettre dans le marqueur de chevauchement, et un losange pour le chevauchement dans le ruban ;
+- un cadre en pointillé pour un côté vide (A) ;
+- l'infobulle de chaque repère, qui en donne le type.
+
+Deux exceptions assumées après les retouches : le type d'une différence dans le ruban (couleur seule, la forme n'était pas comprise), et le surlignage intra-ligne (couleur seule, le soulignement gênait la lecture). Dans les deux cas, l'information est aussi dans le diff lui-même.
 
 | Type | Sombre : trait / repère | Sombre : fond des lignes | Clair : trait / repère | Clair : fond des lignes |
 |---|---|---|---|---|
@@ -70,16 +90,18 @@ Contraste vérifié par calcul : tout texte coloré atteint au moins 4,5:1 sur c
 | Suppression | `#f2707a` | `#3b1c21` | `#bf2930` | `#fde7e7` |
 | Modification | `#6ea8ff` | `#1a2a45` (les deux côtés) | `#2462d8` | `#e4edfc` |
 | Chevauchement | `#ff9a3c` | `#3a2614` (bandeau) | `#c25700` | `#fff0e0` |
-| Sélection | `#f4f6fa`, cadre de 2 px + voile `rgba(255,255,255,.055)` | — | `#1b2230`, cadre de 2 px + voile `rgba(0,0,0,.045)` | — |
-| Intra-ligne retiré / ajouté | `#5a2630` / `#173c24` + soulignement | — | `#fbd0d0` / `#b4e8c2` + soulignement | — |
+| Sélection | `#f4f6fa`, cadre de 2 px + voile `rgba(255,255,255,.045)` | — | `#1b2230`, cadre de 2 px + voile `rgba(0,0,0,.035)` | — |
+| Intra-ligne retiré / ajouté | `#a23542` / `#2a7a47`, texte blanc | — | `#fbd0d0` / `#b4e8c2`, couleurs du code | — |
+| Intra-ligne survolé | `#b33b49` / `#2f8550` + cadre blanc de 1 px | — | `#fde0e0` / `#c6efd1` + cadre noir de 1 px | — |
+| Survol | ligne : voile `rgba(255,255,255,.05)` ; différence : `rgba(255,255,255,.03)` | — | ligne : `rgba(0,0,0,.045)` ; différence : `rgba(0,0,0,.035)` | — |
 
-*À confirmer avec la variante retenue.*
+Les commentaires du thème sombre sont passés de `#93a1b5` à `#a9b5c7` pour rester lisibles dans une différence sélectionnée et survolée.
 
 ## À reporter dans le glossaire ou les ADR
 
 Points que le prototype a dû trancher pour fonctionner. À confirmer avant d'en faire des décisions :
 
-1. **Termes d'interface** : _ruban de repères_ (A, B), _plan du fichier_ (C), _cadre_ et _liaison_ (une différence et le lien entre ses deux côtés), _zone repliée_. Ce sont des termes d'interface. Ils n'iront au glossaire que si la variante retenue les rend incontournables.
+1. **Termes d'interface** : _ruban de repères_, _cadre_ et _liaison_ (une différence et le lien entre ses deux côtés), _zone repliée_. Ce sont des termes d'interface. Avec A retenue, _ruban de repères_ et _liaison_ deviennent les mots de l'écran ; à ajouter au glossaire seulement s'ils servent hors de l'interface.
 2. **La modification a sa propre couleur**, le bleu, distincte de l'ajout et de la suppression. Dans une modification, les deux côtés sont sur fond bleu, et seul le surlignage intra-ligne est rouge et vert.
 3. **Une lettre par nature de chevauchement** dans le marqueur orange : `É` écrasement probable, `R` réintroduction, `?` chevauchement ambigu, `!` autre chevauchement. L'info-bulle donne le détail.
 4. **Sélectionner un chevauchement situé dans une différence** sélectionne aussi la différence. `C` / `⇧C` parcourent les chevauchements, bandeaux compris.
@@ -90,15 +112,15 @@ Points que le prototype a dû trancher pour fonctionner. À confirmer avant d'en
 
 ## Questions ouvertes
 
-- **Quelle échelle pour les repères** : ce qui est affiché (A, B), ou les vraies sources (C) ?
-- **B : où caler la synchronisation ?** Le prototype aligne les deux panneaux au milieu de l'écran. Eclipse fait-il pareil, ou aligne-t-il en haut ?
-- **B : défilement horizontal et clavier.** Les panneaux ne défilent pas horizontalement, et `Page↓` ne passe pas par l'ascenseur commun. C'est à prévoir si B est retenu.
+- **Échelle des repères.** A les place à l'échelle de ce qui est affiché : une zone repliée n'y compte que pour une ligne, et les repères se resserrent quand on déplie tout. Le plan de C, à l'échelle des vraies sources, est-il à emprunter ?
 - **« Tout déplier » garde-t-il un intérêt pour la performance ?** Le texte replié est déjà dans le DOM pour Ctrl+F : seule la lecture change.
+- **Premier défilement de la grosse source.** Des blocs de 50 lignes suffisent dans Chromium sans écran ; c'est à confirmer sur le poste réel, dans Edge. Si ce n'est pas assez, on peut préparer les blocs en tâche de fond après le premier affichage.
+- **Le survol dans la vue unifiée** n'éclaire que la ligne survolée, pas la ligne correspondante, puisque les lignes − et + d'une modification n'y sont pas face à face.
 - **Sémantique des toggles** (littéraux épargnés, effet sur le calcul des chevauchements) : elle est tranchée par la session de grilling, pas ici. Le prototype en montre seulement l'effet visuel.
 
 ## Où vit le prototype
 
-Sur la branche jetable `prototype/affichage`, hors de `main`, *une fois committé*. Cette branche n'est pas destinée à être fusionnée. Pour le rouvrir :
+Sur la branche jetable `prototype/affichage`, hors de `main`. Elle garde les trois variantes, et n'est pas destinée à être fusionnée. Pour le rouvrir :
 
 ```
 git show prototype/affichage:prototype/affichage.html > affichage.html

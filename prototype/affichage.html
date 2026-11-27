@@ -24,14 +24,14 @@ html[data-theme=dark]{color-scheme:dark;
   --bg:#121418;--panel:#1a1d23;--panel2:#20242c;--line:#2f3440;--ink:#e7e9ee;--code:#dde1e8;--mut:#a3abb9;--mut2:#8c95a5;
   --add:#4cc276;--del:#f2707a;--mod:#6ea8ff;--ov:#ff9a3c;--ov-ink:#1d1000;--sel:#f4f6fa;
   --add-bg:#16301f;--del-bg:#3b1c21;--mod-bg:#1a2a45;--ov-bg:#3a2614;--fill-a:#1c1f25;--fill-b:#23272e;
-  --add-il:#173c24;--del-il:#5a2630;--sel-wash:rgba(255,255,255,.055);--g1:rgba(255,255,255,.07);--g2:rgba(255,255,255,.16);
-  --k:#86b4ff;--ct:#d4a6ff;--s:#f2b984;--nu:#7fd9c9;--lv:#e3c468;--cm:#93a1b5;--pg:#ffd48c;--sq:#5fd3e3;--hv:#ff9fd2;--mk:#f08fe0;--ck:#9be37f;--dbg:#c9a6ff;
+  --add-il:#2a7a47;--del-il:#a23542;--add-ilh:#2f8550;--del-ilh:#b33b49;--il-ring:rgba(255,255,255,.85);--hov-row:rgba(255,255,255,.05);--hov-wash:rgba(255,255,255,.03);--ov-bg-h:#4a3119;--sel-wash:rgba(255,255,255,.045);--g1:rgba(255,255,255,.07);--g2:rgba(255,255,255,.16);
+  --k:#86b4ff;--ct:#d4a6ff;--s:#f2b984;--nu:#7fd9c9;--lv:#e3c468;--cm:#a9b5c7;--pg:#ffd48c;--sq:#5fd3e3;--hv:#ff9fd2;--mk:#f08fe0;--ck:#9be37f;--dbg:#c9a6ff;
   --c-ink:#0e1116;--btn:#262a33;--btn-h:#30353f;--btn-on:#2c3f63;--btn-on-ink:#cfe0ff;--warn-bg:#3a2a12;--warn-ink:#ffcf8f}
 html[data-theme=light]{color-scheme:light;
   --bg:#eef0f3;--panel:#ffffff;--panel2:#f6f7f9;--line:#d5d9e0;--ink:#1b2230;--code:#1f2633;--mut:#586172;--mut2:#5f6878;
   --add:#18793e;--del:#bf2930;--mod:#2462d8;--ov:#c25700;--ov-ink:#ffffff;--sel:#1b2230;
   --add-bg:#e1f5e6;--del-bg:#fde7e7;--mod-bg:#e4edfc;--ov-bg:#fff0e0;--fill-a:#f4f5f7;--fill-b:#e9ebef;
-  --add-il:#b4e8c2;--del-il:#fbd0d0;--sel-wash:rgba(0,0,0,.045);--g1:rgba(0,0,0,.07);--g2:rgba(0,0,0,.17);
+  --add-il:#b4e8c2;--del-il:#fbd0d0;--add-ilh:#c6efd1;--del-ilh:#fde0e0;--il-ring:rgba(0,0,0,.6);--hov-row:rgba(0,0,0,.045);--hov-wash:rgba(0,0,0,.035);--ov-bg-h:#ffe4c7;--sel-wash:rgba(0,0,0,.035);--g1:rgba(0,0,0,.07);--g2:rgba(0,0,0,.17);
   --k:#1c45ad;--ct:#76289b;--s:#993611;--nu:#04665f;--lv:#734a00;--cm:#535f4b;--pg:#7a3d00;--sq:#00627a;--hv:#a1145f;--mk:#8a1f86;--ck:#2b6a12;--dbg:#5d2f9e;
   --c-ink:#ffffff;--btn:#ffffff;--btn-h:#f1f3f6;--btn-on:#e3ecff;--btn-on-ink:#1c45ad;--warn-bg:#fff3e0;--warn-ink:#7a3d00}
 *{box-sizing:border-box}
@@ -87,26 +87,34 @@ kbd{font:11px var(--mono);border:1px solid var(--line);border-bottom-width:2px;b
 .doc{width:max-content;min-width:100%;font:13px/20px var(--mono);color:var(--code)}
 .blk{content-visibility:auto}
 .n{color:var(--mut2);text-align:right;padding-right:1ch;user-select:none;font-weight:400;overflow:hidden}
-.cd{display:block;white-space:pre;width:69ch;padding-left:2ch;position:relative;overflow:hidden;
-  background-image:linear-gradient(90deg,transparent calc(3ch - 1px),var(--g1) calc(3ch - 1px),var(--g1) 3ch,transparent 3ch),
-    linear-gradient(90deg,transparent calc(7ch - 1px),var(--g1) calc(7ch - 1px),var(--g1) 7ch,transparent 7ch),
-    linear-gradient(90deg,transparent calc(68ch - 1px),var(--g2) calc(68ch - 1px),var(--g2) 68ch,transparent 68ch)}
+.cd{display:block;white-space:pre;width:69ch;padding-left:2ch;position:relative;overflow:hidden}
+/* Repères des colonnes 8, 12 et 72 : six traits sur toute la hauteur du document, dessinés une seule fois */
+.doc{position:relative}
+.gds{position:absolute;top:0;bottom:0;left:0;width:0;pointer-events:none;z-index:3}
+.gds i{position:absolute;top:0;bottom:0;width:1px;background:var(--g1)}.gds i.e{background:var(--g2)}
 .cd.p::before,.cd.m::before,.cd.x::before{position:absolute;left:.5ch;font-weight:700}
 .cd.p::before{content:"+";color:var(--add)}.cd.m::before{content:"−";color:var(--del)}.cd.x::before{content:"×";color:var(--ov)}
 .cd.ba{background-color:var(--add-bg)}.cd.bd{background-color:var(--del-bg)}.cd.bm{background-color:var(--mod-bg)}
 .cd.x{background-color:var(--ov-bg);text-decoration:line-through;text-decoration-color:var(--ov)}
 .cd.f{background:repeating-linear-gradient(135deg,var(--fill-a) 0 5px,var(--fill-b) 5px 10px)}
-.cd mark.il{background:var(--del-il);color:inherit;border-radius:2px;box-shadow:inset 0 -2px 0 var(--del)}.cd.p mark.il{background:var(--add-il);box-shadow:inset 0 -2px 0 var(--add)}
+.cd mark.il{background:var(--del-il);color:inherit;border-radius:2px}.cd.p mark.il{background:var(--add-il)}
+html[data-theme=dark] .cd mark.il,html[data-theme=dark] .cd mark.il span{color:#fff}
+.cd mark.il.hov{background:var(--del-ilh);outline:1px solid var(--il-ring)}.cd.p mark.il.hov{background:var(--add-ilh)}
+/* Survol d'une ligne, avec ou sans différence (et sa ligne correspondante de l'autre côté dans A) */
+.row:hover>.cd:not(.f),.row:hover>.n,.sl:hover>.cd:not(.f),.sl:hover>.n,.sl.hv>.cd:not(.f),.sl.hv>.n,.pl:hover>.cd:not(.f),.pl:hover>.n,.ur:hover>.cd,.ur:hover>.n{background-image:linear-gradient(var(--hov-row),var(--hov-row))}
+.row:hover>.n,.sl:hover>.n,.sl.hv>.n,.pl:hover>.n,.ur:hover>.n{color:var(--ink)}
 /* Marges : marqueurs de chevauchement */
 .mg{display:block;width:16px;position:relative}
 .ovm{position:absolute;left:1px;top:3px;width:14px;height:14px;border-radius:3px;background:var(--ov);color:var(--ov-ink);font:700 10px/14px var(--sans);text-align:center;cursor:help;font-style:normal}
 .osel>.cd,.osel .cd{box-shadow:inset 0 0 0 2px var(--ov)}
+.ovm:hover{outline:2px solid var(--sel);outline-offset:1px}
 /* Zones repliées et bandeau des lignes supprimées par un tiers */
 .fold{height:20px;line-height:20px;padding:0 12px 0 22px;background:var(--panel2);color:var(--mut);font:12px/20px var(--sans);cursor:pointer;border-top:1px solid var(--line);border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;box-sizing:border-box}
 .fold:hover{color:var(--ink);background:var(--btn-h)}
 .fold.open{display:none}
 .ban{height:20px;line-height:20px;padding:0 12px 0 22px;background:var(--ov-bg);color:var(--warn-ink);font:12px/20px var(--sans);cursor:pointer;white-space:nowrap;overflow:hidden;position:relative;box-sizing:border-box;box-shadow:inset 0 1px 0 var(--ov),inset 0 -1px 0 var(--ov)}
 .ban .ovm{top:3px;left:3px}
+.ban:hover{background:var(--ov-bg-h);color:var(--ink)}
 .ban.osel{box-shadow:inset 0 0 0 2px var(--ov)}
 /* Mesures de ligne : tout fait 20 px de haut, ce qui permet de calculer les positions sans lire le DOM */
 .row,.sl,.pl,.ur{height:20px;display:grid}
@@ -464,13 +472,13 @@ function debugState(lines) {               // état de la clause WITH DEBUGGING 
   for (const l of lines) if (l && /WITH\s+DEBUGGING\s+MODE/i.test(l)) return isCom(l) ? 'commentee' : 'active';
   return 'absente';
 }
-function hl(l, mode, dbgCode, mk) {      // mk : masque des caractères à surligner (différence intra-ligne)
+function hl(l, mode, dbgCode, mk) {      // mk : groupe + 1 de chaque caractère surligné (différence intra-ligne), 0 sinon
   if (!l) return '';
   const put = (tk, c, at) => {
     const w = s => c ? `<span class="${c}">${esc(s)}</span>` : esc(s);
     if (!mk) return w(tk);
     let out = '';
-    for (let i = 0; i < tk.length;) { const on = mk[at + i]; let j = i + 1; while (j < tk.length && mk[at + j] === on) j++; out += on ? '<mark class="il">' + w(tk.slice(i, j)) + '</mark>' : w(tk.slice(i, j)); i = j }
+    for (let i = 0; i < tk.length;) { const on = mk[at + i]; let j = i + 1; while (j < tk.length && mk[at + j] === on) j++; out += on ? `<mark class="il" data-g="${on - 1}">` + w(tk.slice(i, j)) + '</mark>' : w(tk.slice(i, j)); i = j }
     return out;
   };
   if (isCom(l) || (isDbg(l) && !dbgCode)) return put(l, 'cm', 0);
@@ -496,18 +504,19 @@ function hl(l, mode, dbgCode, mk) {      // mk : masque des caractères à surli
   return out;
 }
 const ITOK = /\s+|[A-Za-z0-9$#@_:-]+|./g;
-function ilRange(a, b) {                   // plus longue sous-suite commune de jetons : les jetons hors sous-suite sont surlignés
+function ilRange(a, b) {                   // plus longue sous-suite commune de jetons : les jetons hors sous-suite sont surlignés,
+                                           // numérotés par « trou » entre deux jetons communs, pour relier un fragment à son vis-à-vis
   if (a == null || b == null) return null;
   const A = a.match(ITOK) || [], B = b.match(ITOK) || [], n = A.length, m = B.length;
   if (n * m > 20000) return null;
   const T = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
   for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) T[i][j] = A[i] === B[j] ? T[i + 1][j + 1] + 1 : Math.max(T[i + 1][j], T[i][j + 1]);
   const ma = new Uint8Array(a.length), mb = new Uint8Array(b.length);
-  let i = 0, j = 0, pa = 0, pb = 0, ch = 0;
+  let i = 0, j = 0, pa = 0, pb = 0, ch = 0, g = 1, gap = false;
   while (i < n || j < m) {
-    if (i < n && j < m && A[i] === B[j]) { pa += A[i++].length; pb += B[j++].length }
-    else if (j < m && (i >= n || T[i][j + 1] >= T[i + 1][j])) { mb.fill(1, pb, pb + B[j].length); ch += B[j].trim() ? B[j].length : 1; pb += B[j++].length }
-    else { ma.fill(1, pa, pa + A[i].length); ch += A[i].trim() ? A[i].length : 1; pa += A[i++].length }
+    if (i < n && j < m && A[i] === B[j]) { if (gap) { g = Math.min(255, g + 1); gap = false } pa += A[i++].length; pb += B[j++].length }
+    else if (j < m && (i >= n || T[i][j + 1] >= T[i + 1][j])) { mb.fill(g, pb, pb + B[j].length); ch += B[j].trim() ? B[j].length : 1; pb += B[j++].length; gap = true }
+    else { ma.fill(g, pa, pa + A[i].length); ch += A[i].trim() ? A[i].length : 1; pa += A[i++].length; gap = true }
   }
   if (ch > 1.2 * Math.max(a.trim().length, b.trim().length)) return null;
   return [ma, mb];
@@ -516,7 +525,7 @@ function ilRange(a, b) {                   // plus longue sous-suite commune de 
    Modèle partagé : segments du diff net, zones repliées, positions, sélection, navigation.
    Toutes les lignes font 20 px : les positions se calculent sans lire le DOM.
    ===================================================================== */
-const LH = 20, CTX = 5, CH = 200;
+const LH = 20, CTX = 5; let CH = 50;           // CH : lignes par bloc content-visibility ; 50 rend le premier défilement plus fluide que 200
 const KL = { add: 'ajout', del: 'suppression', mod: 'modification' };
 const fmt = n => n.toLocaleString('fr-FR');
 const plural = (n, a, b) => `${fmt(n)} ${n > 1 ? b : a}`;
@@ -590,12 +599,22 @@ function rowsOf(it, lay) {
 }
 function layout(items, lay, p = 'y') { let y = 0; for (const it of items) { it[p] = y; it[p + 'h'] = rowsOf(it, lay); y += it[p + 'h'] } return y }
 function ovOff(o, it, lay) { return o.side === 'c' ? o.j - it.f : o.side === 'b' ? 0 : o.side === 'r' && lay === 'u' ? it.s.L.length + o.j : o.j }
-const hkRange = s => `base ${s.L.length ? s.a + (s.L.length > 1 ? '–' + (s.a + s.L.length - 1) : '') : '— (après ' + (s.a - 1) + ')'} → Après ${s.R.length ? s.b + (s.R.length > 1 ? '–' + (s.b + s.R.length - 1) : '') : '— (après ' + (s.b - 1) + ')'}`;
+const nLines = (a, n) => n > 1 ? `lignes ${fmt(a)} à ${fmt(a + n - 1)}` : `ligne ${fmt(a)}`;
+const hkRange = s => s.kind === 'mod' ? `${nLines(s.a, s.L.length)} de la base → ${nLines(s.b, s.R.length)} de l'Après`
+  : s.kind === 'add' ? `${nLines(s.b, s.R.length)} de l'Après, insérée${s.R.length > 1 ? 's' : ''} après la ligne ${fmt(s.a - 1)} de la base`
+  : `${nLines(s.a, s.L.length)} de la base, absente${s.L.length > 1 ? 's' : ''} de l'Après (après sa ligne ${fmt(s.b - 1)})`;
+const hkTip = s => `Différence ${M.hunks.indexOf(s) + 1} / ${M.hunks.length} — ${KL[s.kind]}
+${hkRange(s)}
+Cliquer pour la sélectionner`;
+const ovWhere = o => o.side === 'b' ? `${o.s.lines.length} lignes du WI supprimées par un tiers, après la ligne ${fmt(o.s.a - 1)} de la base` : o.side === 'l' ? `ligne ${fmt(o.s.a + o.j)} de la base` : `ligne ${fmt(o.s.b + o.j)} de l'Après`;
+const ovTip = o => `Chevauchement ${M.ovs.indexOf(o) + 1} / ${M.ovs.length} — ${OVK[o.ov.k][1]}, ${ovWhere(o)}
+${o.ov.tip}
+Cliquer pour le sélectionner`;
 
 /* ---------- Fragments HTML communs ---------- */
 const ovI = ov => ov ? `<i class="ovm" title="${esc(ov.tip)}">${OVK[ov.k][0]}</i>` : '';
 const cd = (l, md, cls = '', r) => `<span class="cd ${cls}">${l == null ? '' : hl(l, md, M.dbg, r || null)}</span>`;
-const blk = (rows, html) => `<div class="blk" style="contain-intrinsic-size:auto ${rows * LH}px">${html}</div>`;
+const blk = (rows, html) => `<div class="blk" style="contain-intrinsic-height:auto ${rows * LH}px">${html}</div>`;   // hauteur seulement : la largeur du document est fixée
 const oAttr = (s, j) => s.ov && s.ov[j] ? ` data-o="o${s.si}:${j}"` : '';
 function chunks(it, rowFn) { let out = ''; for (let q = it.f; q < it.e; q += CH) { const e = Math.min(it.e, q + CH); let h = ''; for (let j = q; j < e; j++) h += rowFn(it.s, j); out += blk(e - q, h) } return out }
 function foldHTML(it, rowFn) {
@@ -616,10 +635,10 @@ function drawRibbon(rb, items, p, lay, scrollH, trackH) {
   rb.style.height = trackH + 'px';
   const k = trackH / Math.max(1, scrollH); let h = '';
   for (const it of items) if (it.t === 'hk') {
-    const s = it.s, top = it[p] * LH * k, ht = Math.max(3, it[p + 'h'] * LH * k);
-    h += `<div class="rk ${s.kind}" data-h="${s.id}" title="${KL[s.kind]} · ${hkRange(s)}" style="top:${top.toFixed(1)}px;height:${ht.toFixed(1)}px"></div>`;
+    const s = it.s, top = it[p] * LH * k, ht = Math.max(4, it[p + 'h'] * LH * k);
+    h += `<div class="rk ${s.kind}" data-h="${s.id}" title="${esc(hkTip(s))}" style="top:${top.toFixed(1)}px;height:${ht.toFixed(1)}px"></div>`;
   }
-  for (const o of M.ovs) { const it = D.byO.get(o.key); if (!it) continue; const y = (it[p] + Math.min(ovOff(o, it, lay), Math.max(0, it[p + 'h'] - 1))) * LH * k; h += `<div class="ro" data-o="${o.key}" title="${esc(o.ov.tip)}" style="top:${y.toFixed(1)}px"></div>` }
+  for (const o of M.ovs) { const it = D.byO.get(o.key); if (!it) continue; const y = (it[p] + Math.min(ovOff(o, it, lay), Math.max(0, it[p + 'h'] - 1))) * LH * k; h += `<div class="ro" data-o="${o.key}" title="${esc(ovTip(o))}" style="top:${y.toFixed(1)}px"></div>` }
   rb.innerHTML = h;
 }
 
@@ -644,10 +663,10 @@ function selText() {
   if (!S.sel) return `Aucune sélection — N : première différence`;
   if (S.sel.o) {
     const i = M.ovs.findIndex(o => o.key === S.sel.o), o = M.ovs[i]; if (!o) return '';
-    return `Chevauchement ${i + 1} / ${M.ovs.length} · ${OVK[o.ov.k][1]}` + (S.sel.h != null ? ` · dans la différence ${M.hunks.findIndex(s => s.id === S.sel.h) + 1}` : '');
+    return `Chevauchement ${i + 1} / ${M.ovs.length} — ${OVK[o.ov.k][1]}, ${ovWhere(o)}` + (S.sel.h != null ? ` · dans la différence ${M.hunks.findIndex(s => s.id === S.sel.h) + 1}` : '');
   }
   const i = M.hunks.findIndex(s => s.id === S.sel.h), s = M.hunks[i];
-  return s ? `Différence ${i + 1} / ${M.hunks.length} · ${KL[s.kind]} · ${hkRange(s)}` : '';
+  return s ? `Différence ${i + 1} / ${M.hunks.length} — ${KL[s.kind]} : ${hkRange(s)}` : '';
 }
 function selectHunk(id, scroll = true) {
   S.sel = { h: id, o: null }; applySel();
@@ -734,15 +753,19 @@ const VCSS = `
 .hk.add,.rk.add,.lh.add{--c:var(--add)}.hk.del,.rk.del,.lh.del{--c:var(--del)}.hk.mod,.rk.mod,.lh.mod{--c:var(--mod)}
 /* Ruban de repères */
 .rb{width:19px;flex:none;position:relative;background:var(--panel2);border-left:1px solid var(--line);cursor:pointer;align-self:flex-start}
-.rk{position:absolute;border-radius:1px;background:var(--c)}
-.rk.mod{left:2px;width:10px}.rk.del{left:2px;width:5px}.rk.add{left:7px;width:5px}
-.rk.sel{outline:2px solid var(--sel);outline-offset:1px;z-index:2}
+.rk{position:absolute;left:2px;width:10px;border-radius:1px;background:var(--c)}
+.rk::before,.ro::before{content:"";position:absolute;inset:-3px}
+.rk.hv{outline:1px solid var(--sel);outline-offset:1px;z-index:2}
+.rk:hover,.rk.sel{outline:2px solid var(--sel);outline-offset:1px;z-index:3}
 .ro{position:absolute;left:13px;width:5px;height:5px;margin-top:-2px;background:var(--ov);transform:rotate(45deg)}
-.ro.osel{outline:2px solid var(--sel);z-index:2}
+.ro:hover,.ro.osel{outline:2px solid var(--sel);z-index:3}
+/* Largeur du document fixée : sinon les blocs pas encore rendus comptent pour une largeur arbitraire */
+.doc.vA{width:calc(16px + 150ch + 22px);min-width:0}.doc.vC{width:calc(16px + 150ch);min-width:0}.doc.vU{width:calc(16px + 81ch);min-width:0}
 /* Vue unifiée (commune) : un cadre par différence, lignes − puis + */
 .vU .ur{grid-template-columns:16px 6ch 6ch 69ch}
 .vU .hk{position:relative}
 .vU .hk::after,.vA .sd::after,.vB .hk::after{content:"";position:absolute;inset:0;border:1px solid var(--c);pointer-events:none;z-index:2}
+.vU .hk.hv::after,.vA .hk.hv .sd::after,.vB .hk.hv::after{background:var(--hov-wash)}
 .vU .hk.sel::after,.vA .hk.sel .sd::after,.vB .hk.sel::after{border:2px solid var(--sel);background:var(--sel-wash)}
 /* A : panneaux alignés */
 .vA .row{grid-template-columns:16px 6ch 69ch 22px 6ch 69ch}
@@ -759,7 +782,7 @@ const VCSS = `
 /* B : comparateur façon Eclipse / RDz */
 .vB{flex:0 1 auto;min-width:0;display:flex;position:relative}
 .vB .pane{flex:0 1 auto;width:calc(16px + 75ch);min-width:0;overflow:hidden;position:relative;font:13px/20px var(--mono)}
-.vB .doc{min-width:0;width:auto}
+.vB .doc{min-width:0;width:calc(16px + 75ch)}
 .vB .pl{grid-template-columns:16px 6ch 69ch}
 .vB .gut{flex:none;width:56px;height:100%;display:block;background:var(--panel)}
 .vB .hk{position:relative}
@@ -776,6 +799,7 @@ const VCSS = `
 .vC .cd.e{background:var(--panel2)}
 .vC .hk{position:relative}
 .vC .hk::before{content:"";position:absolute;left:16px;top:0;bottom:0;width:150ch;border:1px solid var(--c);border-radius:3px;pointer-events:none;z-index:2}
+.vC .hk.hv::before{background:var(--hov-wash)}
 .vC .hk.sel::before{border:2px solid var(--sel);background:var(--sel-wash)}
 .vC .bdg{position:absolute;left:calc(16px + 69ch);width:12ch;top:0;height:14px;z-index:2;background:var(--c);color:var(--c-ink);text-align:center;border-radius:0 0 4px 4px;pointer-events:none}
 .vC .bdg i{font:700 10px/14px var(--sans);font-style:normal;vertical-align:top}
@@ -784,15 +808,21 @@ const VCSS = `
 .lp{display:block}
 .lp .bar{fill:var(--panel);stroke:var(--line)}
 .lp .lh rect{fill:var(--c)}.lp .lh line{stroke:var(--c);stroke-width:1.2}
+.lp .lh:hover rect{stroke:var(--sel);stroke-width:2}.lp .lh:hover line{stroke:var(--sel);stroke-width:2.5}.lp .od:hover{stroke:var(--sel);stroke-width:2}
 .lp .lh.sel rect{stroke:var(--sel);stroke-width:2}.lp .lh.sel line{stroke:var(--sel);stroke-width:2.5}
 .lp .vp{fill:var(--sel-wash);stroke:var(--mut);stroke-width:1}
 .lp .od{fill:var(--ov)}.lp .od.osel{stroke:var(--sel);stroke-width:2}
 .lp .lbl{fill:var(--mut);font:9px var(--sans)}
 `;
 { const st = document.createElement('style'); st.textContent = VCSS; document.head.appendChild(st) }
+/* Repères des colonnes 8, 12 et 72 : trois traits par colonne de code, à partir du début de la cellule (x0) */
+const gd = x0 => `<i style="left:calc(${x0} + 3ch - 1px)"></i><i style="left:calc(${x0} + 7ch - 1px)"></i><i class="e" style="left:calc(${x0} + 68ch - 1px)"></i>`;
+const GDS = { vA: gd('16px + 6ch') + gd('16px + 75ch + 22px + 6ch'), vC: gd('16px') + gd('16px + 81ch'), vU: gd('16px + 12ch'), vB: gd('16px + 6ch') };
+const gds = k => `<div class="gds">${GDS[k]}</div>`;
+
 /* ---------- Contrôleur commun aux vues à un seul défileur (A, C, et toutes les vues unifiées) ---------- */
 function mountSingle(view, cls, html, lay, ruler) {
-  view.innerHTML = `<div class="sc"><div class="doc ${cls}">${html}</div></div>` + (ruler === 'loc' ? '<div class="lpw"><svg class="lp"></svg></div>' : '<div class="rb"></div>');
+  view.innerHTML = `<div class="sc"><div class="doc ${cls}">${gds(cls)}${html}</div></div>` + (ruler === 'loc' ? '<div class="lpw"><svg class="lp"></svg></div>' : '<div class="rb"></div>');
   const sc = $('.sc', view), rl = view.lastElementChild;
   const ctl = {
     lay, sc,
@@ -883,14 +913,14 @@ function drawLoc(w, ctl) {
     + `<rect class="bar" x="${LP.xl}" y="${LP.pad}" width="${LP.bw}" height="${bh}"/><rect class="bar" x="${LP.xr}" y="${LP.pad}" width="${LP.bw}" height="${bh}"/>`;
   for (const s of M.hunks) {
     const l0 = yb(s.a), lh = s.L.length ? Math.max(2, yb(s.a + s.L.length) - l0) : 1.5, r0 = ya(s.b), rh = s.R.length ? Math.max(2, ya(s.b + s.R.length) - r0) : 1.5;
-    h += `<g class="lh ${s.kind}" data-h="${s.id}"><title>${KL[s.kind]} · ${hkRange(s)}</title>`
+    h += `<g class="lh ${s.kind}" data-h="${s.id}"><title>${esc(hkTip(s))}</title>`
       + `<rect x="${LP.xl}" y="${l0.toFixed(1)}" width="${LP.bw}" height="${lh.toFixed(1)}"/>`
       + `<line x1="${LP.xl + LP.bw}" y1="${(l0 + lh / 2).toFixed(1)}" x2="${LP.xr}" y2="${(r0 + rh / 2).toFixed(1)}"/>`
       + `<rect x="${LP.xr}" y="${r0.toFixed(1)}" width="${LP.bw}" height="${rh.toFixed(1)}"/></g>`;
   }
   for (const o of M.ovs) {
     const left = o.side === 'l' || o.side === 'b', y = left ? yb(o.s.a + (o.side === 'l' ? o.j : 0)) : ya(o.s.b + o.j);
-    h += `<circle class="od" data-o="${o.key}" cx="${left ? 4 : LP.W - 5}" cy="${y.toFixed(1)}" r="3"><title>${esc(o.ov.tip)}</title></circle>`;
+    h += `<circle class="od" data-o="${o.key}" cx="${left ? 4 : LP.W - 5}" cy="${y.toFixed(1)}" r="3"><title>${esc(ovTip(o))}</title></circle>`;
   }
   svg.innerHTML = h + '<rect class="vp" id="vpL"/><rect class="vp" id="vpR"/>';
   locViewport(w, ctl);
@@ -936,7 +966,7 @@ function renderB(view) {
     else if (it.t === 'ban') { L += banHTML(it, lineB); R += banHTML(it, null, false) }
     else { L += hunkB(it.s, 'L'); R += hunkB(it.s, 'R') }
   }
-  view.innerHTML = `<div class="vB"><div class="pane pL"><div class="doc">${L}</div></div><canvas class="gut"></canvas><div class="pane pR"><div class="doc">${R}</div></div></div><div class="msc"><div class="sp"></div></div><div class="rb"></div>`;
+  view.innerHTML = `<div class="vB"><div class="pane pL"><div class="doc">${gds('vB')}${L}</div></div><canvas class="gut"></canvas><div class="pane pR"><div class="doc">${gds('vB')}${R}</div></div></div><div class="msc"><div class="sp"></div></div><div class="rb"></div>`;
   const vB = $('.vB', view), pL = $('.pL', view), pR = $('.pR', view), gut = $('.gut', view), msc = $('.msc', view), sp = $('.sp', view), rb = $('.rb', view);
   const find = (v, k) => { const it = D.items; let lo = 0, hi = it.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (it[m][k] <= v) lo = m; else hi = m - 1 } return it[lo] };
   let raf = 0;
@@ -1037,7 +1067,7 @@ function chrome() {
 function rebuild() { M = buildModel(SOURCES[S.srcI], { ws: S.ws, cs: S.cs }); render() }
 function render(restore) {
   const t0 = performance.now(), prev = CTL && restore ? CTL.topRow() / Math.max(1, CTL.total || CTL.TV || 1) : null;
-  D = displayItems(M);
+  D = displayItems(M); hovReset();
   $('#app').innerHTML = chrome();
   CTL = VARIANTS[V].mount($('#view'));
   CTL.relayout(); indexEls(); applySel();
@@ -1108,6 +1138,37 @@ document.addEventListener('click', e => {
   if (o && (t.closest('.ovm') || !h)) return selectOv(o.dataset.o, false);
   if (h) return selectHunk(+h.dataset.h, false);
 });
+/* ---------- Survol : la différence entière (document et repère), la ligne correspondante de l'autre côté (A),
+   et le fragment intra-ligne avec son vis-à-vis. Les lignes sans différence réagissent en CSS (:hover). ---------- */
+let HOV = { h: null, sl: null, mk: null, rows: [], marks: [] };
+function hovReset() { HOV = { h: null, sl: null, mk: null, rows: [], marks: [] } }
+function hover(t) {
+  const inView = t && t.closest && t.closest('#view');
+  const hEl = inView && t.closest('[data-h]'), h = hEl ? hEl.dataset.h : null;
+  if (h !== HOV.h) {
+    if (HOV.h != null) (ELS.h.get(HOV.h) || []).forEach(x => x.classList.remove('hv'));
+    HOV.h = h; if (h != null) (ELS.h.get(h) || []).forEach(x => x.classList.add('hv'));
+  }
+  const sl = inView ? t.closest('.vA .sl') : null;
+  if (sl !== HOV.sl) {
+    HOV.rows.forEach(x => x.classList.remove('hv')); HOV.rows = []; HOV.sl = sl;
+    if (sl) {
+      const sd = sl.parentElement, i = Array.prototype.indexOf.call(sd.children, sl);
+      const other = sd.parentElement.querySelector(sd.classList.contains('l') ? '.sd.r' : '.sd.l');
+      HOV.rows = [sl, other && other.children[i]].filter(Boolean); HOV.rows.forEach(x => x.classList.add('hv'));
+    }
+  }
+  const mk = inView ? t.closest('mark.il') : null;
+  if (mk !== HOV.mk) {
+    HOV.marks.forEach(x => x.classList.remove('hov')); HOV.marks = []; HOV.mk = mk;
+    if (mk) {
+      const scope = HOV.rows.length ? HOV.rows : [mk.closest('.row, .pl, .ur')];
+      HOV.marks = scope.flatMap(r => [...r.querySelectorAll(`mark.il[data-g="${mk.dataset.g}"]`)]); HOV.marks.forEach(x => x.classList.add('hov'));
+    }
+  }
+}
+document.addEventListener('mouseover', e => hover(e.target));
+document.documentElement.addEventListener('mouseleave', () => hover(null));
 document.addEventListener('keydown', e => {
   if (e.target.closest && e.target.closest('input, textarea, [contenteditable]')) return;
   if ($('.mback')) { if (e.key === 'Escape') closeModal(); return }
