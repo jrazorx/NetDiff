@@ -70,7 +70,9 @@ button{font:inherit;color:inherit}
 .stat .a{color:var(--add)}.stat .d{color:var(--del)}.stat .c{color:var(--mod)}.stat .o{color:var(--ov)}
 .keys{font-size:11.5px;color:var(--mut);flex-basis:100%;display:flex;gap:14px;flex-wrap:wrap}
 kbd{font:11px var(--mono);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--panel2);color:var(--ink)}
-.selinfo{font-size:12px;color:var(--ink);font-family:var(--mono)}
+.selrow{flex-basis:100%;display:flex;align-items:center;gap:14px;height:20px;min-width:0}
+.selinfo{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;color:var(--ink);font-family:var(--mono)}
+.selrow .lgd{flex:none}
 .alert{display:flex;align-items:center;gap:10px;padding:5px 12px;background:var(--warn-bg);color:var(--warn-ink);border-bottom:1px solid var(--line);font-size:12.5px;flex:none}
 .alert b{font-weight:600}
 .lgd{display:inline-flex;align-items:center;gap:10px;font-size:11.5px;color:var(--mut)}
@@ -102,7 +104,6 @@ html[data-theme=dark] .cd mark.il,html[data-theme=dark] .cd mark.il span{color:#
 .cd mark.il.hov{background:var(--del-ilh);outline:1px solid var(--il-ring)}.cd.p mark.il.hov{background:var(--add-ilh)}
 /* Survol d'une ligne, avec ou sans différence (et sa ligne correspondante de l'autre côté dans A) */
 .row:hover>.cd:not(.f),.row:hover>.n,.sl:hover>.cd:not(.f),.sl:hover>.n,.sl.hv>.cd:not(.f),.sl.hv>.n,.pl:hover>.cd:not(.f),.pl:hover>.n,.ur:hover>.cd,.ur:hover>.n{background-image:linear-gradient(var(--hov-row),var(--hov-row))}
-.row:hover>.n,.sl:hover>.n,.sl.hv>.n,.pl:hover>.n,.ur:hover>.n{color:var(--ink)}
 /* Marges : marqueurs de chevauchement */
 .mg{display:block;width:16px;position:relative}
 .ovm{position:absolute;left:1px;top:3px;width:14px;height:14px;border-radius:3px;background:var(--ov);color:var(--ov-ink);font:700 10px/14px var(--sans);text-align:center;cursor:help;font-style:normal}
@@ -133,7 +134,7 @@ html[data-theme=dark] .cd mark.il,html[data-theme=dark] .cd mark.il span{color:#
 .modal h3{margin:0 0 8px}.modal li{margin:4px 0}.modal p{margin:6px 0}
 /* Coloration COBOL */
 .k{color:var(--k)}.ct{color:var(--ct)}.s{color:var(--s)}.nu{color:var(--nu)}.lv{color:var(--lv)}.cm{color:var(--cm);font-style:italic}.pg{color:var(--pg)}
-.sq{color:var(--sq)}.hv{color:var(--hv)}.mk{color:var(--mk);font-style:italic}.ck{color:var(--ck)}.dbg{color:var(--dbg);font-weight:700}
+.sq{color:var(--sq)}.hvar{color:var(--hv)}.mk{color:var(--mk);font-style:italic}.ck{color:var(--ck)}.dbg{color:var(--dbg);font-weight:700}
 </style>
 </head>
 <body>
@@ -414,14 +415,14 @@ function chargeOps(total) {
       case 0: ops.push({ del: [T(i)], add: [T(i).replace('=', 'rounded =')] }); break;
       case 1: ops.push({ del: [], add: [`     perform p9${i}-t0007-controle`, `d    display 't0007 etape ${i}'`, `     add 1 to ws-t0007-cpt-${i % 9}`] }); break;
       case 2: ops.push({ del: [`     move ws-ancien-${i} to ws-sortie-${i}`, `     add 1 to ws-cpt-ancien`], add: [] }); break;
-      case 3: ops.push({ del: [T(i), `     move ws-mt-${i} to ws-edit-${i}`], add: [T(i), `                * (1 - ws-t0007-taux / 100)`, `     move ws-mt-${i} to ws-edit-${i}`, `d    display 'mt ${i}=' ws-edit-${i}`] }); break;
+      case 3: ops.push({ del: [T(i)], add: [T(i).replace('=', 'rounded ='), `                * (1 - ws-t0007-taux / 100)`, `d    display 'mt ${i}=' ws-edit-${i}`] }); break;
       case 4: ops.push({ del: [], add: [`     perform p8${i}-controle`], ov: i % 30 === 4 ? { r0: OV('rei', `Réintroduction : le WI rajoute une ligne que l'écart tiers 2 → 3 venait de supprimer.`) } : undefined }); break;
       case 5: ops.push(i % 20 === 5 ? { ws: 1, del: [`     move ws-a-${i} to ws-b-${i}`], add: [`     move  ws-a-${i}  to  ws-b-${i}`] } : { del: [`     move 'n' to ws-top-${i}`], add: [`     move 'o' to ws-top-${i}`], ov: i % 40 === 15 ? { r0: OV('ecr', `Écrasement probable : le WI remet la ligne dans son état d'avant l'écart tiers 1 → 2.`) } : undefined }); break;
       case 6: ops.push(i % 20 === 6 ? { cs: 1, del: [`     MOVE SPACES TO WS-LIB-${i}`], add: [`     move spaces to ws-lib-${i}`] } : { del: [`     if ws-cpt-${i} > 10`], add: [`     if ws-cpt-${i} > ws-seuil-t0007`] }); break;
       case 7: ops.push({ del: [`     end-if`], add: [], ov: { l0: OV('amb', `Chevauchement ambigu : plusieurs « end-if » identiques, deux lectures aussi plausibles.`) } }); break;
       case 8: ops.push({ eq: [`     move ws-tiers-${i} to ws-cible-${i}`], ov: { 0: OV('chv', `Chevauchement : ligne du WI modifiée par un tiers dans l'écart tiers 1 → 2.`) } }); break;
       case 9: ops.push(i % 40 === 9 ? { ban: [`     perform p7${i}-t0007-trace`, `d    display 'trace ${i}'`], tip: `Lignes ajoutées par le WI, supprimées par un tiers dans l'écart tiers 1 → 2.` }
-        : { del: [`     move 1 to ws-a-${i}`, `     move 2 to ws-b-${i}`, `     move 3 to ws-c-${i}`], add: [`     move 1 to ws-a-${i}`, `     move 9 to ws-b-${i}`] }); break;
+        : { del: [`     move 2 to ws-b-${i}`, `     move 3 to ws-c-${i}`], add: [`     move 9 to ws-b-${i}`] }); break;
     }
   }
   ops.push({ eq: t(`
@@ -489,7 +490,7 @@ function hl(l, mode, dbgCode, mk) {      // mk : groupe + 1 de chaque caractère
     const u = tk.toUpperCase(); let c = '';
     if (tk[0] === "'" || tk[0] === '"') c = 's';
     else if (/^:[A-Za-z0-9]+:/.test(tk)) c = 'mk';
-    else if (mode === 1) c = tk[0] === ':' ? 'hv' : u === 'EXEC' || u === 'END-EXEC' ? 'k' : SQL.has(u) ? 'sq' : /^\d+$/.test(tk) ? 'nu' : '';
+    else if (mode === 1) c = tk[0] === ':' ? 'hvar' : u === 'EXEC' || u === 'END-EXEC' ? 'k' : SQL.has(u) ? 'sq' : /^\d+$/.test(tk) ? 'nu' : '';
     else if (mode === 2) c = u === 'EXEC' || u === 'END-EXEC' || u === 'CICS' ? 'k' : CICS.has(u) ? 'ck' : '';
     else if (pic && tk !== '.') { c = 'nu'; pic = false }
     else if (first && /^\d{2}$/.test(tk)) c = 'lv';
@@ -521,6 +522,33 @@ function ilRange(a, b) {                   // plus longue sous-suite commune de 
   if (ch > 1.2 * Math.max(a.trim().length, b.trim().length)) return null;
   return [ma, mb];
 }
+
+/* Appariement des lignes d'une différence : seules les lignes qui se ressemblent forment une modification.
+   Ressemblance = 2 × jetons communs (hors espaces, sans tenir compte de la casse) / total des jetons. */
+function simLine(a, b) {
+  const A = (a.match(ITOK) || []).filter(x => x.trim()).map(x => x.toUpperCase()), B = (b.match(ITOK) || []).filter(x => x.trim()).map(x => x.toUpperCase());
+  if (!A.length || !B.length) return A.length === B.length ? 1 : 0;
+  let prev = new Uint16Array(B.length + 1), cur = new Uint16Array(B.length + 1);
+  for (let i = 1; i <= A.length; i++) { for (let j = 1; j <= B.length; j++) cur[j] = A[i - 1] === B[j - 1] ? prev[j - 1] + 1 : Math.max(prev[j], cur[j - 1]); [prev, cur] = [cur, prev] }
+  return 2 * prev[B.length] / (A.length + B.length);
+}
+const SIM_MIN = 0.5;
+function alignRows(L, R) {                 // rangées {l, r} dans l'ordre ; l ou r vaut null pour une ligne seule
+  const n = L.length, m = R.length;
+  if (!n || !m) return n ? L.map((_, i) => ({ l: i, r: null })) : R.map((_, j) => ({ l: null, r: j }));
+  if (n * m > 900) return Array.from({ length: Math.max(n, m) }, (_, k) => ({ l: k < n ? k : null, r: k < m ? k : null }));
+  const Sm = L.map(a => R.map(b => simLine(a, b)));
+  const F = Array.from({ length: n + 1 }, () => new Float64Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+    F[i][j] = Math.max(F[i + 1][j], F[i][j + 1], Sm[i][j] >= SIM_MIN ? F[i + 1][j + 1] + Sm[i][j] : -1);
+  const rows = [], eqf = (x, y) => Math.abs(x - y) < 1e-9; let i = 0, j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && Sm[i][j] >= SIM_MIN && eqf(F[i][j], F[i + 1][j + 1] + Sm[i][j])) rows.push({ l: i++, r: j++ });
+    else if (i < n && (j >= m || eqf(F[i][j], F[i + 1][j]))) rows.push({ l: i++, r: null });   // suppressions d'abord,
+    else rows.push({ l: null, r: j++ });                                                         // puis ajouts
+  }
+  return rows;
+}
 /* =====================================================================
    Modèle partagé : segments du diff net, zones repliées, positions, sélection, navigation.
    Toutes les lignes font 20 px : les positions se calculent sans lire le DOM.
@@ -546,7 +574,13 @@ function buildModel(src, opt) {
     else if (o.eq) eq(o.eq, o.eq, o.ov);
     else if (o.ban) segs.push({ t: 'ban', id: 'b' + oi, lines: o.ban, tip: o.tip, a, b });
     else if ((o.ws && opt.ws) || (o.cs && opt.cs)) eq(o.del, o.add);
-    else { segs.push({ t: 'hk', id: oi, kind: o.del.length && o.add.length ? 'mod' : o.add.length ? 'add' : 'del', L: o.del, R: o.add, a, b, ov: o.ov || {}, o }); a += o.del.length; b += o.add.length }
+    else {
+      // Rangées de la différence : les lignes ressemblantes sont appariées (modification), les autres restent seules (ajout, suppression)
+      const rows = alignRows(o.del, o.add), pL = o.del.map(() => null), pR = o.add.map(() => null), rowL = [], rowR = [];
+      rows.forEach((w, k) => { if (w.l != null) rowL[w.l] = k; if (w.r != null) rowR[w.r] = k; if (w.l != null && w.r != null) { pL[w.l] = w.r; pR[w.r] = w.l } });
+      segs.push({ t: 'hk', id: oi, kind: o.del.length && o.add.length ? 'mod' : o.add.length ? 'add' : 'del', L: o.del, R: o.add, a, b, ov: o.ov || {}, o, rows, pL, pR, rowL, rowR });
+      a += o.del.length; b += o.add.length;
+    }
   });
   const BL = [], AL = [];
   segs.forEach((s, si) => { s.si = si; if (s.t === 'ban') { s.m = modes(s.lines); return } s.ia = BL.length; s.ib = AL.length; for (const l of s.L) BL.push(l); for (const l of s.R) AL.push(l) });
@@ -594,11 +628,16 @@ function rowsOf(it, lay) {
     case 'eq': return it.e - it.f;
     case 'fold': return it.open ? it.e - it.f : 1;
     case 'ban': return 1 + (S.banOpen.has(it.s.id) && lay !== 'R' ? it.s.lines.length : 0);
-    case 'hk': return lay === 'u' ? it.s.L.length + it.s.R.length : lay === 'L' ? it.s.L.length : lay === 'R' ? it.s.R.length : Math.max(it.s.L.length, it.s.R.length);
+    case 'hk': return lay === 'u' ? it.s.L.length + it.s.R.length : lay === 'L' ? it.s.L.length : lay === 'R' ? it.s.R.length : it.s.rows.length;
   }
 }
 function layout(items, lay, p = 'y') { let y = 0; for (const it of items) { it[p] = y; it[p + 'h'] = rowsOf(it, lay); y += it[p + 'h'] } return y }
-function ovOff(o, it, lay) { return o.side === 'c' ? o.j - it.f : o.side === 'b' ? 0 : o.side === 'r' && lay === 'u' ? it.s.L.length + o.j : o.j }
+function ovOff(o, it, lay) {
+  if (o.side === 'c') return o.j - it.f;
+  if (o.side === 'b') return 0;
+  if (lay === 'u') return o.side === 'r' ? it.s.L.length + o.j : o.j;
+  return (o.side === 'l' ? it.s.rowL : it.s.rowR)[o.j];             // côte à côte : rangée de la ligne
+}
 const nLines = (a, n) => n > 1 ? `lignes ${fmt(a)} à ${fmt(a + n - 1)}` : `ligne ${fmt(a)}`;
 const hkRange = s => s.kind === 'mod' ? `${nLines(s.a, s.L.length)} de la base → ${nLines(s.b, s.R.length)} de l'Après`
   : s.kind === 'add' ? `${nLines(s.b, s.R.length)} de l'Après, insérée${s.R.length > 1 ? 's' : ''} après la ligne ${fmt(s.a - 1)} de la base`
@@ -657,7 +696,7 @@ function applySel() {
     if (S.sel.o) (ELS.o.get(S.sel.o) || []).forEach(e => e.classList.add('osel'));
   }
   CTL && CTL.onSel && CTL.onSel();
-  const si = $('#selinfo'); if (si) si.textContent = selText();
+  const si = $('#selinfo'); if (si) { si.textContent = selText(); si.title = si.textContent }
 }
 function selText() {
   if (!S.sel) return `Aucune sélection — N : première différence`;
@@ -847,10 +886,10 @@ function mountSingle(view, cls, html, lay, ruler) {
 const rowU = (s, j) => `<div class="ur"${oAttr(s, j)}><i class="mg">${ovI(s.ov && s.ov[j])}</i><b class="n">${s.a + j}</b><b class="n">${s.b + j}</b>${cd(s.R[j], s.mR[j])}</div>`;
 const lineU = (l, m) => `<div class="ur"><i class="mg"></i><b class="n"></b><b class="n"></b>${cd(l, m, 'x')}</div>`;
 function hunkU(s) {
-  const mod = s.kind === 'mod', oa = k => s.ov[k] ? ` data-o="o${s.si}:${k}"` : '';
+  const oa = k => s.ov[k] ? ` data-o="o${s.si}:${k}"` : '', il = (i, j) => i != null && j != null ? ilRange(s.L[i], s.R[j]) : null;
   let h = `<div class="hk ${s.kind}" data-h="${s.id}">`;
-  s.L.forEach((l, i) => { const r = mod ? ilRange(l, s.R[i]) : null; h += `<div class="ur"${oa('l' + i)}><i class="mg">${ovI(s.ov['l' + i])}</i><b class="n">${s.a + i}</b><b class="n"></b>${cd(l, s.mL[i], 'bd m', r && r[0])}</div>` });
-  s.R.forEach((l, i) => { const r = mod ? ilRange(s.L[i], l) : null; h += `<div class="ur"${oa('r' + i)}><i class="mg">${ovI(s.ov['r' + i])}</i><b class="n"></b><b class="n">${s.b + i}</b>${cd(l, s.mR[i], 'ba p', r && r[1])}</div>` });
+  s.L.forEach((l, i) => { const r = il(i, s.pL[i]); h += `<div class="ur"${oa('l' + i)}><i class="mg">${ovI(s.ov['l' + i])}</i><b class="n">${s.a + i}</b><b class="n"></b>${cd(l, s.mL[i], 'bd m', r && r[0])}</div>` });
+  s.R.forEach((l, j) => { const r = il(s.pR[j], j); h += `<div class="ur"${oa('r' + j)}><i class="mg">${ovI(s.ov['r' + j])}</i><b class="n"></b><b class="n">${s.b + j}</b>${cd(l, s.mR[j], 'ba p', r && r[1])}</div>` });
   return h + '</div>';
 }
 function renderU(view, ruler) {
@@ -863,14 +902,14 @@ function renderU(view, ruler) {
 const rowA = (s, j) => `<div class="row"${oAttr(s, j)}><i class="mg">${ovI(s.ov && s.ov[j])}</i><b class="n">${s.a + j}</b>${cd(s.L[j], s.mL[j])}<i></i><b class="n">${s.b + j}</b>${cd(s.R[j], s.mR[j])}</div>`;
 const lineA = (l, m) => `<div class="row"><i class="mg"></i><b class="n"></b>${cd(l, m, 'x')}<i></i><b class="n"></b><span class="cd f"></span></div>`;
 const FILL_A = '<div class="sl"><b class="n"></b><span class="cd f"></span></div>';
-function hunkA(s) {
-  const H = Math.max(s.L.length, s.R.length), mod = s.kind === 'mod', oa = k => s.ov[k] ? ` data-o="o${s.si}:${k}"` : '';
+function hunkA(s) {         // une rangée par paire de lignes ressemblantes, ou par ligne seule (ajout ou suppression)
+  const oa = k => s.ov[k] ? ` data-o="o${s.si}:${k}"` : '';
   let mc = '', l = '', r = '';
-  for (let i = 0; i < H; i++) {
-    const rg = mod ? ilRange(s.L[i], s.R[i]) : null;
-    mc += `<i class="mg">${ovI(s.ov['l' + i] || s.ov['r' + i])}</i>`;
-    l += i < s.L.length ? `<div class="sl"${oa('l' + i)}><b class="n">${s.a + i}</b>${cd(s.L[i], s.mL[i], mod ? 'bm m' : 'bd m', rg && rg[0])}</div>` : FILL_A;
-    r += i < s.R.length ? `<div class="sl"${oa('r' + i)}><b class="n">${s.b + i}</b>${cd(s.R[i], s.mR[i], mod ? 'bm p' : 'ba p', rg && rg[1])}</div>` : FILL_A;
+  for (const { l: i, r: j } of s.rows) {
+    const both = i != null && j != null, rg = both ? ilRange(s.L[i], s.R[j]) : null;
+    mc += `<i class="mg">${ovI((i != null && s.ov['l' + i]) || (j != null && s.ov['r' + j]))}</i>`;
+    l += i != null ? `<div class="sl"${oa('l' + i)}><b class="n">${s.a + i}</b>${cd(s.L[i], s.mL[i], both ? 'bm m' : 'bd m', rg && rg[0])}</div>` : FILL_A;
+    r += j != null ? `<div class="sl"${oa('r' + j)}><b class="n">${s.b + j}</b>${cd(s.R[j], s.mR[j], both ? 'bm p' : 'ba p', rg && rg[1])}</div>` : FILL_A;
   }
   return `<div class="hk ${s.kind}" data-h="${s.id}"><div class="mc">${mc}</div><div class="sd l">${l}</div><div class="gt"><i class="lk"></i></div><div class="sd r">${r}</div></div>`;
 }
@@ -885,14 +924,14 @@ const SYM = { add: '+', del: '−', mod: '~' };
 const rowC = (s, j) => `<div class="row"${oAttr(s, j)}><i class="mg">${ovI(s.ov && s.ov[j])}</i>${cd(s.L[j], s.mL[j])}<b class="n">${s.a + j}</b><b class="n nr">${s.b + j}</b>${cd(s.R[j], s.mR[j])}</div>`;
 const lineC = (l, m) => `<div class="row"><i class="mg"></i>${cd(l, m, 'x')}<b class="n"></b><b class="n nr"></b><span class="cd e"></span></div>`;
 function hunkC(s, idx) {
-  const H = Math.max(s.L.length, s.R.length), mod = s.kind === 'mod';
   let h = `<div class="hk ${s.kind}" data-h="${s.id}"><span class="bdg"><i>${SYM[s.kind]} ${idx}</i></span>`;
-  for (let i = 0; i < H; i++) {
-    const rg = mod ? ilRange(s.L[i], s.R[i]) : null, ok = s.ov['l' + i] ? 'l' + i : s.ov['r' + i] ? 'r' + i : null;
+  for (const { l: i, r: j } of s.rows) {
+    const both = i != null && j != null, rg = both ? ilRange(s.L[i], s.R[j]) : null;
+    const ok = i != null && s.ov['l' + i] ? 'l' + i : j != null && s.ov['r' + j] ? 'r' + j : null;
     h += `<div class="row"${ok ? ` data-o="o${s.si}:${ok}"` : ''}><i class="mg">${ovI(ok && s.ov[ok])}</i>`
-      + (i < s.L.length ? cd(s.L[i], s.mL[i], mod ? 'bm m' : 'bd m', rg && rg[0]) : '<span class="cd e"></span>')
-      + `<b class="n">${i < s.L.length ? s.a + i : ''}</b><b class="n nr">${i < s.R.length ? s.b + i : ''}</b>`
-      + (i < s.R.length ? cd(s.R[i], s.mR[i], mod ? 'bm p' : 'ba p', rg && rg[1]) : '<span class="cd e"></span>') + '</div>';
+      + (i != null ? cd(s.L[i], s.mL[i], both ? 'bm m' : 'bd m', rg && rg[0]) : '<span class="cd e"></span>')
+      + `<b class="n">${i != null ? s.a + i : ''}</b><b class="n nr">${j != null ? s.b + j : ''}</b>`
+      + (j != null ? cd(s.R[j], s.mR[j], both ? 'bm p' : 'ba p', rg && rg[1]) : '<span class="cd e"></span>') + '</div>';
   }
   return h + '</div>';
 }
@@ -944,12 +983,13 @@ const rowB = side => (s, j) => side === 'L'
   : `<div class="pl"${oAttr(s, j)}><i class="mg">${ovI(s.ov && s.ov[j])}</i><b class="n">${s.b + j}</b>${cd(s.R[j], s.mR[j])}</div>`;
 const lineB = (l, m) => `<div class="pl"><i class="mg"></i><b class="n"></b>${cd(l, m, 'x')}</div>`;
 function hunkB(s, side) {
-  const lines = side === 'L' ? s.L : s.R, mod = s.kind === 'mod', sd = side === 'L' ? 'l' : 'r';
+  const lines = side === 'L' ? s.L : s.R, sd = side === 'L' ? 'l' : 'r';
   if (!lines.length) return `<div class="hk ${s.kind} z" data-h="${s.id}"></div>`;
   return `<div class="hk ${s.kind}" data-h="${s.id}">` + lines.map((l, i) => {
-    const rg = mod ? ilRange(s.L[i], s.R[i]) : null, ov = s.ov[sd + i];
+    const k = side === 'L' ? s.pL[i] : s.pR[i], both = k != null, ov = s.ov[sd + i];
+    const rg = both ? (side === 'L' ? ilRange(l, s.R[k]) : ilRange(s.L[k], l)) : null;
     return `<div class="pl"${ov ? ` data-o="o${s.si}:${sd}${i}"` : ''}><i class="mg">${ovI(ov)}</i><b class="n">${(side === 'L' ? s.a : s.b) + i}</b>`
-      + cd(l, side === 'L' ? s.mL[i] : s.mR[i], side === 'L' ? (mod ? 'bm m' : 'bd m') : (mod ? 'bm p' : 'ba p'), rg && rg[side === 'L' ? 0 : 1]) + '</div>';
+      + cd(l, side === 'L' ? s.mL[i] : s.mR[i], side === 'L' ? (both ? 'bm m' : 'bd m') : (both ? 'bm p' : 'ba p'), rg && rg[side === 'L' ? 0 : 1]) + '</div>';
   }).join('') + '</div>';
 }
 let COL = null;
@@ -1057,9 +1097,9 @@ function chrome() {
       <span class="seg"><button class="btn" data-a="mode" data-m="sbs" ${pr(0, S.mode === 'sbs')}>Côte à côte</button><button class="btn" data-a="mode" data-m="uni" ${pr(0, S.mode === 'uni')}>Unifiée</button></span>
       <button class="btn" data-a="exp" ${pr(0, S.expandAll)}>Tout déplier</button><button class="btn" data-a="copy">Copier en diff unifié</button><span class="grow"></span>
       <button class="btn" data-a="prev" title="Différence précédente (P)">↑ Préc.</button><button class="btn" data-a="next" title="Différence suivante (N)">↓ Suiv.</button><button class="btn" data-a="nov" title="Chevauchement suivant (C)"><span class="o">◆</span> Chevauchement suivant</button>
-      <div class="keys"><span id="selinfo" class="selinfo"></span><span class="grow"></span>
-        <span class="lgd"><span><i style="--c:var(--add)"></i>ajout</span><span><i style="--c:var(--del)"></i>suppression</span><span><i style="--c:var(--mod)"></i>modification</span><span><i style="--c:var(--ov)"></i>chevauchement</span><span><i style="--c:var(--sel)"></i>sélection</span></span>
-        <span><kbd>N</kbd> / <kbd>P</kbd> ou <kbd>Ctrl</kbd>+<kbd>.</kbd> / <kbd>,</kbd> différence · <kbd>C</kbd> / <kbd>⇧C</kbd> chevauchement · <kbd>Échap</kbd></span>
+      <div class="selrow"><span id="selinfo" class="selinfo"></span>
+        <span class="lgd"><span><i style="--c:var(--add)"></i>ajout</span><span><i style="--c:var(--del)"></i>suppression</span><span><i style="--c:var(--mod)"></i>modification</span><span><i style="--c:var(--ov)"></i>chevauchement</span><span><i style="--c:var(--sel)"></i>sélection</span></span></div>
+      <div class="keys"><span><kbd>N</kbd> / <kbd>P</kbd> ou <kbd>Ctrl</kbd>+<kbd>.</kbd> / <kbd>,</kbd> différence · <kbd>C</kbd> / <kbd>⇧C</kbd> chevauchement · <kbd>Échap</kbd></span>
         <span title="Lignes avec D en colonne 7">Lignes D : ${DBG[M.dbgState]}</span></div></div>
     ${alert}<div class="view" id="view"></div>`;
 }

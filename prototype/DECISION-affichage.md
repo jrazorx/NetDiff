@@ -72,6 +72,13 @@ Elles sont faites dans le prototype, et valent pour les trois variantes sauf men
 4. **Les repères prennent au survol l'aspect de la sélection** (cadre de 2 px), pour savoir sur lequel on va cliquer. Leur zone cliquable déborde de 3 px.
 5. **Des repères de même largeur.** La forme codait le type (moitié gauche pour une suppression, moitié droite pour un ajout), ce qui n'était pas compréhensible. Seules la couleur et la hauteur varient. La hauteur est proportionnelle au nombre de lignes de la différence, avec un minimum de 4 px.
 6. **Des infobulles en clair** sur les repères. Par exemple : « Différence 5 / 10 — modification · ligne 177 de la base → lignes 181 à 183 de l'Après · Cliquer pour la sélectionner ». Ou, pour un ajout : « lignes 386 à 394 de l'Après, insérées après la ligne 383 de la base ». La même formulation sert dans la barre d'outils.
+7. **Le survol ne change pas la couleur du texte.** Seul un voile léger couvre le bloc et la ligne survolés. Un bug faisait passer en rose tout le texte du bloc survolé : la classe CSS du survol portait le même nom que celle des variables hôtes SQL.
+8. **La ligne d'état de la sélection** (« Différence 3 / 8 — modification : … ») a sa propre rangée, de hauteur fixe, avec des points de suspension si elle déborde (texte complet en infobulle). Elle ne fait plus bouger l'écran.
+9. **Seul ce qui change vraiment est marqué.** Les lignes d'une différence étaient appariées par position : toutes prenaient la couleur « modification », même une ligne entièrement ajoutée. Elles sont maintenant appariées par ressemblance :
+   - une paire de lignes ressemblantes reste une modification (fond bleu, surlignage intra-ligne) ;
+   - une ligne sans vis-à-vis devient un ajout (vert) ou une suppression (rouge), en face d'une ligne de remplissage, dans le même cadre.
+
+   Exemple : `select … into …` de PGMFACT1 donne deux modifications, puis l'ajout de `:ws-t0007-taux`.
 
 ## Couleurs du prototype
 
@@ -102,13 +109,18 @@ Les commentaires du thème sombre sont passés de `#93a1b5` à `#a9b5c7` pour re
 Points que le prototype a dû trancher pour fonctionner. À confirmer avant d'en faire des décisions :
 
 1. **Termes d'interface** : _ruban de repères_, _cadre_ et _liaison_ (une différence et le lien entre ses deux côtés), _zone repliée_. Ce sont des termes d'interface. Avec A retenue, _ruban de repères_ et _liaison_ deviennent les mots de l'écran ; à ajouter au glossaire seulement s'ils servent hors de l'interface.
-2. **La modification a sa propre couleur**, le bleu, distincte de l'ajout et de la suppression. Dans une modification, les deux côtés sont sur fond bleu, et seul le surlignage intra-ligne est rouge et vert.
+2. **La modification a sa propre couleur**, le bleu, distincte de l'ajout et de la suppression. Dans une modification, les paires de lignes ressemblantes sont sur fond bleu des deux côtés, et seul leur surlignage intra-ligne est rouge et vert. Les lignes sans vis-à-vis gardent le vert de l'ajout ou le rouge de la suppression (voir le point 8).
 3. **Une lettre par nature de chevauchement** dans le marqueur orange : `É` écrasement probable, `R` réintroduction, `?` chevauchement ambigu, `!` autre chevauchement. L'info-bulle donne le détail.
 4. **Sélectionner un chevauchement situé dans une différence** sélectionne aussi la différence. `C` / `⇧C` parcourent les chevauchements, bandeaux compris.
 5. **Bandeau des lignes du WI supprimées par un tiers.** Une fois ouvert, il montre ces lignes côté base, barrées. Dans B, une bande orange les relie au bandeau côté Après.
 6. **Raccourcis** : `N` / `P` et `Ctrl+.` / `Ctrl+,` (comme Eclipse) pour la différence suivante et précédente, `C` / `⇧C` pour les chevauchements, `Échap` pour désélectionner. Sans sélection, « suivante » part du haut de l'écran.
 7. **Activer ou couper un toggle referme les zones dépliées à la main.**
-8. **Lignes `D` d'une source sans clause `WITH DEBUGGING MODE`** (une copy) : colorées comme des commentaires, comme convenu pour le prototype. Ce point reste à confirmer.
+8. **Règle d'appariement des lignes d'une différence** (affichage seulement : le diff net ne change pas).
+   - Deux lignes se ressemblent quand au moins la moitié de leurs jetons sont communs. Le calcul vaut 2 × jetons communs / total des jetons ; il ignore les espaces et ne tient pas compte de la casse, pour qu'une différence d'espaces ou de casse reste une modification.
+   - L'appariement garde l'ordre des lignes et maximise la ressemblance totale.
+   - Entre deux paires, les suppressions passent avant les ajouts.
+   - Le seuil de 0,5 est à éprouver sur du vrai code.
+9. **Lignes `D` d'une source sans clause `WITH DEBUGGING MODE`** (une copy) : colorées comme des commentaires, comme convenu pour le prototype. Ce point reste à confirmer.
 
 ## Questions ouvertes
 
