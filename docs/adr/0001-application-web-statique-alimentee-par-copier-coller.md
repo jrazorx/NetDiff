@@ -4,5 +4,5 @@ NetDiff est une page web statique, hébergée sur GitHub Pages, dans laquelle le
 
 ## Considered Options
 
-- **Script git ou Python** (les deux sont disponibles sur le poste) : écarté. Il faudrait enregistrer 2n fichiers, puis lire le résultat dans un terminal ou dans un HTML généré. Un `git revert` des livraisons intermédiaires part en conflit dès qu'un écart tiers touche des lignes du Work Item. Et les collègues n'ont pas forcément ces outils.
+- **Script git ou Python** (les deux sont disponibles sur le poste) : écarté. Il faudrait enregistrer 2n fichiers, puis lire le résultat dans un terminal ou dans un HTML généré. Un `git revert` des change sets intermédiaires part en conflit dès qu'un écart tiers touche des lignes du Work Item. Et les collègues n'ont pas forcément ces outils.
 - **Plugin RDz qui lit les change sets directement dans RTC** : écarté. Il supprimerait le copier-coller, mais l'API cliente RTC, le développement Eclipse en Java et le déploiement sur des postes RDz gérés de façon centralisée sont disproportionnés pour le besoin.

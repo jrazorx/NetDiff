@@ -1,6 +1,6 @@
 # NetDiff
 
-Outil de revue de code qui isole le travail net d'un Work Item RTC sur des sources COBOL, quand ses livraisons se sont intercalées avec celles d'autres Work Items sur le même stream.
+Outil de revue de code qui isole le travail net d'un Work Item RTC sur des sources COBOL, quand ses change sets se sont intercalés avec ceux d'autres Work Items sur le même stream.
 
 ## Language
 
@@ -14,34 +14,44 @@ _Avoid_: Personne A, évolution, développeur
 Un programme ou une copy COBOL touché par le Work Item.
 _Avoid_: fichier, membre, objet, copybook
 
-### La chaîne de livraisons
+### La chaîne de change sets
 
-**Livraison** (Delivery):
-Une modification d'une source livrée sur le stream par le Work Item, connue par ses états complets Avant et Après. Peut regrouper plusieurs change sets connectés.
-_Avoid_: change set, patch
+**Change set** (Change set):
+Une modification d'une source par le Work Item, livrée sur le stream et connue par ses états complets Avant et Après. C'est ce que compte RTC quand il indique qu'une source est « in 3 disjoint change sets ». Des change sets connectés peuvent aussi être collés en une seule paire Avant / Après : le diff net est le même.
+_Avoid_: livraison, patch
 
 **Avant / Après** (Before / After):
-Les états complets d'une source juste avant et juste après une livraison, tels que les montre le comparateur RDz. L'Avant contient toujours le travail tiers déjà présent sur le stream, même quand la livraison a demandé une fusion.
+Les états complets d'une source juste avant et juste après un change set, tels que les montre le comparateur RDz. L'Avant contient toujours le travail tiers déjà présent sur le stream, même quand il a fallu fusionner pour livrer le change set.
 
 **Chaîne** (Chain):
-La suite chronologique des livraisons du Work Item sur une source.
+La suite chronologique des change sets du Work Item sur une source.
 
 **Écart tiers** (Third-party gap):
-Les modifications apparues sur une source entre l'Après d'une livraison et l'Avant de la suivante, apportées par d'autres Work Items.
-_Avoid_: livraison tierce, merge
+Les modifications apparues sur une source entre l'Après d'un change set et l'Avant du suivant, apportées par d'autres Work Items.
+_Avoid_: livraison tierce, change set tiers, merge
 
-**Livraisons connectées** (Connected deliveries):
-Deux livraisons successives d'une chaîne séparées par un écart tiers vide.
+**Change sets connectés** (Connected change sets):
+Deux change sets successifs d'une chaîne séparés par un écart tiers vide. C'est le sens de « connected » dans les messages de RTC.
+_Avoid_: livraisons connectées
 
 ### Le résultat
 
 **Base reconstituée** (Reconstructed base):
-L'Avant de la dernière livraison, privé de tout ce que les livraisons précédentes du Work Item y avaient apporté. N'a jamais existé sur le stream.
+L'Avant du dernier change set, privé de tout ce que les change sets précédents du Work Item y avaient apporté. N'a jamais existé sur le stream.
 
 **Diff net** (Net diff):
-La différence entre la base reconstituée et l'Après de la dernière livraison : le travail du Work Item comme s'il avait été livré en une seule fois, après acceptation de tout le travail tiers.
+La différence entre la base reconstituée et l'Après du dernier change set : le travail du Work Item comme s'il avait été livré en une seule fois, après acceptation de tout le travail tiers.
 _Avoid_: diff consolidé, diff cumulé
 
 **Chevauchement** (Overlap):
 Un endroit où le Work Item et un écart tiers ont touché les mêmes lignes : un tiers modifie ou supprime une ligne apportée par le Work Item, ou le Work Item modifie ou supprime une ligne apportée par un tiers.
 _Avoid_: conflit
+
+**Écrasement probable** (Probable overwrite):
+Un chevauchement où le Work Item remet une ligne tierce exactement dans l'état où elle était avant l'écart tiers. C'est la trace typique d'une fusion qui a écrasé le travail d'un autre Work Item.
+
+**Réintroduction** (Reintroduction):
+Un chevauchement où le Work Item rajoute une ligne que l'écart tiers précédent venait de supprimer au même endroit.
+
+**Chevauchement ambigu** (Ambiguous overlap):
+Un chevauchement qu'on ne peut pas attribuer avec certitude : la source contient des lignes identiques, comme `END-IF` ou `.`, et deux lectures des modifications sont aussi plausibles l'une que l'autre. Il est signalé comme tel, jamais tranché en silence.

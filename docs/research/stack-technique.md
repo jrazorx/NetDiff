@@ -1,5 +1,7 @@
 # Stack technique de NetDiff : vérification au 2026-11-27
 
+> Note du 2026-11-27 : depuis cette recherche, le glossaire appelle **change set** ce que ce document nomme **livraison** (L1, L2…), et **change sets connectés** les livraisons connectées.
+
 Cette note vérifie la stack proposée pour NetDiff au regard du glossaire et des ADR 0001 à 0003, en particulier de l'ADR 0002 (confidentialité). Elle s'appuie sur des sources primaires : documentations officielles, dépôts, registre npm, spécifications W3C et MDN. Elle s'appuie aussi sur des mesures faites hors du dépôt, avec du COBOL et des données synthétiques ([annexe B](#annexe-b-protocole-des-mesures)).
 
 Les versions citées ont été relevées le 2026-11-27 dans le registre npm (`npm view`) et sur l'API GitHub ([annexe A](#annexe-a-versions-relevées-le-2026-11-27)).
@@ -624,7 +626,15 @@ Temps pour 50 000 lignes, sous Node, trois exécutions :
 
 ### 5.8 Non vérifié ou à confirmer
 
-- **Format réel d'un copier-coller depuis le comparateur RDz** : présence des colonnes 1-6 et 73-80, tabulations, blancs de fin. Voir le [point à trancher 6](#points-à-trancher).
+- **Format réel d'un copier-coller depuis le comparateur RDz** : vérifié le 2026-11-27 sur une dizaine de sources réelles (environ 11 000 lignes), analysées en local. Rien de leur contenu n'est entré dans le dépôt. Constats :
+  - UTF-8 sans BOM, fins de ligne CRLF ; la dernière ligne n'a pas toujours de fin de ligne ;
+  - colonnes 1-6 toujours à blanc ; aucune ligne ne dépasse 72 caractères ; les colonnes 73-80 et les blancs de fin sont supprimés ;
+  - aucune tabulation, aucune espace insécable ; environ 15 % de lignes vides ;
+  - indicateur en colonne 7 : espace, `*` ou `D`. Les lignes `D` sont fréquentes (jusqu'à 20 % d'une source). Aucune ligne de suite `-`, aucun `/`, aucun `*>` dans l'échantillon ;
+  - code écrit en minuscules ou en casse mixte ;
+  - lettres accentuées (é, à, ô…) présentes, mais seulement dans les commentaires ;
+  - marqueurs `:XXXXXX:` très fréquents, avec `COPY … REPLACING` ;
+  - aucun `EXEC SQL` ni `EXEC CICS` dans l'échantillon.
 - tree-sitter-cobol n'a été ni installé ni mesuré.
 - Les temps viennent de Node, pas du navigateur.
 - Les listes de mots Db2 et CICS sont identifiées, mais je ne les ai pas lues.

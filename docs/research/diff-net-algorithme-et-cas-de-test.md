@@ -1,5 +1,7 @@
 # Diff net : algorithme de diff ligne à ligne, attribution des lignes et cas de test
 
+> Note du 2026-11-27 : depuis cette recherche, le glossaire appelle **change set** ce que ce document nomme **livraison** (L1, L2…), et **change sets connectés** les livraisons connectées.
+
 Recherche du 2026-11-27. Elle instruit trois choix : le diff ligne à ligne *histogram* écrit dans le projet, l'attribution des lignes de l'[ADR-0003](../adr/0003-diff-net-par-attribution-des-lignes.md) et l'absence de détection des blocs déplacés en v1. Elle propose ensuite une stratégie de test et un catalogue de scénarios. Le vocabulaire est celui de [`GLOSSARY.md`](../../GLOSSARY.md).
 
 Chaque affirmation renvoie à sa source primaire : code source, article, documentation officielle ou message de commit. Les chiffres marqués **[exp]** viennent de nos expériences. Elles sont décrites dans l'[annexe A](#annexe-a--expériences) et ont été menées hors du dépôt, sur du COBOL synthétique (règle de l'[ADR-0002](../adr/0002-confidentialite-aucun-flux-reseau-aucune-persistance.md)).
