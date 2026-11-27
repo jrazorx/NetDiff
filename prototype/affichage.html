@@ -1,0 +1,1139 @@
+<!doctype html>
+<html lang="fr" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE NetDiff — affichage du diff net</title>
+<!--
+  PROTOTYPE JETABLE. Ne pas déployer, ne pas reprendre tel quel.
+  Question : comment lire les différences du diff net, les relier entre la gauche et la droite, et sauter de l'une à l'autre ?
+  Trois variantes structurellement différentes sur cette seule page, choisies par ?variant=A|B|C
+  ou par la barre flottante en bas (flèches ← → du clavier aussi).
+    A  Panneaux alignés : lignes de remplissage, un cadre par côté, une liaison droite et courte, un ruban de repères.
+    B  Façon comparateur Eclipse / RDz : deux panneaux sans remplissage, défilement synchronisé, bandes dans la gouttière.
+    C  Bloc unique et plan du fichier : un seul cadre traverse les deux côtés, numéros au centre, plan des deux sources.
+  ?data=exemple|charge choisit le jeu de données (charge : une source de 40 000 lignes).
+  Ouvrir par double-clic (file://). Aucune ressource réseau : la CSP ci-dessus l'interdit (ADR-0002).
+  Données : COBOL synthétique. Le diff net est une maquette précalculée : on juge l'affichage, pas l'algorithme.
+  La barre flottante n'existe que dans ce fichier : il n'y a pas de build de production à protéger.
+-->
+<style>
+:root{--mono:"Cascadia Mono","Cascadia Code",Consolas,ui-monospace,"Liberation Mono",monospace;--sans:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+html[data-theme=dark]{color-scheme:dark;
+  --bg:#121418;--panel:#1a1d23;--panel2:#20242c;--line:#2f3440;--ink:#e7e9ee;--code:#dde1e8;--mut:#a3abb9;--mut2:#8c95a5;
+  --add:#4cc276;--del:#f2707a;--mod:#6ea8ff;--ov:#ff9a3c;--ov-ink:#1d1000;--sel:#f4f6fa;
+  --add-bg:#16301f;--del-bg:#3b1c21;--mod-bg:#1a2a45;--ov-bg:#3a2614;--fill-a:#1c1f25;--fill-b:#23272e;
+  --add-il:#173c24;--del-il:#5a2630;--sel-wash:rgba(255,255,255,.055);--g1:rgba(255,255,255,.07);--g2:rgba(255,255,255,.16);
+  --k:#86b4ff;--ct:#d4a6ff;--s:#f2b984;--nu:#7fd9c9;--lv:#e3c468;--cm:#93a1b5;--pg:#ffd48c;--sq:#5fd3e3;--hv:#ff9fd2;--mk:#f08fe0;--ck:#9be37f;--dbg:#c9a6ff;
+  --c-ink:#0e1116;--btn:#262a33;--btn-h:#30353f;--btn-on:#2c3f63;--btn-on-ink:#cfe0ff;--warn-bg:#3a2a12;--warn-ink:#ffcf8f}
+html[data-theme=light]{color-scheme:light;
+  --bg:#eef0f3;--panel:#ffffff;--panel2:#f6f7f9;--line:#d5d9e0;--ink:#1b2230;--code:#1f2633;--mut:#586172;--mut2:#5f6878;
+  --add:#18793e;--del:#bf2930;--mod:#2462d8;--ov:#c25700;--ov-ink:#ffffff;--sel:#1b2230;
+  --add-bg:#e1f5e6;--del-bg:#fde7e7;--mod-bg:#e4edfc;--ov-bg:#fff0e0;--fill-a:#f4f5f7;--fill-b:#e9ebef;
+  --add-il:#b4e8c2;--del-il:#fbd0d0;--sel-wash:rgba(0,0,0,.045);--g1:rgba(0,0,0,.07);--g2:rgba(0,0,0,.17);
+  --k:#1c45ad;--ct:#76289b;--s:#993611;--nu:#04665f;--lv:#734a00;--cm:#535f4b;--pg:#7a3d00;--sq:#00627a;--hv:#a1145f;--mk:#8a1f86;--ck:#2b6a12;--dbg:#5d2f9e;
+  --c-ink:#ffffff;--btn:#ffffff;--btn-h:#f1f3f6;--btn-on:#e3ecff;--btn-on-ink:#1c45ad;--warn-bg:#fff3e0;--warn-ink:#7a3d00}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:13px/1.45 var(--sans);color:var(--ink);background:var(--bg);overflow:hidden}
+button{font:inherit;color:inherit}
+#app{display:flex;flex-direction:column;height:100vh;padding-bottom:58px}
+/* En-tête de l'application (variante B du parcours de saisie : pastilles des sources, frise) */
+.top{display:flex;align-items:center;gap:12px;padding:6px 14px;background:var(--panel);border-bottom:1px solid var(--line);flex:none}
+.logo{font-weight:700}.logo small{font-weight:400;color:var(--mut);margin-left:6px}
+.wi{font-family:var(--mono);color:var(--mut)}
+.pills{display:flex;gap:6px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:999px;border:1px solid var(--line);background:var(--btn);cursor:pointer;font:12.5px var(--mono)}
+.pill:hover{background:var(--btn-h)}.pill.on{background:var(--btn-on);color:var(--btn-on-ink);border-color:var(--mod)}
+.pill .pk{font-family:var(--sans);font-size:11px;color:var(--mut)}.pill.on .pk{color:inherit}
+.grow{flex:1}
+.pov{color:var(--ov);font-style:normal}.tool .o{color:var(--ov)}
+.icon{width:30px;height:28px;border:1px solid var(--line);background:var(--btn);border-radius:6px;cursor:pointer;font-size:15px;line-height:1}
+.icon:hover{background:var(--btn-h)}
+.frise{display:flex;align-items:center;gap:6px;padding:5px 14px;background:var(--panel);border-bottom:1px solid var(--line);font-size:12px;color:var(--mut);flex:none;overflow:hidden;white-space:nowrap}
+.frise .pt{display:inline-flex;align-items:center;gap:4px}.frise .pt::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--mut2)}
+.frise .gap{border:1px dashed var(--line);border-radius:9px;padding:0 7px;font-family:var(--mono);font-size:11px}
+.frise .cur{color:var(--ink);font-weight:600}.frise .cur::before{background:var(--mod);box-shadow:0 0 0 3px var(--btn-on)}
+.frise .dash{width:18px;height:1px;background:var(--line)}
+/* Barre d'outils du diff net */
+.tool{display:flex;flex-wrap:wrap;align-items:center;gap:7px 8px;padding:7px 12px;background:var(--panel);border-bottom:1px solid var(--line);flex:none}
+.tool .ttl{font-weight:600}.tool .ttl .mono{font-family:var(--mono)}
+.btn{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border:1px solid var(--line);background:var(--btn);border-radius:6px;cursor:pointer;white-space:nowrap;font-size:12.5px}
+.btn:hover{background:var(--btn-h)}
+.btn[aria-pressed=true]{background:var(--btn-on);color:var(--btn-on-ink);border-color:var(--mod)}
+.btn .bx{display:inline-block;width:12px;height:12px;border:1.5px solid currentColor;border-radius:3px;position:relative}
+.btn[aria-pressed=true] .bx::after{content:"";position:absolute;left:3px;top:0;width:3px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.seg{display:inline-flex}.seg .btn{border-radius:0}.seg .btn:first-child{border-radius:6px 0 0 6px}.seg .btn:last-child{border-radius:0 6px 6px 0}.seg .btn+.btn{margin-left:-1px}
+.vsep{width:1px;height:20px;background:var(--line)}
+.stat{font:12px var(--mono);white-space:nowrap;display:inline-flex;gap:8px}
+.stat .a{color:var(--add)}.stat .d{color:var(--del)}.stat .c{color:var(--mod)}.stat .o{color:var(--ov)}
+.keys{font-size:11.5px;color:var(--mut);flex-basis:100%;display:flex;gap:14px;flex-wrap:wrap}
+kbd{font:11px var(--mono);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--panel2);color:var(--ink)}
+.selinfo{font-size:12px;color:var(--ink);font-family:var(--mono)}
+.alert{display:flex;align-items:center;gap:10px;padding:5px 12px;background:var(--warn-bg);color:var(--warn-ink);border-bottom:1px solid var(--line);font-size:12.5px;flex:none}
+.alert b{font-weight:600}
+.lgd{display:inline-flex;align-items:center;gap:10px;font-size:11.5px;color:var(--mut)}
+.lgd i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:3px;vertical-align:-1px;background:var(--c)}
+/* Zone du diff : défileur + repères */
+.view{flex:1;min-height:0;display:flex;background:var(--panel);position:relative}
+.sc{flex:0 1 auto;min-width:0;overflow:auto;position:relative}
+.view::after{content:"";flex:1 1 0;min-width:0}
+.sc::-webkit-scrollbar{width:13px;height:13px}
+.sc::-webkit-scrollbar-track{background:var(--panel2)}
+.sc::-webkit-scrollbar-thumb{background:var(--btn-h);border:3px solid var(--panel2);border-radius:8px;background-clip:padding-box}
+.sc::-webkit-scrollbar-thumb:hover{background:var(--mut2);background-clip:padding-box}
+.sc::-webkit-scrollbar-corner{background:var(--panel2)}
+.doc{width:max-content;min-width:100%;font:13px/20px var(--mono);color:var(--code)}
+.blk{content-visibility:auto}
+.n{color:var(--mut2);text-align:right;padding-right:1ch;user-select:none;font-weight:400;overflow:hidden}
+.cd{display:block;white-space:pre;width:69ch;padding-left:2ch;position:relative;overflow:hidden;
+  background-image:linear-gradient(90deg,transparent calc(3ch - 1px),var(--g1) calc(3ch - 1px),var(--g1) 3ch,transparent 3ch),
+    linear-gradient(90deg,transparent calc(7ch - 1px),var(--g1) calc(7ch - 1px),var(--g1) 7ch,transparent 7ch),
+    linear-gradient(90deg,transparent calc(68ch - 1px),var(--g2) calc(68ch - 1px),var(--g2) 68ch,transparent 68ch)}
+.cd.p::before,.cd.m::before,.cd.x::before{position:absolute;left:.5ch;font-weight:700}
+.cd.p::before{content:"+";color:var(--add)}.cd.m::before{content:"−";color:var(--del)}.cd.x::before{content:"×";color:var(--ov)}
+.cd.ba{background-color:var(--add-bg)}.cd.bd{background-color:var(--del-bg)}.cd.bm{background-color:var(--mod-bg)}
+.cd.x{background-color:var(--ov-bg);text-decoration:line-through;text-decoration-color:var(--ov)}
+.cd.f{background:repeating-linear-gradient(135deg,var(--fill-a) 0 5px,var(--fill-b) 5px 10px)}
+.cd mark.il{background:var(--del-il);color:inherit;border-radius:2px;box-shadow:inset 0 -2px 0 var(--del)}.cd.p mark.il{background:var(--add-il);box-shadow:inset 0 -2px 0 var(--add)}
+/* Marges : marqueurs de chevauchement */
+.mg{display:block;width:16px;position:relative}
+.ovm{position:absolute;left:1px;top:3px;width:14px;height:14px;border-radius:3px;background:var(--ov);color:var(--ov-ink);font:700 10px/14px var(--sans);text-align:center;cursor:help;font-style:normal}
+.osel>.cd,.osel .cd{box-shadow:inset 0 0 0 2px var(--ov)}
+/* Zones repliées et bandeau des lignes supprimées par un tiers */
+.fold{height:20px;line-height:20px;padding:0 12px 0 22px;background:var(--panel2);color:var(--mut);font:12px/20px var(--sans);cursor:pointer;border-top:1px solid var(--line);border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;box-sizing:border-box}
+.fold:hover{color:var(--ink);background:var(--btn-h)}
+.fold.open{display:none}
+.ban{height:20px;line-height:20px;padding:0 12px 0 22px;background:var(--ov-bg);color:var(--warn-ink);font:12px/20px var(--sans);cursor:pointer;white-space:nowrap;overflow:hidden;position:relative;box-sizing:border-box;box-shadow:inset 0 1px 0 var(--ov),inset 0 -1px 0 var(--ov)}
+.ban .ovm{top:3px;left:3px}
+.ban.osel{box-shadow:inset 0 0 0 2px var(--ov)}
+/* Mesures de ligne : tout fait 20 px de haut, ce qui permet de calculer les positions sans lire le DOM */
+.row,.sl,.pl,.ur{height:20px;display:grid}
+/* Barre flottante du prototype */
+#proto-bar{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:200;display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:999px;
+  background:#111;color:#fff;box-shadow:0 8px 28px rgba(0,0,0,.45),0 0 0 2px #ffd400;font:12.5px var(--sans);white-space:nowrap}
+#proto-bar button{background:#2a2a2a;color:#fff;border:0;border-radius:999px;padding:4px 10px;cursor:pointer}
+#proto-bar button:hover{background:#444}#proto-bar button.on{background:#ffd400;color:#111}
+#proto-bar .lab{min-width:300px;text-align:center;font-weight:600}
+#proto-bar .tag{background:#ffd400;color:#111;border-radius:999px;padding:1px 7px;font-weight:700;font-size:11px}
+#proto-bar .sep{width:1px;height:18px;background:#444;margin:0 2px}
+#proto-bar .st{color:#bbb;font-size:11.5px}
+.toast{position:fixed;left:50%;bottom:62px;transform:translateX(-50%);background:#111;color:#fff;padding:7px 13px;border-radius:8px;font-size:13px;z-index:190;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+.mback{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:300}
+.modal{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;width:min(820px,94vw);max-height:84vh;overflow:auto;padding:16px 20px;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+.modal h3{margin:0 0 8px}.modal li{margin:4px 0}.modal p{margin:6px 0}
+/* Coloration COBOL */
+.k{color:var(--k)}.ct{color:var(--ct)}.s{color:var(--s)}.nu{color:var(--nu)}.lv{color:var(--lv)}.cm{color:var(--cm);font-style:italic}.pg{color:var(--pg)}
+.sq{color:var(--sq)}.hv{color:var(--hv)}.mk{color:var(--mk);font-style:italic}.ck{color:var(--ck)}.dbg{color:var(--dbg);font-weight:700}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="proto-bar"></div>
+<script>
+'use strict';
+/* =====================================================================
+   Données : COBOL synthétique, colonnes 7 à 72 (1er caractère = indicateur, colonne 7).
+   Le diff net est une MAQUETTE précalculée : une liste d'opérations.
+     {eq:[…], ov:{i:OV}}        lignes inchangées (ov : chevauchement posé sur une ligne de contexte)
+     {fill:n, kind}             n lignes inchangées générées
+     {del:[…], add:[…], ov:{l0:OV, r1:OV}, ws:1, cs:1, lit:1, moved:1}   une différence
+         ws:1 = ne diffère que par les espaces ; cs:1 = que par la casse (hors littéraux) ;
+         lit:1 = casse changée DANS un littéral, donc toujours visible (ADR-0003)
+     {ban:[…], tip}             lignes du WI supprimées par un tiers (absentes de la base comme de l'Après)
+   ===================================================================== */
+const t = s => s.split('\n').slice(1);
+const OV = (k, tip) => ({ k, tip });
+const OVK = { chv: ['!', 'Chevauchement'], ecr: ['É', 'Écrasement probable'], rei: ['R', 'Réintroduction'], amb: ['?', 'Chevauchement ambigu'] };
+function rng(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let x = Math.imul(a ^ a >>> 15, 1 | a); x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x; return ((x ^ x >>> 14) >>> 0) / 4294967296 } }
+
+const PICS = ['pic x(10).', 'pic 9(5) comp-3.', 'pic s9(7)v99 comp-3.', 'pic x(30).', 'pic 9(8).', 'pic x.'];
+function fillLine(kind, n) {
+  if (kind === 'ws') {
+    if (n % 11 === 0) return ` 01  ws-bloc-${n}.`;
+    if (n % 19 === 7) return `*    zone ${n} : reservee a l'exploitation`;
+    return `     05  ws-zone-${n}`.padEnd(32) + PICS[n % 6];
+  }
+  if (kind === 'cpy') {
+    if (n % 13 === 4) return `D    05  :client:-trace-${n}`.padEnd(34) + 'pic x(20).';
+    if (n % 9 === 0) return `*    zone ${n} : reservee`;
+    return `     05  :client:-zone-${n}`.padEnd(34) + PICS[n % 6];
+  }
+  const q = n % 12, b = n / 12 | 0, p = 'p' + String(1000 + b * 10).padStart(4, '0');
+  const L = [` ${p}-traitement.`, `     move ws-zone-${n % 89} to ws-cumul-${n % 97}`, `     add ws-qte-${n % 53} to ws-cpt-${n % 31}`,
+    `d    display '${p} cpt=' ws-cpt-${n % 31}`, `     if ws-top-${n % 41} = 'o'`, `        perform ${p}-controle`, `     end-if`,
+    `     compute ws-mt-${n % 67} = ws-qte-${n % 53} * ws-pu-${n % 29}`, `*    controle du lot ${n}`,
+    `     copy cctrl0${n % 7} replacing ==:ctrl0${n % 7}:== by ==ws-c${n % 7}==.`, `     perform ${p}-suite`, `     .`][q];
+  return b % 5 === 3 ? L.toUpperCase() : L;          // un paragraphe sur cinq en majuscules : du code ancien
+}
+
+const PGMFACT1 = [
+  { eq: t(`
+*----------------------------------------------------------------
+* pgmfact1 : facturation des commandes (exemple synthetique)
+*----------------------------------------------------------------
+ identification division.
+ program-id. pgmfact1.
+ author. equipe-exemple.
+ environment division.
+ configuration section.
+ source-computer. ibm-370.
+*source-computer. ibm-370 with debugging mode.
+ object-computer. ibm-370.
+ data division.
+ working-storage section.
+     exec sql include sqlca end-exec.
+ 01  ws-compteurs.
+     05  ws-nb-lignes          pic 9(7) comp-3 value zero.
+     05  ws-nb-rejets          pic 9(7) comp-3 value zero.`) },
+  { fill: 24, kind: 'ws' },
+  { del: [], add: t(`
+ 01  ws-t0007-remise.
+     05  ws-t0007-taux         pic 9(3)v99 value zero.
+     05  ws-t0007-top          pic x       value 'n'.
+         88  ws-t0007-active               value 'o'.`) },
+  { fill: 18, kind: 'ws' },
+  { eq: t(`
+ 01  ws-montants.
+     05  ws-mt-ht              pic s9(9)v99 comp-3.`) },
+  { ws: 1, del: t(`
+     05  ws-mt-tva             pic s9(9)v99 comp-3.
+     05  ws-mt-ttc             pic s9(9)v99 comp-3.`), add: t(`
+     05  ws-mt-tva       pic s9(9)v99    comp-3.
+     05  ws-mt-ttc       pic s9(9)v99    comp-3.`) },
+  { eq: t(`
+     05  ws-plafond            pic s9(9)v99 comp-3 value 99999.
+     05  ws-delai-paiement     pic 9(3) value zero.
+     copy cclient replacing ==:client:== by ==ws-cli==.
+     copy cfactur replacing ==:factur:== by ==ws-fac==.`) },
+  { fill: 20, kind: 'ws' },
+  { eq: t(`
+ procedure division.
+ p0000-principal.
+     perform p0100-init
+     perform p0200-lecture until fin-fichier
+     perform p0900-fin
+     goback
+     .
+ p0100-init.`) },
+  { cs: 1, del: t(`
+     MOVE ZERO TO WS-NB-LIGNES
+     MOVE ZERO TO WS-NB-REJETS`), add: t(`
+     move zero to ws-nb-lignes
+     move zero to ws-nb-rejets`) },
+  { eq: t(`
+     initialize ws-montants
+     .`) },
+  { fill: 40, kind: 'proc' },
+  { eq: t(`
+ p0150-conditions.
+*    delai de paiement standard`) },
+  { del: t(`
+     move 30 to ws-delai-paiement`), add: t(`
+     move 45 to ws-delai-paiement`),
+    ov: { r0: OV('ecr', "Écrasement probable : le WI remet cette ligne exactement dans l'état où elle était avant l'écart tiers 1 → 2, où T0012 l'avait modifiée (45 → 30). Trace typique d'une fusion qui a écrasé le travail de T0012.") } },
+  { eq: t(`
+     .`) },
+  { fill: 30, kind: 'proc' },
+  { eq: t(`
+ p0120-calcul-ht.
+     move zero to ws-mt-ht
+D    display 'p0120 qte=' ws-qte ' pu=' ws-pu`) },
+  { del: t(`
+     compute ws-mt-ht = ws-qte * ws-pu`), add: t(`
+     compute ws-mt-ht rounded = ws-qte * ws-pu
+                      * (1 - ws-t0007-taux / 100)
+d    display 'p0120 mt-ht apres remise=' ws-mt-ht`) },
+  { eq: t(`
+     if ws-mt-ht > ws-plafond
+        move ws-plafond to ws-mt-ht
+     end-if
+     .`), ov: { 1: OV('chv', "Chevauchement : ligne apportée par le WI au change set 1, modifiée par un tiers (T0031) dans l'écart tiers 2 → 3. Elle fait partie de la base reconstituée.") } },
+  { fill: 50, kind: 'proc' },
+  { ban: t(`
+d    display 't0007 controle remise ' ws-t0007-taux
+     if ws-t0007-taux > 50
+        move 50 to ws-t0007-taux
+     end-if`), tip: "Lignes ajoutées par le WI au change set 1, supprimées par un tiers (T0012) dans l'écart tiers 1 → 2." },
+  { fill: 25, kind: 'proc' },
+  { eq: t(`
+ p0300-lecture-client.
+     exec sql`) },
+  { del: t(`
+         select cli_nom, cli_remise
+           into :ws-cli-nom, :ws-cli-remise`), add: t(`
+         select cli_nom, cli_remise, cli_taux_t0007
+           into :ws-cli-nom, :ws-cli-remise,
+                :ws-t0007-taux`) },
+  { eq: t(`
+           from tclient
+          where cli_id = :ws-cli-id
+            with ur
+     end-exec
+     if sqlcode not = 0
+        perform p0990-erreur-sql
+     end-if
+     .`) },
+  { fill: 40, kind: 'proc' },
+  { eq: t(`
+ p0380-controles.
+     perform p0381-controle-tva`) },
+  { del: [], add: t(`
+     perform p0390-controle-siret`),
+    ov: { r0: OV('rei', "Réintroduction : le WI rajoute une ligne que l'écart tiers 2 → 3 (T0044) venait de supprimer au même endroit.") } },
+  { eq: t(`
+     perform p0392-controle-iban
+     .`) },
+  { fill: 35, kind: 'proc' },
+  { del: t(`
+ p0390-ancien-calcul.
+*    ancien calcul de remise, remplace par p0450
+     if ws-cli-remise > zero
+        compute ws-mt-remise = ws-mt-ht * ws-cli-remise / 100
+     end-if
+     .`), add: [],
+    ov: { l4: OV('amb', "Chevauchement ambigu : la source contient 41 lignes « end-if » identiques. Deux lectures sont aussi plausibles : le WI supprime ce end-if, ou celui qu'un tiers (T0031) a ajouté dans l'écart tiers 1 → 2. NetDiff ne tranche pas.") } },
+  { fill: 30, kind: 'proc' },
+  { moved: 1, del: [], add: t(`
+ p0450-t0007-remise.
+* t0007 : remise commerciale sur le montant ht
+     if ws-t0007-active
+        compute ws-mt-remise rounded =
+                ws-mt-ht * ws-t0007-taux / 100
+        subtract ws-mt-remise from ws-mt-ht
+d       display 'remise appliquee ' ws-mt-remise
+     end-if
+     .`) },
+  { fill: 30, kind: 'proc' },
+  { eq: t(`
+ p0900-fin.`) },
+  { lit: 1, del: t(`
+     display 'Fin normale de pgmfact1'`), add: t(`
+     display 'FIN NORMALE DE PGMFACT1'`) },
+  { eq: t(`
+     display 'lignes lues    : ' ws-nb-lignes
+     goback
+     .`) },
+  { fill: 12, kind: 'proc' },
+  { eq: t(`
+ p0990-erreur-sql.
+     move sqlcode to ws-edit-sqlcode
+     display 'erreur sql ' ws-edit-sqlcode
+     goback
+     .`) }];
+
+const PGMCALC2 = [
+  { eq: t(`
+*----------------------------------------------------------------
+* pgmcalc2 : calcul des echeances, transaction cics (synthetique)
+*----------------------------------------------------------------
+ identification division.
+ program-id. pgmcalc2.
+ environment division.
+ configuration section.
+ source-computer. ibm-370 with debugging mode.
+ data division.
+ working-storage section.
+ 01  ws-commarea.
+     05  ws-ca-client          pic x(8).
+     05  ws-ca-montant         pic s9(9)v99 comp-3.`) },
+  { fill: 20, kind: 'ws' },
+  { del: [], add: t(`
+     05  ws-ca-t0007-taux      pic 9(3)v99.`) },
+  { fill: 10, kind: 'ws' },
+  { eq: t(`
+ linkage section.
+ 01  dfhcommarea               pic x(200).
+ procedure division.
+ p0000-principal.
+     exec cics handle abend
+          label(p0999-abend)
+     end-exec
+     move dfhcommarea to ws-commarea
+D    display 'pgmcalc2 client=' ws-ca-client`) },
+  { fill: 30, kind: 'proc' },
+  { del: t(`
+     exec cics link program('pgmtaux1')
+               commarea(ws-commarea)`), add: t(`
+     exec cics link program('pgmtaux2')
+               commarea(ws-commarea) length(200)`),
+    ov: { l0: OV('chv', "Chevauchement : le WI modifie une ligne apportée par un tiers (T0044) dans l'écart tiers 1 → 2.") } },
+  { eq: t(`
+     end-exec
+D    display 'retour pgmtaux taux=' ws-ca-t0007-taux`) },
+  { fill: 30, kind: 'proc' },
+  { eq: t(`
+ p0999-abend.
+     move 'abend' to ws-ca-client
+     exec cics return
+          commarea(ws-commarea)
+     end-exec
+     .`) }];
+
+const CCLIENT = [
+  { eq: t(`
+* cclient : enregistrement client (exemple synthetique)
+* prefixe a remplacer : :client:
+ 01  :client:-enreg.
+     05  :client:-id           pic 9(9).
+     05  :client:-nom          pic x(30).`) },
+  { fill: 14, kind: 'cpy' },
+  { del: t(`
+     05  :client:-ville        pic x(20).`), add: t(`
+     05  :client:-ville        pic x(32).`),
+    ov: { l0: OV('chv', "Chevauchement : le WI modifie une ligne qu'un tiers (T0012) a modifiée dans l'écart tiers 1 → 2.") } },
+  { fill: 8, kind: 'cpy' },
+  { del: [], add: t(`
+     05  :client:-t0007.
+         10  :client:-t0007-taux   pic 9(3)v99.
+         10  :client:-t0007-date   pic x(10).
+D        10  :client:-t0007-trace  pic x(40).`) },
+  { fill: 6, kind: 'cpy' },
+  { del: t(`
+     05  :client:-filler-9     pic x(4).`), add: [] },
+  { eq: t(`
+     05  :client:-maj          pic x(26).`) }];
+
+/* Jeu de charge : une source de 40 000 lignes, environ 150 différences. */
+function chargeOps(total) {
+  const r = rng(7), ops = [{ eq: PGMFACT1[0].eq }];
+  let n = 0, i = 0;
+  const T = q => `     compute ws-mt-${q} = ws-qte-${q} * ws-pu-${q}`;
+  while (n < total) {
+    const g = 60 + (r() * 420 | 0); ops.push({ fill: g, kind: 'proc' }); n += g; i++;
+    switch (i % 10) {
+      case 0: ops.push({ del: [T(i)], add: [T(i).replace('=', 'rounded =')] }); break;
+      case 1: ops.push({ del: [], add: [`     perform p9${i}-t0007-controle`, `d    display 't0007 etape ${i}'`, `     add 1 to ws-t0007-cpt-${i % 9}`] }); break;
+      case 2: ops.push({ del: [`     move ws-ancien-${i} to ws-sortie-${i}`, `     add 1 to ws-cpt-ancien`], add: [] }); break;
+      case 3: ops.push({ del: [T(i), `     move ws-mt-${i} to ws-edit-${i}`], add: [T(i), `                * (1 - ws-t0007-taux / 100)`, `     move ws-mt-${i} to ws-edit-${i}`, `d    display 'mt ${i}=' ws-edit-${i}`] }); break;
+      case 4: ops.push({ del: [], add: [`     perform p8${i}-controle`], ov: i % 30 === 4 ? { r0: OV('rei', `Réintroduction : le WI rajoute une ligne que l'écart tiers 2 → 3 venait de supprimer.`) } : undefined }); break;
+      case 5: ops.push(i % 20 === 5 ? { ws: 1, del: [`     move ws-a-${i} to ws-b-${i}`], add: [`     move  ws-a-${i}  to  ws-b-${i}`] } : { del: [`     move 'n' to ws-top-${i}`], add: [`     move 'o' to ws-top-${i}`], ov: i % 40 === 15 ? { r0: OV('ecr', `Écrasement probable : le WI remet la ligne dans son état d'avant l'écart tiers 1 → 2.`) } : undefined }); break;
+      case 6: ops.push(i % 20 === 6 ? { cs: 1, del: [`     MOVE SPACES TO WS-LIB-${i}`], add: [`     move spaces to ws-lib-${i}`] } : { del: [`     if ws-cpt-${i} > 10`], add: [`     if ws-cpt-${i} > ws-seuil-t0007`] }); break;
+      case 7: ops.push({ del: [`     end-if`], add: [], ov: { l0: OV('amb', `Chevauchement ambigu : plusieurs « end-if » identiques, deux lectures aussi plausibles.`) } }); break;
+      case 8: ops.push({ eq: [`     move ws-tiers-${i} to ws-cible-${i}`], ov: { 0: OV('chv', `Chevauchement : ligne du WI modifiée par un tiers dans l'écart tiers 1 → 2.`) } }); break;
+      case 9: ops.push(i % 40 === 9 ? { ban: [`     perform p7${i}-t0007-trace`, `d    display 'trace ${i}'`], tip: `Lignes ajoutées par le WI, supprimées par un tiers dans l'écart tiers 1 → 2.` }
+        : { del: [`     move 1 to ws-a-${i}`, `     move 2 to ws-b-${i}`, `     move 3 to ws-c-${i}`], add: [`     move 1 to ws-a-${i}`, `     move 9 to ws-b-${i}`] }); break;
+    }
+  }
+  ops.push({ eq: t(`
+ p9999-fin.
+     goback
+     .`) });
+  return ops;
+}
+
+const DATASETS = {
+  exemple: { label: 'Exemple', tip: '3 sources : PGMFACT1, PGMCALC2 (clause WITH DEBUGGING MODE active), CCLIENT (copy)',
+    sources: () => [{ name: 'PGMFACT1', kind: 'pgm', ops: PGMFACT1 }, { name: 'PGMCALC2', kind: 'pgm', ops: PGMCALC2 }, { name: 'CCLIENT', kind: 'cpy', ops: CCLIENT }] },
+  charge: { label: 'Charge 40 000 lignes', tip: 'PGMBATCH : 40 000 lignes, environ 150 différences',
+    sources: () => [{ name: 'PGMBATCH', kind: 'pgm', ops: chargeOps(40000) }] }
+};
+
+/* =====================================================================
+   Coloration COBOL, EXEC SQL et EXEC CICS compris. Le mode SQL / CICS se suit d'une ligne à l'autre.
+   ===================================================================== */
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const W = s => new Set(s.trim().split(/\s+/));
+const KW = W(`ACCEPT ADD ADVANCING AFTER ALL ALSO AND ASCENDING ASSIGN AT AUTHOR BEFORE BINARY BY CALL CANCEL CLOSE COMP COMP-3 COMP-4 COMP-5 COMPUTE
+  CONFIGURATION CONTINUE COPY CORRESPONDING DATA DELETE DELIMITED DESCENDING DISPLAY DIVIDE DIVISION ELSE END END-CALL END-COMPUTE END-EVALUATE END-EXEC
+  END-IF END-PERFORM END-READ END-STRING ENVIRONMENT EQUAL EVALUATE EXEC EXIT FD FILE FILE-CONTROL FROM GIVING GO GOBACK GREATER IDENTIFICATION IF IN INDEXED
+  INITIALIZE INPUT INPUT-OUTPUT INSPECT INTO INVALID IS KEY LESS LINKAGE MODE MOVE MULTIPLY NEXT NOT NUMERIC OBJECT-COMPUTER OCCURS OF OPEN OR OTHER OUTPUT PERFORM
+  PIC PICTURE PROCEDURE PROGRAM-ID READ REDEFINES REMAINDER REPLACING RETURN REWRITE ROUNDED RUN SEARCH SECTION SELECT SET SOURCE-COMPUTER STOP STRING SUBTRACT
+  TALLYING THAN THEN THROUGH THRU TIMES TO UNTIL UPON USAGE USING VALUE VALUES VARYING WHEN WITH DEBUGGING WORKING-STORAGE WRITE ACCESS`);
+const CST = W(`SPACE SPACES ZERO ZEROS ZEROES TRUE FALSE HIGH-VALUE HIGH-VALUES LOW-VALUE LOW-VALUES QUOTE QUOTES NULL NULLS`);
+const SQL = W(`SELECT INTO FROM WHERE AND OR NOT UPDATE SET INSERT VALUES DELETE DECLARE CURSOR FOR OPEN FETCH CLOSE COMMIT ROLLBACK ORDER BY GROUP HAVING
+  JOIN INNER LEFT OUTER ON AS IS NULL IN WITH UR CS RR FIRST ROWS ROW ONLY COUNT SUM MAX MIN AVG CURRENT DATE TIMESTAMP INCLUDE SQLCA DISTINCT EXISTS BETWEEN LIKE UNION ALL`);
+const CICS = W(`HANDLE ABEND LABEL LINK XCTL PROGRAM COMMAREA LENGTH RETURN TRANSID SEND RECEIVE MAP MAPSET MAPONLY DATAONLY ERASE RESP RESP2 READ WRITE REWRITE
+  FILE RIDFLD INTO FROM UPDATE ASKTIME FORMATTIME ABSTIME YYYYMMDD SYNCPOINT START RETRIEVE CONDITION NOHANDLE`);
+const TOK = /'[^']*'?|"[^"]*"?|:[A-Za-z0-9]+:(?:-[A-Za-z0-9-]*)?|:[A-Za-z][A-Za-z0-9_-]*|[A-Za-z0-9$#@_-]+(?:\([0-9]+\)[A-Za-z0-9]*)*|\s+|./g;
+const isCom = l => l[0] === '*' || l[0] === '/';
+const isDbg = l => l[0] === 'D' || l[0] === 'd';
+function modes(lines) {                    // 0 COBOL, 1 SQL, 2 CICS, pour chaque ligne
+  const out = new Uint8Array(lines.length); let st = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i]; if (l == null) continue;
+    const u = isCom(l) ? '' : l.toUpperCase(), m = u.match(/\bEXEC\s+(SQL|CICS)\b/);
+    if (m) st = m[1] === 'SQL' ? 1 : 2;
+    out[i] = st;
+    if (/END-EXEC/.test(u)) st = 0;
+  }
+  return out;
+}
+function debugState(lines) {               // état de la clause WITH DEBUGGING MODE dans la source
+  for (const l of lines) if (l && /WITH\s+DEBUGGING\s+MODE/i.test(l)) return isCom(l) ? 'commentee' : 'active';
+  return 'absente';
+}
+function hl(l, mode, dbgCode, mk) {      // mk : masque des caractères à surligner (différence intra-ligne)
+  if (!l) return '';
+  const put = (tk, c, at) => {
+    const w = s => c ? `<span class="${c}">${esc(s)}</span>` : esc(s);
+    if (!mk) return w(tk);
+    let out = '';
+    for (let i = 0; i < tk.length;) { const on = mk[at + i]; let j = i + 1; while (j < tk.length && mk[at + j] === on) j++; out += on ? '<mark class="il">' + w(tk.slice(i, j)) + '</mark>' : w(tk.slice(i, j)); i = j }
+    return out;
+  };
+  if (isCom(l) || (isDbg(l) && !dbgCode)) return put(l, 'cm', 0);
+  let out = put(l[0], isDbg(l) ? 'dbg' : '', 0), pic = false, first = true, pos = 1;
+  for (const tk of l.slice(1).match(TOK) || []) {
+    const at = pos; pos += tk.length;
+    if (/^\s+$/.test(tk)) { out += put(tk, '', at); continue }
+    const u = tk.toUpperCase(); let c = '';
+    if (tk[0] === "'" || tk[0] === '"') c = 's';
+    else if (/^:[A-Za-z0-9]+:/.test(tk)) c = 'mk';
+    else if (mode === 1) c = tk[0] === ':' ? 'hv' : u === 'EXEC' || u === 'END-EXEC' ? 'k' : SQL.has(u) ? 'sq' : /^\d+$/.test(tk) ? 'nu' : '';
+    else if (mode === 2) c = u === 'EXEC' || u === 'END-EXEC' || u === 'CICS' ? 'k' : CICS.has(u) ? 'ck' : '';
+    else if (pic && tk !== '.') { c = 'nu'; pic = false }
+    else if (first && /^\d{2}$/.test(tk)) c = 'lv';
+    else if (KW.has(u)) { c = 'k'; if (u === 'PIC' || u === 'PICTURE') pic = true }
+    else if (CST.has(u)) c = 'ct';
+    else if (/^[+-]?\d+(\.\d+)?$/.test(tk)) c = 'nu';
+    else if (first && at <= 4 && /[A-Za-z]/.test(tk) && tk !== '.') c = 'pg';
+    if (mode === 1 && u === 'SQL') c = 'k';
+    first = false;
+    out += put(tk, c, at);
+  }
+  return out;
+}
+const ITOK = /\s+|[A-Za-z0-9$#@_:-]+|./g;
+function ilRange(a, b) {                   // plus longue sous-suite commune de jetons : les jetons hors sous-suite sont surlignés
+  if (a == null || b == null) return null;
+  const A = a.match(ITOK) || [], B = b.match(ITOK) || [], n = A.length, m = B.length;
+  if (n * m > 20000) return null;
+  const T = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) T[i][j] = A[i] === B[j] ? T[i + 1][j + 1] + 1 : Math.max(T[i + 1][j], T[i][j + 1]);
+  const ma = new Uint8Array(a.length), mb = new Uint8Array(b.length);
+  let i = 0, j = 0, pa = 0, pb = 0, ch = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && A[i] === B[j]) { pa += A[i++].length; pb += B[j++].length }
+    else if (j < m && (i >= n || T[i][j + 1] >= T[i + 1][j])) { mb.fill(1, pb, pb + B[j].length); ch += B[j].trim() ? B[j].length : 1; pb += B[j++].length }
+    else { ma.fill(1, pa, pa + A[i].length); ch += A[i].trim() ? A[i].length : 1; pa += A[i++].length }
+  }
+  if (ch > 1.2 * Math.max(a.trim().length, b.trim().length)) return null;
+  return [ma, mb];
+}
+/* =====================================================================
+   Modèle partagé : segments du diff net, zones repliées, positions, sélection, navigation.
+   Toutes les lignes font 20 px : les positions se calculent sans lire le DOM.
+   ===================================================================== */
+const LH = 20, CTX = 5, CH = 200;
+const KL = { add: 'ajout', del: 'suppression', mod: 'modification' };
+const fmt = n => n.toLocaleString('fr-FR');
+const plural = (n, a, b) => `${fmt(n)} ${n > 1 ? b : a}`;
+const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
+const S = { data: 'exemple', srcI: 0, ws: false, cs: false, mode: 'sbs', expandAll: false, unfolded: new Set(), banOpen: new Set(), sel: null };
+let SOURCES = [], M = null, D = null, CTL = null, ELS = { h: new Map(), o: new Map() };
+
+function buildModel(src, opt) {
+  const segs = []; let a = 1, b = 1, nf = 0;
+  const eq = (L, R, ov) => {
+    const p = segs[segs.length - 1];
+    if (p && p.t === 'eq') { const off = p.L.length; if (ov) for (const k in ov) (p.ov ||= {})[+k + off] = ov[k]; p.L = p.L.concat(L); p.R = p.R.concat(R) }
+    else segs.push({ t: 'eq', L: L.slice(), R: R.slice(), a, b, ov: ov ? { ...ov } : null });
+    a += L.length; b += R.length;
+  };
+  src.ops.forEach((o, oi) => {
+    if ('fill' in o) { const L = []; for (let j = 0; j < o.fill; j++) L.push(fillLine(o.kind, nf++)); eq(L, L) }
+    else if (o.eq) eq(o.eq, o.eq, o.ov);
+    else if (o.ban) segs.push({ t: 'ban', id: 'b' + oi, lines: o.ban, tip: o.tip, a, b });
+    else if ((o.ws && opt.ws) || (o.cs && opt.cs)) eq(o.del, o.add);
+    else { segs.push({ t: 'hk', id: oi, kind: o.del.length && o.add.length ? 'mod' : o.add.length ? 'add' : 'del', L: o.del, R: o.add, a, b, ov: o.ov || {}, o }); a += o.del.length; b += o.add.length }
+  });
+  const BL = [], AL = [];
+  segs.forEach((s, si) => { s.si = si; if (s.t === 'ban') { s.m = modes(s.lines); return } s.ia = BL.length; s.ib = AL.length; for (const l of s.L) BL.push(l); for (const l of s.R) AL.push(l) });
+  const MB = modes(BL), MA = modes(AL);
+  segs.forEach(s => { if (s.t !== 'ban') { s.mL = MB.subarray(s.ia, s.ia + s.L.length); s.mR = MA.subarray(s.ib, s.ib + s.R.length) } });
+  const hunks = segs.filter(s => s.t === 'hk'), ovs = [];
+  for (const s of segs) {
+    if (s.t === 'eq' && s.ov) for (const j of Object.keys(s.ov).map(Number).sort((x, y) => x - y)) ovs.push({ key: `o${s.si}:${j}`, s, j, side: 'c', ov: s.ov[j] });
+    if (s.t === 'hk') for (const k of Object.keys(s.ov).sort((x, y) => x.slice(1) - y.slice(1))) ovs.push({ key: `o${s.si}:${k}`, s, j: +k.slice(1), side: k[0], ov: s.ov[k] });
+    if (s.t === 'ban') ovs.push({ key: `o${s.si}:b`, s, j: 0, side: 'b', ov: { k: 'chv', tip: s.tip } });
+  }
+  const st = { add: 0, del: 0, mod: 0, plus: 0, minus: 0 };
+  for (const s of hunks) { st[s.kind]++; st.plus += s.R.length; st.minus += s.L.length }
+  const dbgState = debugState(AL);
+  return { name: src.name, kind: src.kind, segs, hunks, ovs, st, NB: BL.length, NA: AL.length, dbgState, dbg: dbgState === 'active', moved: hunks.filter(s => s.o.moved) };
+}
+/* Nombre de chevauchements d'une source, toggles éteints : pour la pastille de l'en-tête */
+const ovCount = src => src.ops.reduce((n, o) => n + (o.ban ? 1 : o.ov ? Object.keys(o.ov).length : 0), 0);
+
+function displayItems(M) {
+  const items = [], segs = M.segs;
+  segs.forEach((s, k) => {
+    if (s.t !== 'eq') { items.push({ t: s.t, s }); return }
+    const n = s.L.length, vis = new Uint8Array(n);
+    if (S.expandAll) vis.fill(1); else {
+      if (k > 0) vis.fill(1, 0, Math.min(CTX, n));
+      if (k < segs.length - 1) vis.fill(1, Math.max(0, n - CTX), n);
+      if (s.ov) for (const j in s.ov) vis.fill(1, Math.max(0, +j - CTX), Math.min(n, +j + CTX + 1));
+    }
+    for (let i = 0; i < n;) {
+      let j = i; const v = vis[i]; while (j < n && vis[j] === v) j++;
+      if (v || j - i < 3) for (let q = i; q < j; q += CH) items.push({ t: 'eq', s, f: q, e: Math.min(j, q + CH) });
+      else { const key = s.si + ':' + i; items.push({ t: 'fold', s, f: i, e: j, key, open: S.unfolded.has(key) }) }
+      i = j;
+    }
+  });
+  const byH = new Map(), byO = new Map();
+  items.forEach((it, i) => { it.i = i; if (it.t === 'hk') byH.set(it.s.id, it); if (it.t === 'ban') byO.set(`o${it.s.si}:b`, it) });
+  for (const o of M.ovs) if (o.side !== 'b') byO.set(o.key, o.side === 'c' ? items.find(it => it.t === 'eq' && it.s === o.s && o.j >= it.f && o.j < it.e) : byH.get(o.s.id));
+  return { items, byH, byO };
+}
+/* lay : 'al' côte à côte aligné, 'u' unifié, 'L' / 'R' panneau gauche / droit de la variante B */
+function rowsOf(it, lay) {
+  switch (it.t) {
+    case 'eq': return it.e - it.f;
+    case 'fold': return it.open ? it.e - it.f : 1;
+    case 'ban': return 1 + (S.banOpen.has(it.s.id) && lay !== 'R' ? it.s.lines.length : 0);
+    case 'hk': return lay === 'u' ? it.s.L.length + it.s.R.length : lay === 'L' ? it.s.L.length : lay === 'R' ? it.s.R.length : Math.max(it.s.L.length, it.s.R.length);
+  }
+}
+function layout(items, lay, p = 'y') { let y = 0; for (const it of items) { it[p] = y; it[p + 'h'] = rowsOf(it, lay); y += it[p + 'h'] } return y }
+function ovOff(o, it, lay) { return o.side === 'c' ? o.j - it.f : o.side === 'b' ? 0 : o.side === 'r' && lay === 'u' ? it.s.L.length + o.j : o.j }
+const hkRange = s => `base ${s.L.length ? s.a + (s.L.length > 1 ? '–' + (s.a + s.L.length - 1) : '') : '— (après ' + (s.a - 1) + ')'} → Après ${s.R.length ? s.b + (s.R.length > 1 ? '–' + (s.b + s.R.length - 1) : '') : '— (après ' + (s.b - 1) + ')'}`;
+
+/* ---------- Fragments HTML communs ---------- */
+const ovI = ov => ov ? `<i class="ovm" title="${esc(ov.tip)}">${OVK[ov.k][0]}</i>` : '';
+const cd = (l, md, cls = '', r) => `<span class="cd ${cls}">${l == null ? '' : hl(l, md, M.dbg, r || null)}</span>`;
+const blk = (rows, html) => `<div class="blk" style="contain-intrinsic-size:auto ${rows * LH}px">${html}</div>`;
+const oAttr = (s, j) => s.ov && s.ov[j] ? ` data-o="o${s.si}:${j}"` : '';
+function chunks(it, rowFn) { let out = ''; for (let q = it.f; q < it.e; q += CH) { const e = Math.min(it.e, q + CH); let h = ''; for (let j = q; j < e; j++) h += rowFn(it.s, j); out += blk(e - q, h) } return out }
+function foldHTML(it, rowFn) {
+  const s = it.s, n = it.e - it.f;
+  return `<div class="fold${it.open ? ' open' : ''}" data-fold="${it.key}">⋯ ${plural(n, 'ligne inchangée', 'lignes inchangées')} · base ${fmt(s.a + it.f)}–${fmt(s.a + it.e - 1)} · Après ${fmt(s.b + it.f)}–${fmt(s.b + it.e - 1)} — cliquer pour déplier</div>`
+    + `<div class="fb" data-fb="${it.key}"${it.open ? '' : ' hidden="until-found"'}>${chunks(it, rowFn)}</div>`;
+}
+function banHTML(it, lineFn, withBody = true) {
+  const s = it.s, open = S.banOpen.has(s.id);
+  return `<div class="ban" data-o="o${s.si}:b" data-ban="${s.id}">${ovI({ k: 'chv', tip: s.tip })}<span class="ar">${open ? '▾' : '▸'}</span> ${plural(s.lines.length, 'ligne du WI supprimée', 'lignes du WI supprimées')} par un tiers · ${esc(s.tip)}</div>`
+    + (withBody ? `<div class="bb" data-bb="${s.id}"${open ? '' : ' hidden'}>${s.lines.map((l, j) => lineFn(l, s.m[j])).join('')}</div>` : '');
+}
+
+/* ---------- Ruban de repères, à côté de l'ascenseur (variantes A et B, et vue unifiée de A et B) ----------
+   Forme en plus de la couleur : suppression = moitié gauche (côté base), ajout = moitié droite (côté Après),
+   modification = toute la largeur ; chevauchement = losange orange dans la colonne de droite. */
+function drawRibbon(rb, items, p, lay, scrollH, trackH) {
+  rb.style.height = trackH + 'px';
+  const k = trackH / Math.max(1, scrollH); let h = '';
+  for (const it of items) if (it.t === 'hk') {
+    const s = it.s, top = it[p] * LH * k, ht = Math.max(3, it[p + 'h'] * LH * k);
+    h += `<div class="rk ${s.kind}" data-h="${s.id}" title="${KL[s.kind]} · ${hkRange(s)}" style="top:${top.toFixed(1)}px;height:${ht.toFixed(1)}px"></div>`;
+  }
+  for (const o of M.ovs) { const it = D.byO.get(o.key); if (!it) continue; const y = (it[p] + Math.min(ovOff(o, it, lay), Math.max(0, it[p + 'h'] - 1))) * LH * k; h += `<div class="ro" data-o="${o.key}" title="${esc(o.ov.tip)}" style="top:${y.toFixed(1)}px"></div>` }
+  rb.innerHTML = h;
+}
+
+/* ---------- Sélection et navigation ---------- */
+function indexEls() {
+  ELS = { h: new Map(), o: new Map() };
+  for (const e of $$('#view [data-h], #view [data-o]')) {
+    if (e.dataset.h != null) { const k = e.dataset.h; (ELS.h.get(k) || ELS.h.set(k, []).get(k)).push(e) }
+    if (e.dataset.o != null) { const k = e.dataset.o; (ELS.o.get(k) || ELS.o.set(k, []).get(k)).push(e) }
+  }
+}
+function applySel() {
+  for (const e of $$('#view .sel, #view .osel')) e.classList.remove('sel', 'osel');
+  if (S.sel) {
+    if (S.sel.h != null) (ELS.h.get(String(S.sel.h)) || []).forEach(e => e.classList.add('sel'));
+    if (S.sel.o) (ELS.o.get(S.sel.o) || []).forEach(e => e.classList.add('osel'));
+  }
+  CTL && CTL.onSel && CTL.onSel();
+  const si = $('#selinfo'); if (si) si.textContent = selText();
+}
+function selText() {
+  if (!S.sel) return `Aucune sélection — N : première différence`;
+  if (S.sel.o) {
+    const i = M.ovs.findIndex(o => o.key === S.sel.o), o = M.ovs[i]; if (!o) return '';
+    return `Chevauchement ${i + 1} / ${M.ovs.length} · ${OVK[o.ov.k][1]}` + (S.sel.h != null ? ` · dans la différence ${M.hunks.findIndex(s => s.id === S.sel.h) + 1}` : '');
+  }
+  const i = M.hunks.findIndex(s => s.id === S.sel.h), s = M.hunks[i];
+  return s ? `Différence ${i + 1} / ${M.hunks.length} · ${KL[s.kind]} · ${hkRange(s)}` : '';
+}
+function selectHunk(id, scroll = true) {
+  S.sel = { h: id, o: null }; applySel();
+  if (scroll) { const it = D.byH.get(id); CTL.reveal(it, 0, CTL.hOf(it)) }
+}
+function selectOv(key, scroll = true) {
+  const o = M.ovs.find(x => x.key === key); if (!o) return;
+  S.sel = { h: o.side === 'l' || o.side === 'r' ? o.s.id : null, o: key }; applySel();
+  if (scroll) { const it = D.byO.get(key); CTL.reveal(it, ovOff(o, it, CTL.lay), 1) }
+}
+function selPos() {
+  if (!S.sel) return null;
+  if (S.sel.o) { const o = M.ovs.find(x => x.key === S.sel.o), it = D.byO.get(S.sel.o); return o && it ? CTL.rowOf(it, ovOff(o, it, CTL.lay)) : null }
+  const it = D.byH.get(S.sel.h); return it ? CTL.rowOf(it, 0) : null;
+}
+function nav(kind, dir) {
+  const isH = kind === 'h', list = isH ? M.hunks : M.ovs;
+  if (!list.length) { toast(isH ? 'Aucune différence.' : 'Aucun chevauchement dans cette source.'); return }
+  let i = isH ? (S.sel && !S.sel.o ? list.findIndex(s => s.id === S.sel.h) : -1) : (S.sel && S.sel.o ? list.findIndex(o => o.key === S.sel.o) : -1);
+  if (i >= 0) i += dir;
+  else {
+    const ref = selPos() ?? (CTL.topRow() + (dir > 0 ? 0 : CTL.viewRows()));
+    const pos = x => isH ? CTL.rowOf(D.byH.get(x.id), 0) : CTL.rowOf(D.byO.get(x.key), ovOff(x, D.byO.get(x.key), CTL.lay));
+    if (dir > 0) { i = list.findIndex(x => pos(x) > ref - (S.sel ? 0 : 1e-6) && !(S.sel && pos(x) === ref)); if (i < 0) i = list.length }
+    else { i = -1; list.forEach((x, q) => { if (pos(x) < ref) i = q }) }
+  }
+  if (i >= list.length) { i = 0; toast(isH ? 'Retour à la première différence.' : 'Retour au premier chevauchement.') }
+  if (i < 0) { i = list.length - 1; toast(isH ? 'Retour à la dernière différence.' : 'Retour au dernier chevauchement.') }
+  isH ? selectHunk(list[i].id) : selectOv(list[i].key);
+}
+
+/* ---------- Zones repliées : ouverture par clic ou par Ctrl+F (beforematch) ---------- */
+function unfold(key) {
+  if (S.unfolded.has(key)) return;
+  S.unfolded.add(key);
+  const it = D.items.find(x => x.t === 'fold' && x.key === key); if (it) it.open = true;
+  $$(`#view [data-fold="${key}"]`).forEach(e => e.classList.add('open'));
+  $$(`#view [data-fb="${key}"]`).forEach(e => e.removeAttribute('hidden'));
+  CTL.relayout(); indexEls(); applySel(); bar();
+}
+function toggleBan(id) {
+  const open = !S.banOpen.has(id); open ? S.banOpen.add(id) : S.banOpen.delete(id);
+  $$(`#view [data-ban="${id}"] .ar`).forEach(e => e.textContent = open ? '▾' : '▸');
+  $$(`#view [data-bb="${id}"]`).forEach(e => open ? e.removeAttribute('hidden') : e.setAttribute('hidden', ''));
+  CTL.relayout(); indexEls(); applySel();
+}
+
+/* ---------- Copier en diff unifié (texte brut, 5 lignes de contexte) ---------- */
+function unifiedText(M) {
+  const L = [];
+  for (const s of M.segs) {
+    if (s.t === 'eq') s.R.forEach((r, j) => L.push({ c: ' ', t: r, a: s.a + j, b: s.b + j }));
+    else if (s.t === 'hk') { s.L.forEach((l, j) => L.push({ c: '-', t: l, a: s.a + j, b: s.b })); s.R.forEach((r, j) => L.push({ c: '+', t: r, a: s.a + s.L.length, b: s.b + j })) }
+  }
+  const n = L.length, keep = new Uint8Array(n);
+  L.forEach((x, i) => { if (x.c !== ' ') keep.fill(1, Math.max(0, i - CTX), Math.min(n, i + CTX + 1)) });
+  let out = `--- ${M.name} (base reconstituée)\n+++ ${M.name} (Après du dernier change set)\n`;
+  for (let i = 0; i < n;) {
+    if (!keep[i]) { i++; continue }
+    let j = i; while (j < n && keep[j]) j++;
+    const g = L.slice(i, j);
+    out += `@@ -${g[0].a},${g.filter(x => x.c !== '+').length} +${g[0].b},${g.filter(x => x.c !== '-').length} @@\n`;
+    for (const x of g) out += x.c + '      ' + x.t.trimEnd() + '\n';
+    i = j;
+  }
+  return out;
+}
+function toast(msg, ms = 2400) {
+  $$('.toast').forEach(e => e.remove());
+  const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg; document.body.appendChild(d);
+  setTimeout(() => d.remove(), ms);
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true } catch (e) {
+    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand('copy') } catch (e2) { } ta.remove(); return ok;
+  }
+}
+/* =====================================================================
+   Variantes. Chacune monte sa vue dans #view et rend un contrôleur :
+   { lay, relayout(), reveal(it, off, h), rowOf(it, off), hOf(it), topRow(), viewRows(), jumpFrac(f), onSel?() }
+   ===================================================================== */
+const VCSS = `
+.hk.add,.rk.add,.lh.add{--c:var(--add)}.hk.del,.rk.del,.lh.del{--c:var(--del)}.hk.mod,.rk.mod,.lh.mod{--c:var(--mod)}
+/* Ruban de repères */
+.rb{width:19px;flex:none;position:relative;background:var(--panel2);border-left:1px solid var(--line);cursor:pointer;align-self:flex-start}
+.rk{position:absolute;border-radius:1px;background:var(--c)}
+.rk.mod{left:2px;width:10px}.rk.del{left:2px;width:5px}.rk.add{left:7px;width:5px}
+.rk.sel{outline:2px solid var(--sel);outline-offset:1px;z-index:2}
+.ro{position:absolute;left:13px;width:5px;height:5px;margin-top:-2px;background:var(--ov);transform:rotate(45deg)}
+.ro.osel{outline:2px solid var(--sel);z-index:2}
+/* Vue unifiée (commune) : un cadre par différence, lignes − puis + */
+.vU .ur{grid-template-columns:16px 6ch 6ch 69ch}
+.vU .hk{position:relative}
+.vU .hk::after,.vA .sd::after,.vB .hk::after{content:"";position:absolute;inset:0;border:1px solid var(--c);pointer-events:none;z-index:2}
+.vU .hk.sel::after,.vA .hk.sel .sd::after,.vB .hk.sel::after{border:2px solid var(--sel);background:var(--sel-wash)}
+/* A : panneaux alignés */
+.vA .row{grid-template-columns:16px 6ch 69ch 22px 6ch 69ch}
+.vA .hk{display:grid;grid-template-columns:16px 75ch 22px 75ch}
+.vA .sl{grid-template-columns:6ch 69ch}
+.vA .mc .mg{height:20px}
+.vA .sd{position:relative}
+.vA .hk.add .sd.l::after,.vA .hk.del .sd.r::after{border-style:dashed}
+.vA .gt{position:relative}
+.vA .lk{position:absolute;left:2px;right:2px;top:50%;height:2px;margin-top:-1px;background:var(--c)}
+.vA .lk::before,.vA .lk::after{content:"";position:absolute;top:-2px;width:6px;height:6px;border-radius:50%;background:inherit}
+.vA .lk::before{left:-3px}.vA .lk::after{right:-3px}
+.vA .hk.sel .lk{background:var(--sel);height:4px;margin-top:-2px}
+/* B : comparateur façon Eclipse / RDz */
+.vB{flex:0 1 auto;min-width:0;display:flex;position:relative}
+.vB .pane{flex:0 1 auto;width:calc(16px + 75ch);min-width:0;overflow:hidden;position:relative;font:13px/20px var(--mono)}
+.vB .doc{min-width:0;width:auto}
+.vB .pl{grid-template-columns:16px 6ch 69ch}
+.vB .gut{flex:none;width:56px;height:100%;display:block;background:var(--panel)}
+.vB .hk{position:relative}
+.vB .hk.z{height:0}.vB .hk.z::after{display:none}
+.vB .hk.z::before{content:"";position:absolute;left:16px;right:0;top:-1px;height:2px;background:var(--c);z-index:2}
+.vB .hk.z.sel::before{background:var(--sel);height:4px;top:-2px}
+.msc{flex:none;width:13px;overflow-y:scroll;overflow-x:hidden;background:var(--panel2)}
+.msc .sp{width:1px}
+.msc::-webkit-scrollbar{width:13px}.msc::-webkit-scrollbar-track{background:var(--panel2)}
+.msc::-webkit-scrollbar-thumb{background:var(--btn-h);border:3px solid var(--panel2);border-radius:8px;background-clip:padding-box}
+/* C : bloc unique, numéros au centre, plan du fichier */
+.vC .row{grid-template-columns:16px 69ch 6ch 6ch 69ch}
+.vC .nr{text-align:left;padding:0 0 0 1ch;border-left:1px solid var(--line)}
+.vC .cd.e{background:var(--panel2)}
+.vC .hk{position:relative}
+.vC .hk::before{content:"";position:absolute;left:16px;top:0;bottom:0;width:150ch;border:1px solid var(--c);border-radius:3px;pointer-events:none;z-index:2}
+.vC .hk.sel::before{border:2px solid var(--sel);background:var(--sel-wash)}
+.vC .bdg{position:absolute;left:calc(16px + 69ch);width:12ch;top:0;height:14px;z-index:2;background:var(--c);color:var(--c-ink);text-align:center;border-radius:0 0 4px 4px;pointer-events:none}
+.vC .bdg i{font:700 10px/14px var(--sans);font-style:normal;vertical-align:top}
+.vC .hk.sel .bdg{background:var(--sel);color:var(--panel)}
+.lpw{flex:none;width:54px;background:var(--panel2);border-left:1px solid var(--line);cursor:pointer;align-self:flex-start}
+.lp{display:block}
+.lp .bar{fill:var(--panel);stroke:var(--line)}
+.lp .lh rect{fill:var(--c)}.lp .lh line{stroke:var(--c);stroke-width:1.2}
+.lp .lh.sel rect{stroke:var(--sel);stroke-width:2}.lp .lh.sel line{stroke:var(--sel);stroke-width:2.5}
+.lp .vp{fill:var(--sel-wash);stroke:var(--mut);stroke-width:1}
+.lp .od{fill:var(--ov)}.lp .od.osel{stroke:var(--sel);stroke-width:2}
+.lp .lbl{fill:var(--mut);font:9px var(--sans)}
+`;
+{ const st = document.createElement('style'); st.textContent = VCSS; document.head.appendChild(st) }
+/* ---------- Contrôleur commun aux vues à un seul défileur (A, C, et toutes les vues unifiées) ---------- */
+function mountSingle(view, cls, html, lay, ruler) {
+  view.innerHTML = `<div class="sc"><div class="doc ${cls}">${html}</div></div>` + (ruler === 'loc' ? '<div class="lpw"><svg class="lp"></svg></div>' : '<div class="rb"></div>');
+  const sc = $('.sc', view), rl = view.lastElementChild;
+  const ctl = {
+    lay, sc,
+    relayout() { this.total = layout(D.items, lay); ruler === 'loc' ? drawLoc(rl, this) : drawRibbon(rl, D.items, 'y', lay, sc.scrollHeight, sc.clientHeight) },
+    hOf: it => it.yh, rowOf: (it, off) => it.y + off, topRow: () => sc.scrollTop / LH, viewRows: () => sc.clientHeight / LH,
+    reveal(it, off, h) { const H = sc.clientHeight, y = (it.y + off) * LH, hh = h * LH; sc.scrollTop = hh > H - 80 ? y - 40 : y + hh / 2 - H / 2 },
+    jumpFrac(f) { sc.scrollTop = f * sc.scrollHeight - sc.clientHeight / 2 },
+    jumpLoc(side, n) {                      // plan du fichier : aller à la ligne n de la base ou de l'Après
+      const k = side === 'L' ? 'a' : 'b', len = s => side === 'L' ? s.L.length : s.R.length;
+      let best = D.items[0];
+      for (const it of D.items) { const s = it.s, st = s[k] + (it.f || 0); if (st <= n) best = it; else break }
+      const off = best.t === 'eq' || (best.t === 'fold' && best.open) ? Math.min(n - best.s[k] - best.f, best.yh - 1) : 0;
+      this.reveal(best, Math.max(0, off), 1);
+    },
+    onScroll() { if (ruler === 'loc') locViewport(rl, this) }
+  };
+  sc.addEventListener('scroll', () => ctl.onScroll(), { passive: true });
+  return ctl;
+}
+
+/* ---------- Vue unifiée (commune aux trois variantes) ---------- */
+const rowU = (s, j) => `<div class="ur"${oAttr(s, j)}><i class="mg">${ovI(s.ov && s.ov[j])}</i><b class="n">${s.a + j}</b><b class="n">${s.b + j}</b>${cd(s.R[j], s.mR[j])}</div>`;
+const lineU = (l, m) => `<div class="ur"><i class="mg"></i><b class="n"></b><b class="n"></b>${cd(l, m, 'x')}</div>`;
+function hunkU(s) {
+  const mod = s.kind === 'mod', oa = k => s.ov[k] ? ` data-o="o${s.si}:${k}"` : '';
+  let h = `<div class="hk ${s.kind}" data-h="${s.id}">`;
+  s.L.forEach((l, i) => { const r = mod ? ilRange(l, s.R[i]) : null; h += `<div class="ur"${oa('l' + i)}><i class="mg">${ovI(s.ov['l' + i])}</i><b class="n">${s.a + i}</b><b class="n"></b>${cd(l, s.mL[i], 'bd m', r && r[0])}</div>` });
+  s.R.forEach((l, i) => { const r = mod ? ilRange(s.L[i], l) : null; h += `<div class="ur"${oa('r' + i)}><i class="mg">${ovI(s.ov['r' + i])}</i><b class="n"></b><b class="n">${s.b + i}</b>${cd(l, s.mR[i], 'ba p', r && r[1])}</div>` });
+  return h + '</div>';
+}
+function renderU(view, ruler) {
+  let h = '';
+  for (const it of D.items) h += it.t === 'eq' ? chunks(it, rowU) : it.t === 'fold' ? foldHTML(it, rowU) : it.t === 'ban' ? banHTML(it, lineU) : hunkU(it.s);
+  return mountSingle(view, 'vU', h, 'u', ruler);
+}
+
+/* ---------- A : panneaux alignés ---------- */
+const rowA = (s, j) => `<div class="row"${oAttr(s, j)}><i class="mg">${ovI(s.ov && s.ov[j])}</i><b class="n">${s.a + j}</b>${cd(s.L[j], s.mL[j])}<i></i><b class="n">${s.b + j}</b>${cd(s.R[j], s.mR[j])}</div>`;
+const lineA = (l, m) => `<div class="row"><i class="mg"></i><b class="n"></b>${cd(l, m, 'x')}<i></i><b class="n"></b><span class="cd f"></span></div>`;
+const FILL_A = '<div class="sl"><b class="n"></b><span class="cd f"></span></div>';
+function hunkA(s) {
+  const H = Math.max(s.L.length, s.R.length), mod = s.kind === 'mod', oa = k => s.ov[k] ? ` data-o="o${s.si}:${k}"` : '';
+  let mc = '', l = '', r = '';
+  for (let i = 0; i < H; i++) {
+    const rg = mod ? ilRange(s.L[i], s.R[i]) : null;
+    mc += `<i class="mg">${ovI(s.ov['l' + i] || s.ov['r' + i])}</i>`;
+    l += i < s.L.length ? `<div class="sl"${oa('l' + i)}><b class="n">${s.a + i}</b>${cd(s.L[i], s.mL[i], mod ? 'bm m' : 'bd m', rg && rg[0])}</div>` : FILL_A;
+    r += i < s.R.length ? `<div class="sl"${oa('r' + i)}><b class="n">${s.b + i}</b>${cd(s.R[i], s.mR[i], mod ? 'bm p' : 'ba p', rg && rg[1])}</div>` : FILL_A;
+  }
+  return `<div class="hk ${s.kind}" data-h="${s.id}"><div class="mc">${mc}</div><div class="sd l">${l}</div><div class="gt"><i class="lk"></i></div><div class="sd r">${r}</div></div>`;
+}
+function renderA(view) {
+  let h = '';
+  for (const it of D.items) h += it.t === 'eq' ? chunks(it, rowA) : it.t === 'fold' ? foldHTML(it, rowA) : it.t === 'ban' ? banHTML(it, lineA) : hunkA(it.s);
+  return mountSingle(view, 'vA', h, 'al', 'rb');
+}
+
+/* ---------- C : bloc unique, numéros au centre, plan du fichier ---------- */
+const SYM = { add: '+', del: '−', mod: '~' };
+const rowC = (s, j) => `<div class="row"${oAttr(s, j)}><i class="mg">${ovI(s.ov && s.ov[j])}</i>${cd(s.L[j], s.mL[j])}<b class="n">${s.a + j}</b><b class="n nr">${s.b + j}</b>${cd(s.R[j], s.mR[j])}</div>`;
+const lineC = (l, m) => `<div class="row"><i class="mg"></i>${cd(l, m, 'x')}<b class="n"></b><b class="n nr"></b><span class="cd e"></span></div>`;
+function hunkC(s, idx) {
+  const H = Math.max(s.L.length, s.R.length), mod = s.kind === 'mod';
+  let h = `<div class="hk ${s.kind}" data-h="${s.id}"><span class="bdg"><i>${SYM[s.kind]} ${idx}</i></span>`;
+  for (let i = 0; i < H; i++) {
+    const rg = mod ? ilRange(s.L[i], s.R[i]) : null, ok = s.ov['l' + i] ? 'l' + i : s.ov['r' + i] ? 'r' + i : null;
+    h += `<div class="row"${ok ? ` data-o="o${s.si}:${ok}"` : ''}><i class="mg">${ovI(ok && s.ov[ok])}</i>`
+      + (i < s.L.length ? cd(s.L[i], s.mL[i], mod ? 'bm m' : 'bd m', rg && rg[0]) : '<span class="cd e"></span>')
+      + `<b class="n">${i < s.L.length ? s.a + i : ''}</b><b class="n nr">${i < s.R.length ? s.b + i : ''}</b>`
+      + (i < s.R.length ? cd(s.R[i], s.mR[i], mod ? 'bm p' : 'ba p', rg && rg[1]) : '<span class="cd e"></span>') + '</div>';
+  }
+  return h + '</div>';
+}
+function renderC(view) {
+  let h = '', n = 0;
+  for (const it of D.items) h += it.t === 'eq' ? chunks(it, rowC) : it.t === 'fold' ? foldHTML(it, rowC) : it.t === 'ban' ? banHTML(it, lineC) : hunkC(it.s, ++n);
+  return mountSingle(view, 'vC', h, 'al', 'loc');
+}
+/* Plan du fichier : deux barres, la base reconstituée à gauche et l'Après à droite, à l'échelle des vraies sources
+   (repliées ou non). Un trait relie les deux côtés de chaque différence ; le cadre gris montre ce qui est à l'écran. */
+const LP = { W: 54, pad: 14, xl: 9, xr: 35, bw: 10 };
+function drawLoc(w, ctl) {
+  const svg = w.firstElementChild, H = ctl.sc.clientHeight, bh = H - 2 * LP.pad;
+  w.style.height = H + 'px'; svg.setAttribute('width', LP.W); svg.setAttribute('height', H); svg.setAttribute('viewBox', `0 0 ${LP.W} ${H}`);
+  const yb = n => LP.pad + (n - 1) / Math.max(1, M.NB) * bh, ya = n => LP.pad + (n - 1) / Math.max(1, M.NA) * bh;
+  ctl.yb = yb; ctl.ya = ya;
+  let h = `<text class="lbl" x="${LP.xl - 2}" y="10">base</text><text class="lbl" x="${LP.xr - 6}" y="10">Après</text>`
+    + `<rect class="bar" x="${LP.xl}" y="${LP.pad}" width="${LP.bw}" height="${bh}"/><rect class="bar" x="${LP.xr}" y="${LP.pad}" width="${LP.bw}" height="${bh}"/>`;
+  for (const s of M.hunks) {
+    const l0 = yb(s.a), lh = s.L.length ? Math.max(2, yb(s.a + s.L.length) - l0) : 1.5, r0 = ya(s.b), rh = s.R.length ? Math.max(2, ya(s.b + s.R.length) - r0) : 1.5;
+    h += `<g class="lh ${s.kind}" data-h="${s.id}"><title>${KL[s.kind]} · ${hkRange(s)}</title>`
+      + `<rect x="${LP.xl}" y="${l0.toFixed(1)}" width="${LP.bw}" height="${lh.toFixed(1)}"/>`
+      + `<line x1="${LP.xl + LP.bw}" y1="${(l0 + lh / 2).toFixed(1)}" x2="${LP.xr}" y2="${(r0 + rh / 2).toFixed(1)}"/>`
+      + `<rect x="${LP.xr}" y="${r0.toFixed(1)}" width="${LP.bw}" height="${rh.toFixed(1)}"/></g>`;
+  }
+  for (const o of M.ovs) {
+    const left = o.side === 'l' || o.side === 'b', y = left ? yb(o.s.a + (o.side === 'l' ? o.j : 0)) : ya(o.s.b + o.j);
+    h += `<circle class="od" data-o="${o.key}" cx="${left ? 4 : LP.W - 5}" cy="${y.toFixed(1)}" r="3"><title>${esc(o.ov.tip)}</title></circle>`;
+  }
+  svg.innerHTML = h + '<rect class="vp" id="vpL"/><rect class="vp" id="vpR"/>';
+  locViewport(w, ctl);
+}
+function locViewport(w, ctl) {
+  if (!ctl.yb) return;
+  const top = ctl.sc.scrollTop / LH, bot = top + ctl.sc.clientHeight / LH, it = D.items;
+  let lo = 0, hi = it.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (it[m].y <= top) lo = m; else hi = m - 1 }
+  let j = lo; while (j < it.length - 1 && it[j + 1].y < bot) j++;
+  const at = (x, off, k, end) => { const s = x.s, f = x.f || 0; if (x.t === 'fold' && !x.open) return s[k] + (end ? x.e - 1 : f); if (x.t === 'eq' || x.t === 'fold') return s[k] + f + Math.max(0, Math.min(off, x.yh - 1)); const n = k === 'a' ? s.L ? s.L.length : 0 : s.R ? s.R.length : 0; return s[k] + (end ? Math.max(0, n - 1) : 0) };
+  for (const [k, id, y, x] of [['a', 'vpL', ctl.yb, LP.xl], ['b', 'vpR', ctl.ya, LP.xr]]) {
+    const a = at(it[lo], top - it[lo].y, k, false), b = at(it[j], bot - it[j].y, k, true), r = $('#' + id, w);
+    const y0 = y(a), y1 = Math.max(y0 + 3, y(b + 1));
+    r.setAttribute('x', x - 3); r.setAttribute('width', LP.bw + 6); r.setAttribute('y', y0.toFixed(1)); r.setAttribute('height', (y1 - y0).toFixed(1));
+  }
+}
+
+/* ---------- B : deux panneaux sans remplissage, défilement synchronisé, bandes dans la gouttière ---------- */
+const rowB = side => (s, j) => side === 'L'
+  ? `<div class="pl"${oAttr(s, j)}><i class="mg">${ovI(s.ov && s.ov[j])}</i><b class="n">${s.a + j}</b>${cd(s.L[j], s.mL[j])}</div>`
+  : `<div class="pl"${oAttr(s, j)}><i class="mg">${ovI(s.ov && s.ov[j])}</i><b class="n">${s.b + j}</b>${cd(s.R[j], s.mR[j])}</div>`;
+const lineB = (l, m) => `<div class="pl"><i class="mg"></i><b class="n"></b>${cd(l, m, 'x')}</div>`;
+function hunkB(s, side) {
+  const lines = side === 'L' ? s.L : s.R, mod = s.kind === 'mod', sd = side === 'L' ? 'l' : 'r';
+  if (!lines.length) return `<div class="hk ${s.kind} z" data-h="${s.id}"></div>`;
+  return `<div class="hk ${s.kind}" data-h="${s.id}">` + lines.map((l, i) => {
+    const rg = mod ? ilRange(s.L[i], s.R[i]) : null, ov = s.ov[sd + i];
+    return `<div class="pl"${ov ? ` data-o="o${s.si}:${sd}${i}"` : ''}><i class="mg">${ovI(ov)}</i><b class="n">${(side === 'L' ? s.a : s.b) + i}</b>`
+      + cd(l, side === 'L' ? s.mL[i] : s.mR[i], side === 'L' ? (mod ? 'bm m' : 'bd m') : (mod ? 'bm p' : 'ba p'), rg && rg[side === 'L' ? 0 : 1]) + '</div>';
+  }).join('') + '</div>';
+}
+let COL = null;
+function colors() {
+  if (!COL) { const cs = getComputedStyle(document.documentElement), g = k => cs.getPropertyValue(k).trim(); COL = { add: g('--add'), del: g('--del'), mod: g('--mod'), ov: g('--ov'), sel: g('--sel') } }
+  return COL;
+}
+function renderB(view) {
+  let L = '', R = '';
+  const rL = rowB('L'), rR = rowB('R');
+  for (const it of D.items) {
+    if (it.t === 'eq') { L += chunks(it, rL); R += chunks(it, rR) }
+    else if (it.t === 'fold') { L += foldHTML(it, rL); R += foldHTML(it, rR) }
+    else if (it.t === 'ban') { L += banHTML(it, lineB); R += banHTML(it, null, false) }
+    else { L += hunkB(it.s, 'L'); R += hunkB(it.s, 'R') }
+  }
+  view.innerHTML = `<div class="vB"><div class="pane pL"><div class="doc">${L}</div></div><canvas class="gut"></canvas><div class="pane pR"><div class="doc">${R}</div></div></div><div class="msc"><div class="sp"></div></div><div class="rb"></div>`;
+  const vB = $('.vB', view), pL = $('.pL', view), pR = $('.pR', view), gut = $('.gut', view), msc = $('.msc', view), sp = $('.sp', view), rb = $('.rb', view);
+  const find = (v, k) => { const it = D.items; let lo = 0, hi = it.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (it[m][k] <= v) lo = m; else hi = m - 1 } return it[lo] };
+  let raf = 0;
+  const ctl = {
+    lay: 'al',
+    relayout() {
+      let yl = 0, yr = 0, yv = 0;
+      for (const it of D.items) { const a = rowsOf(it, 'L'), b = rowsOf(it, 'R'); it.yL = yl; it.hL = a; it.yR = yr; it.hR = b; it.y = yv; it.yh = Math.max(a, b); yl += a; yr += b; yv += it.yh }
+      this.TV = yv; sp.style.height = yv * LH + 'px';
+      drawRibbon(rb, D.items, 'y', 'al', yv * LH, msc.clientHeight); this.sync();
+    },
+    v2p(v, sd) { const it = find(v, 'y'), t = it.yh ? Math.min(1, Math.max(0, (v - it.y) / it.yh)) : 0; return it['y' + sd] + t * it['h' + sd] },
+    p2v(p, sd) { const it = find(p, 'y' + sd), h = it['h' + sd], t = h ? Math.min(1, Math.max(0, (p - it['y' + sd]) / h)) : 0; return it.y + t * it.yh },
+    sync() {
+      const H = msc.clientHeight, vc = (msc.scrollTop + H / 2) / LH;
+      for (const [p, sd] of [[pL, 'L'], [pR, 'R']]) { p.scrollTop = Math.max(0, this.v2p(vc, sd) * LH - H / 2); p._exp = p.scrollTop }
+      this.draw();
+    },
+    draw() {
+      const x = gut.getContext('2d'), dpr = devicePixelRatio || 1, W = gut.clientWidth, H = gut.clientHeight, c = colors();
+      if (gut.width !== W * dpr || gut.height !== H * dpr) { gut.width = W * dpr; gut.height = H * dpr }
+      x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
+      const tl = pL.scrollTop, tr = pR.scrollTop;
+      for (const it of D.items) {
+        const ban = it.t === 'ban' && S.banOpen.has(it.s.id); if (it.t !== 'hk' && !ban) continue;
+        let lt = it.yL * LH - tl, lb = lt + it.hL * LH, rt = it.yR * LH - tr, rbm = rt + it.hR * LH;
+        if (ban) { lt += LH; rt += LH; rbm = rt }
+        if (Math.max(lb, rbm) < -4 || Math.min(lt, rt) > H + 4) continue;
+        const k = ban ? 'ov' : it.s.kind, sel = !ban && S.sel && S.sel.h === it.s.id;
+        x.beginPath(); x.moveTo(0, lt); x.lineTo(W, rt); x.lineTo(W, rbm); x.lineTo(0, lb); x.closePath();
+        x.globalAlpha = sel ? .42 : .2; x.fillStyle = c[k]; x.fill(); x.globalAlpha = 1;
+        x.strokeStyle = sel ? c.sel : c[k]; x.lineWidth = sel ? 2 : 1;
+        x.beginPath(); x.moveTo(0, lt + .5); x.lineTo(W, rt + .5); x.moveTo(0, lb - .5); x.lineTo(W, rbm - .5); x.stroke();
+      }
+    },
+    onSel() { this.draw() },
+    hOf: it => it.yh, rowOf: (it, off) => it.y + off, topRow: () => msc.scrollTop / LH, viewRows: () => msc.clientHeight / LH,
+    reveal(it, off, h) { const H = msc.clientHeight, hh = h * LH; msc.scrollTop = hh > H - 80 ? (it.y + off) * LH - 40 : (it.y + off) * LH + hh / 2 - H / 2 },
+    jumpFrac(f) { msc.scrollTop = f * msc.scrollHeight - msc.clientHeight / 2 }
+  };
+  msc.addEventListener('scroll', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => ctl.sync()) }, { passive: true });
+  view.addEventListener('wheel', e => { if (e.shiftKey) return; msc.scrollTop += e.deltaY * (e.deltaMode === 1 ? LH : 1); e.preventDefault() }, { passive: false });
+  for (const [p, sd] of [[pL, 'L'], [pR, 'R']]) p.addEventListener('scroll', () => {     // Ctrl+F ou focus ont fait défiler un panneau : on recale tout
+    if (Math.abs(p.scrollTop - p._exp) < 2) return;
+    const H = msc.clientHeight; msc.scrollTop = ctl.p2v((p.scrollTop + H / 2) / LH, sd) * LH - H / 2;
+  }, { passive: true });
+  return ctl;
+}
+
+const VARIANTS = {
+  A: { name: 'Panneaux alignés', mount: v => S.mode === 'uni' ? renderU(v, 'rb') : renderA(v),
+    help: `<p><b>A — Panneaux alignés.</b> Des lignes de remplissage hachurées placent l'avant et l'après de chaque différence à la même hauteur. Chaque côté a son cadre (pointillé quand il n'y a que du remplissage) et une liaison droite et courte traverse la gouttière étroite du milieu.</p>
+    <ul><li><b>Ruban de repères</b> à droite de l'ascenseur, à l'échelle de ce qui est affiché : une zone repliée n'y prend qu'une ligne. Suppression = moitié gauche, ajout = moitié droite, modification = toute la largeur, chevauchement = losange orange.</li>
+    <li>À essayer : « Tout déplier » et regarder les repères se resserrer ; la liaison ne traverse jamais une zone repliée, puisqu'une différence n'est jamais coupée par un repli.</li></ul>` },
+  B: { name: 'Comparateur façon Eclipse / RDz', mount: v => S.mode === 'uni' ? renderU(v, 'rb') : renderB(v),
+    help: `<p><b>B — Comparateur façon Eclipse / RDz.</b> Deux panneaux sans lignes de remplissage. Le défilement est synchronisé : la molette, l'ascenseur de droite et le ruban pilotent les deux côtés, alignés au milieu de l'écran. La gouttière dessine une bande par différence, en biais quand les hauteurs diffèrent ; une suppression donne un cadre à gauche relié à un simple trait à droite, là où les lignes auraient été.</p>
+    <ul><li>Ruban à l'échelle « virtuelle » : chaque différence y compte pour son côté le plus haut.</li>
+    <li>Bandeau « lignes du WI supprimées par un tiers » ouvert : ses lignes s'affichent à gauche et une bande orange les relie à droite.</li>
+    <li>À essayer : Ctrl+F sur un texte replié (le panneau qui trouve recale l'autre), et la charge de 40 000 lignes dépliées.</li></ul>` },
+  C: { name: 'Bloc unique et plan du fichier', mount: v => S.mode === 'uni' ? renderU(v, 'loc') : renderC(v),
+    help: `<p><b>C — Bloc unique et plan du fichier.</b> Un seul cadre englobe les deux côtés d'une différence : la liaison, c'est le cadre lui-même. Les numéros de ligne sont au centre, de part et d'autre d'une épine, avec une étiquette « ~ 3 » (type et rang) en haut du cadre.</p>
+    <ul><li><b>Plan du fichier</b> à droite de l'ascenseur, à l'échelle des vraies sources, replis compris : deux barres (base et Après), un trait relie les deux côtés de chaque différence, et un cadre gris montre la portion visible de chaque côté.</li>
+    <li>Le plan garde le même sens en vue unifiée, puisqu'il ne dépend pas de l'affichage.</li>
+    <li>À essayer : déplier ou replier ne change pas le plan, seul le cadre gris bouge.</li></ul>` }
+};
+/* =====================================================================
+   Application : en-tête, barre d'outils, événements, barre flottante du prototype.
+   ===================================================================== */
+const params = new URLSearchParams(location.search);
+let V = (params.get('variant') || 'A').toUpperCase(); if (!VARIANTS[V]) V = 'A';
+S.data = DATASETS[params.get('data')] ? params.get('data') : 'exemple';
+const LAST = { ms: 0, nodes: 0 };
+function setParam(k, v) { try { const u = new URL(location.href); u.searchParams.set(k, v); history.replaceState(null, '', u) } catch (e) { } }
+const DBG = { commentee: 'clause WITH DEBUGGING MODE commentée → lignes D en commentaire', active: 'clause WITH DEBUGGING MODE active → lignes D colorées comme du code', absente: 'clause absente (copy) → lignes D en commentaire, à confirmer' };
+
+function chrome() {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  const pills = SOURCES.map((s, i) => { const n = ovCount(s); return `<button class="pill${i === S.srcI ? ' on' : ''}" data-a="src" data-i="${i}" title="${s.kind === 'cpy' ? 'Copy' : 'Programme'} · ${n ? plural(n, 'chevauchement', 'chevauchements') : 'aucun chevauchement'}">${s.name}<span class="pk">${n ? `<i class="pov">◆</i> ${n}` : '✓'}</span></button>` }).join('');
+  const st = M.st, alert = M.moved.length ? `<div class="alert">⚠ <span><b>Code du Work Item déplacé par un tiers</b> : ${plural(M.moved[0].R.length, 'ligne', 'lignes')} du WI (${esc(M.moved[0].R[0].trim())}) déplacées par T0044 dans l'écart tiers 2 → 3. Elles restent attribuées au WI et s'affichent ici comme un ajout.</span><button class="btn" data-a="moved">Voir</button></div>` : '';
+  const pr = (a, v) => `aria-pressed="${!!v}"`;
+  return `<div class="top"><span class="logo">NetDiff<small>prototype d'affichage</small></span><span class="wi">Work Item T0007</span><span class="pills">${pills}</span><span class="grow"></span>
+      <button class="icon" data-a="help" title="Ce qu'il faut regarder dans cette variante">?</button>
+      <button class="icon" data-a="theme" title="${dark ? 'Passer en thème clair' : 'Passer en thème sombre'}" aria-label="Changer de thème">${dark ? '☀' : '☾'}</button></div>
+    <div class="frise"><span class="pt">Avant 1</span><span class="dash"></span><span class="pt">Après 1</span><span class="gap">écart tiers 1 → 2</span><span class="pt">Avant 2</span><span class="dash"></span><span class="pt">Après 2</span><span class="gap">écart tiers 2 → 3</span><span class="pt">Avant 3</span><span class="dash"></span><span class="pt">Après 3</span><span class="dash"></span><span class="pt cur">Diff net</span></div>
+    <div class="tool"><span class="ttl">Diff net — <span class="mono">${M.name}</span></span><span class="mut">base reconstituée → Après 3</span>
+      <span class="stat"><span class="a">+${fmt(st.plus)}</span><span class="d">−${fmt(st.minus)}</span><span>${plural(M.hunks.length, 'différence', 'différences')}</span><span class="o">◆ ${M.ovs.length}</span></span><span class="vsep"></span>
+      <button class="btn" data-a="ws" ${pr(0, S.ws)}><i class="bx"></i>Ignorer les espaces</button><button class="btn" data-a="cs" ${pr(0, S.cs)}><i class="bx"></i>Ignorer la casse</button><span class="vsep"></span>
+      <span class="seg"><button class="btn" data-a="mode" data-m="sbs" ${pr(0, S.mode === 'sbs')}>Côte à côte</button><button class="btn" data-a="mode" data-m="uni" ${pr(0, S.mode === 'uni')}>Unifiée</button></span>
+      <button class="btn" data-a="exp" ${pr(0, S.expandAll)}>Tout déplier</button><button class="btn" data-a="copy">Copier en diff unifié</button><span class="grow"></span>
+      <button class="btn" data-a="prev" title="Différence précédente (P)">↑ Préc.</button><button class="btn" data-a="next" title="Différence suivante (N)">↓ Suiv.</button><button class="btn" data-a="nov" title="Chevauchement suivant (C)"><span class="o">◆</span> Chevauchement suivant</button>
+      <div class="keys"><span id="selinfo" class="selinfo"></span><span class="grow"></span>
+        <span class="lgd"><span><i style="--c:var(--add)"></i>ajout</span><span><i style="--c:var(--del)"></i>suppression</span><span><i style="--c:var(--mod)"></i>modification</span><span><i style="--c:var(--ov)"></i>chevauchement</span><span><i style="--c:var(--sel)"></i>sélection</span></span>
+        <span><kbd>N</kbd> / <kbd>P</kbd> ou <kbd>Ctrl</kbd>+<kbd>.</kbd> / <kbd>,</kbd> différence · <kbd>C</kbd> / <kbd>⇧C</kbd> chevauchement · <kbd>Échap</kbd></span>
+        <span title="Lignes avec D en colonne 7">Lignes D : ${DBG[M.dbgState]}</span></div></div>
+    ${alert}<div class="view" id="view"></div>`;
+}
+
+function rebuild() { M = buildModel(SOURCES[S.srcI], { ws: S.ws, cs: S.cs }); render() }
+function render(restore) {
+  const t0 = performance.now(), prev = CTL && restore ? CTL.topRow() / Math.max(1, CTL.total || CTL.TV || 1) : null;
+  D = displayItems(M);
+  $('#app').innerHTML = chrome();
+  CTL = VARIANTS[V].mount($('#view'));
+  CTL.relayout(); indexEls(); applySel();
+  if (S.sel && (S.sel.h != null ? D.byH.has(S.sel.h) : D.byO.has(S.sel.o))) S.sel.o ? selectOv(S.sel.o) : selectHunk(S.sel.h);
+  else { if (S.sel) { S.sel = null; applySel() } if (prev != null) CTL.jumpFrac(prev) }
+  void document.body.offsetHeight;                      // construction du DOM + styles + mise en page (hors peinture)
+  LAST.ms = performance.now() - t0; LAST.nodes = document.getElementsByTagName('*').length; bar();
+}
+function loadData(k) {
+  S.data = k; setParam('data', k); SOURCES = DATASETS[k].sources(); S.srcI = 0; S.sel = null; S.unfolded.clear(); S.banOpen.clear();
+  if (k === 'charge') { toast('Génération de 40 000 lignes et rendu…', 3000); setTimeout(rebuild, 30) } else rebuild();
+}
+function setVariant(k) { V = k; setParam('variant', k); render() }
+function modal(html) { closeModal(); const d = document.createElement('div'); d.className = 'mback'; d.innerHTML = `<div class="modal">${html}<p><button class="btn" data-a="mclose">Fermer</button></p></div>`; document.body.appendChild(d) }
+function closeModal() { $$('.mback').forEach(e => e.remove()) }
+const HELP_COMMON = `<h3>À observer dans toutes les variantes</h3><ul>
+  <li><b>Toggles</b> « Ignorer les espaces » et « Ignorer la casse » : dans PGMFACT1, les zones <span class="mono">ws-mt-tva / ws-mt-ttc</span> (espaces seulement) et <span class="mono">MOVE ZERO TO WS-NB-…</span> (casse seulement) disparaissent. Le <span class="mono">display 'Fin normale…'</span> reste : la casse change dans un littéral. Le prototype ne montre que l'effet visuel.</li>
+  <li><b>Sélection</b> : clic sur une différence, ou <kbd>N</kbd> / <kbd>P</kbd>. Toute la différence est mise en évidence, des deux côtés et sur toutes ses lignes ; le repère correspondant s'encadre.</li>
+  <li><b>Chevauchements</b> : marqueur orange dans la marge (É écrasement probable, R réintroduction, ? ambigu, ! autre) ; survoler pour la nature. <kbd>C</kbd> passe de l'un à l'autre, bandeau des lignes du WI supprimées compris.</li>
+  <li><b>Ctrl+F</b> sur un texte replié, par exemple <span class="mono">ws-zone-30</span> : la zone se déplie, les repères et les liaisons suivent.</li>
+  <li><b>Vue unifiée</b>, <b>thème clair</b> (☀), et le jeu <b>Charge 40 000 lignes</b> avec « Tout déplier ». Le temps de rendu s'affiche dans la barre noire.</li></ul>`;
+
+function act(a, el) {
+  switch (a) {
+    case 'src': S.srcI = +el.dataset.i; S.sel = null; S.unfolded.clear(); S.banOpen.clear(); rebuild(); break;
+    case 'ws': case 'cs': {
+      const n0 = M.hunks.length; S[a] = !S[a]; S.unfolded.clear(); M = buildModel(SOURCES[S.srcI], { ws: S.ws, cs: S.cs }); render(true);
+      const d = n0 - M.hunks.length, what = a === 'ws' ? 'Ignorer les espaces' : 'Ignorer la casse';
+      toast(`${what} ${S[a] ? 'activé' : 'désactivé'} : ${plural(Math.abs(d), 'différence', 'différences')} ${d >= 0 ? 'masquée' + (Math.abs(d) > 1 ? 's' : '') : 'réapparue' + (Math.abs(d) > 1 ? 's' : '')}.`); break;
+    }
+    case 'mode': S.mode = el.dataset.m; render(true); break;
+    case 'exp': S.expandAll = !S.expandAll; S.unfolded.clear(); if (M.NA > 5000) toast(S.expandAll ? 'Dépliage de toutes les zones…' : 'Repli…', 1500); setTimeout(() => render(true), 20); break;
+    case 'copy': copyText(unifiedText(M)).then(ok => toast(ok ? 'Diff net copié en diff unifié (texte brut).' : 'Copie impossible dans ce navigateur.')); break;
+    case 'prev': nav('h', -1); break;
+    case 'next': nav('h', 1); break;
+    case 'nov': nav('o', 1); break;
+    case 'moved': selectHunk(M.moved[0].id); break;
+    case 'theme': { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'; COL = null; const b = el; b.textContent = r.dataset.theme === 'dark' ? '☀' : '☾'; b.title = r.dataset.theme === 'dark' ? 'Passer en thème clair' : 'Passer en thème sombre'; CTL.draw && CTL.draw(); break }
+    case 'help': modal(VARIANTS[V].help + HELP_COMMON); break;
+    case 'mclose': closeModal(); break;
+  }
+}
+document.addEventListener('click', e => {
+  const t = e.target;
+  const pa = t.closest('[data-pa]');
+  if (pa) {
+    const ks = Object.keys(VARIANTS), i = ks.indexOf(V);
+    if (pa.dataset.pa === 'prev') setVariant(ks[(i + ks.length - 1) % ks.length]);
+    if (pa.dataset.pa === 'next') setVariant(ks[(i + 1) % ks.length]);
+    if (pa.dataset.pa === 'data') loadData(pa.dataset.k);
+    if (pa.dataset.pa === 'help') act('help');
+    return;
+  }
+  if (t.closest('.mback') && !t.closest('.modal')) { closeModal(); return }
+  const a = t.closest('[data-a]'); if (a) { act(a.dataset.a, a); return }
+  if (!t.closest('#view')) return;
+  const fold = t.closest('[data-fold]'); if (fold) { unfold(fold.dataset.fold); return }
+  const ban = t.closest('[data-ban]'); if (ban) { toggleBan(ban.dataset.ban); selectOv(ban.dataset.o, false); return }
+  const o = t.closest('[data-o]'), h = t.closest('[data-h]'), ruler = t.closest('.rb, .lpw');
+  if (ruler) {
+    if (o) return selectOv(o.dataset.o);
+    if (h) return selectHunk(+h.dataset.h);
+    const r = ruler.getBoundingClientRect();
+    if (ruler.classList.contains('rb')) CTL.jumpFrac((e.clientY - r.top) / r.height);
+    else { const left = e.clientX - r.left < LP.W / 2, f = (e.clientY - r.top - LP.pad) / (r.height - 2 * LP.pad); CTL.jumpLoc(left ? 'L' : 'R', 1 + Math.max(0, Math.min(1, f)) * (left ? M.NB : M.NA)) }
+    return;
+  }
+  if (o && (t.closest('.ovm') || !h)) return selectOv(o.dataset.o, false);
+  if (h) return selectHunk(+h.dataset.h, false);
+});
+document.addEventListener('keydown', e => {
+  if (e.target.closest && e.target.closest('input, textarea, [contenteditable]')) return;
+  if ($('.mback')) { if (e.key === 'Escape') closeModal(); return }
+  if (e.ctrlKey && !e.altKey && (e.key === '.' || e.key === ',')) { nav('h', e.key === '.' ? 1 : -1); e.preventDefault(); return }
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  const ks = Object.keys(VARIANTS), i = ks.indexOf(V);
+  if (e.key === 'ArrowLeft') { setVariant(ks[(i + ks.length - 1) % ks.length]); e.preventDefault() }
+  else if (e.key === 'ArrowRight') { setVariant(ks[(i + 1) % ks.length]); e.preventDefault() }
+  else if (e.key === 'n' || e.key === 'N') nav('h', 1);
+  else if (e.key === 'p' || e.key === 'P') nav('h', -1);
+  else if (e.key === 'c') nav('o', 1);
+  else if (e.key === 'C') nav('o', -1);
+  else if (e.key === 'Escape') { S.sel = null; applySel() }
+});
+document.addEventListener('beforematch', e => {           // Ctrl+F a trouvé du texte replié
+  const fb = e.target.closest && e.target.closest('[data-fb]'); if (fb) { unfold(fb.dataset.fb); return }
+  const bb = e.target.closest && e.target.closest('[data-bb]'); if (bb && !S.banOpen.has(bb.dataset.bb)) toggleBan(bb.dataset.bb);
+}, true);
+let rsz = 0; addEventListener('resize', () => { cancelAnimationFrame(rsz); rsz = requestAnimationFrame(() => { if (CTL) { CTL.relayout(); indexEls(); applySel() } }) });
+function bar() {
+  const folds = D ? D.items.filter(x => x.t === 'fold' && !x.open).length : 0;
+  $('#proto-bar').innerHTML = `<span class="tag">PROTOTYPE</span><button data-pa="prev" title="Variante précédente (←)">◀</button><span class="lab">${V} · ${VARIANTS[V].name}${S.mode === 'uni' ? ' · vue unifiée' : ''}</span><button data-pa="next" title="Variante suivante (→)">▶</button><span class="sep"></span><span class="st">Données</span>`
+    + Object.entries(DATASETS).map(([k, d]) => `<button data-pa="data" data-k="${k}" class="${S.data === k ? 'on' : ''}" title="${d.tip}">${d.label}</button>`).join('')
+    + `<span class="sep"></span><button data-pa="help">À observer</button><span class="st">${M ? `${M.name} : ${fmt(M.NA)} lignes · ${plural(folds, 'zone repliée', 'zones repliées')} · ${fmt(LAST.nodes)} nœuds DOM · rendu ≈ ${(LAST.ms / 1000).toFixed(2).replace('.', ',')} s` : ''}</span>`;
+}
+loadData(S.data);
+</script>
+</body>
+</html>
