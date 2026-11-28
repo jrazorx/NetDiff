@@ -316,6 +316,17 @@ d       display 'remise appliquee ' ws-mt-remise
      .`) },
   { fill: 30, kind: 'proc' },
   { eq: t(`
+ p0420-edition.
+     move ws-nb-lignes to ws-edit-nb`) },
+  { del: t(`
+     move ws-mt-ht to ws-edit-mt`), add: t(`
+D    display 'p0420 mt-ht=' ws-mt-ht
+     move ws-mt-ht to ws-edit-mt-ht`) },
+  { eq: t(`
+     write enreg-edition from ws-ligne-edition
+     .`) },
+  { fill: 20, kind: 'proc' },
+  { eq: t(`
  p0900-fin.`) },
   { lit: 1, del: t(`
      display 'Fin normale de pgmfact1'`), add: t(`
@@ -533,10 +544,10 @@ function simLine(a, b) {
   return 2 * prev[B.length] / (A.length + B.length);
 }
 const SIM_MIN = 0.5;
-function alignRows(L, R) {                 // rangées {l, r} dans l'ordre ; l ou r vaut null pour une ligne seule
-  const n = L.length, m = R.length;
+function alignRows(L, R, mode = 'sim') {   // rangées {l, r} dans l'ordre ; l ou r vaut null pour une ligne seule
+  const n = L.length, m = R.length;          // mode 'pos' : la k-ième ligne retirée face à la k-ième ajoutée ; 'sim' : par ressemblance
   if (!n || !m) return n ? L.map((_, i) => ({ l: i, r: null })) : R.map((_, j) => ({ l: null, r: j }));
-  if (n * m > 900) return Array.from({ length: Math.max(n, m) }, (_, k) => ({ l: k < n ? k : null, r: k < m ? k : null }));
+  if (mode !== 'sim' || n * m > 900) return Array.from({ length: Math.max(n, m) }, (_, k) => ({ l: k < n ? k : null, r: k < m ? k : null }));
   const Sm = L.map(a => R.map(b => simLine(a, b)));
   const F = Array.from({ length: n + 1 }, () => new Float64Array(m + 1));
   for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
@@ -558,9 +569,14 @@ const KL = { add: 'ajout', del: 'suppression', mod: 'modification' };
 const fmt = n => n.toLocaleString('fr-FR');
 const plural = (n, a, b) => `${fmt(n)} ${n > 1 ? b : a}`;
 const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
-const S = { data: 'exemple', srcI: 0, ws: false, cs: false, mode: 'sbs', expandAll: false, unfolded: new Set(), banOpen: new Set(), sel: null };
+const S = { split: 'sim', data: 'exemple', srcI: 0, ws: false, cs: false, mode: 'sbs', expandAll: false, unfolded: new Set(), banOpen: new Set(), sel: null };
 let SOURCES = [], M = null, D = null, CTL = null, ELS = { h: new Map(), o: new Map() };
 
+function mkHunk(id, L, R, a, b, ov, o, rows, flat) {      // flat : bloc du diff non découpé, toutes ses lignes en « modification »
+  const pL = L.map(() => null), pR = R.map(() => null), rowL = [], rowR = [];
+  rows.forEach((w, k) => { if (w.l != null) rowL[w.l] = k; if (w.r != null) rowR[w.r] = k; if (w.l != null && w.r != null) { pL[w.l] = w.r; pR[w.r] = w.l } });
+  return { t: 'hk', id, kind: L.length && R.length ? 'mod' : R.length ? 'add' : 'del', L, R, a, b, ov, o, rows, pL, pR, rowL, rowR, flat };
+}
 function buildModel(src, opt) {
   const segs = []; let a = 1, b = 1, nf = 0;
   const eq = (L, R, ov) => {
@@ -575,10 +591,24 @@ function buildModel(src, opt) {
     else if (o.ban) segs.push({ t: 'ban', id: 'b' + oi, lines: o.ban, tip: o.tip, a, b });
     else if ((o.ws && opt.ws) || (o.cs && opt.cs)) eq(o.del, o.add);
     else {
-      // Rangées de la différence : les lignes ressemblantes sont appariées (modification), les autres restent seules (ajout, suppression)
-      const rows = alignRows(o.del, o.add), pL = o.del.map(() => null), pR = o.add.map(() => null), rowL = [], rowR = [];
-      rows.forEach((w, k) => { if (w.l != null) rowL[w.l] = k; if (w.r != null) rowR[w.r] = k; if (w.l != null && w.r != null) { pL[w.l] = w.r; pR[w.r] = w.l } });
-      segs.push({ t: 'hk', id: oi, kind: o.del.length && o.add.length ? 'mod' : o.add.length ? 'add' : 'del', L: o.del, R: o.add, a, b, ov: o.ov || {}, o, rows, pL, pR, rowL, rowR });
+      // Un bloc du diff = des lignes retirées suivies de lignes ajoutées. S.split décide de sa présentation :
+      //   'diff' : un seul bloc, comme le diff ligne à ligne le produit ;
+      //   'pos' / 'sim' : les lignes sont appariées (par position ou par ressemblance) et le bloc est coupé en blocs séparés :
+      //   les paires forment une modification, les lignes seules un ajout ou une suppression.
+      const rows = alignRows(o.del, o.add, S.split === 'sim' ? 'sim' : 'pos');
+      if (S.split === 'diff' || !o.del.length || !o.add.length) segs.push(mkHunk(oi * 100, o.del, o.add, a, b, o.ov || {}, o, rows, S.split === 'diff'));
+      else {
+        const typ = w => w.l != null && w.r != null ? 'm' : w.l != null ? 'd' : 'a';
+        let k = 0, li = 0, ri = 0;
+        for (let q = 0; q < rows.length;) {
+          let e = q; while (e < rows.length && typ(rows[e]) === typ(rows[q])) e++;
+          const run = rows.slice(q, e), nl = run.filter(w => w.l != null).length, nr = run.filter(w => w.r != null).length, ov = {};
+          for (const key in (o.ov || {})) { const j = +key.slice(1); if (key[0] === 'l' && j >= li && j < li + nl) ov['l' + (j - li)] = o.ov[key]; if (key[0] === 'r' && j >= ri && j < ri + nr) ov['r' + (j - ri)] = o.ov[key] }
+          const l0 = li, r0 = ri;
+          segs.push(mkHunk(oi * 100 + k++, o.del.slice(li, li + nl), o.add.slice(ri, ri + nr), a + li, b + ri, ov, o, run.map(w => ({ l: w.l == null ? null : w.l - l0, r: w.r == null ? null : w.r - r0 })), false));
+          li += nl; ri += nr; q = e;
+        }
+      }
       a += o.del.length; b += o.add.length;
     }
   });
@@ -908,8 +938,8 @@ function hunkA(s) {         // une rangée par paire de lignes ressemblantes, ou
   for (const { l: i, r: j } of s.rows) {
     const both = i != null && j != null, rg = both ? ilRange(s.L[i], s.R[j]) : null;
     mc += `<i class="mg">${ovI((i != null && s.ov['l' + i]) || (j != null && s.ov['r' + j]))}</i>`;
-    l += i != null ? `<div class="sl"${oa('l' + i)}><b class="n">${s.a + i}</b>${cd(s.L[i], s.mL[i], both ? 'bm m' : 'bd m', rg && rg[0])}</div>` : FILL_A;
-    r += j != null ? `<div class="sl"${oa('r' + j)}><b class="n">${s.b + j}</b>${cd(s.R[j], s.mR[j], both ? 'bm p' : 'ba p', rg && rg[1])}</div>` : FILL_A;
+    l += i != null ? `<div class="sl"${oa('l' + i)}><b class="n">${s.a + i}</b>${cd(s.L[i], s.mL[i], both || s.flat ? 'bm m' : 'bd m', rg && rg[0])}</div>` : FILL_A;
+    r += j != null ? `<div class="sl"${oa('r' + j)}><b class="n">${s.b + j}</b>${cd(s.R[j], s.mR[j], both || s.flat ? 'bm p' : 'ba p', rg && rg[1])}</div>` : FILL_A;
   }
   return `<div class="hk ${s.kind}" data-h="${s.id}"><div class="mc">${mc}</div><div class="sd l">${l}</div><div class="gt"><i class="lk"></i></div><div class="sd r">${r}</div></div>`;
 }
@@ -929,9 +959,9 @@ function hunkC(s, idx) {
     const both = i != null && j != null, rg = both ? ilRange(s.L[i], s.R[j]) : null;
     const ok = i != null && s.ov['l' + i] ? 'l' + i : j != null && s.ov['r' + j] ? 'r' + j : null;
     h += `<div class="row"${ok ? ` data-o="o${s.si}:${ok}"` : ''}><i class="mg">${ovI(ok && s.ov[ok])}</i>`
-      + (i != null ? cd(s.L[i], s.mL[i], both ? 'bm m' : 'bd m', rg && rg[0]) : '<span class="cd e"></span>')
+      + (i != null ? cd(s.L[i], s.mL[i], both || s.flat ? 'bm m' : 'bd m', rg && rg[0]) : '<span class="cd e"></span>')
       + `<b class="n">${i != null ? s.a + i : ''}</b><b class="n nr">${j != null ? s.b + j : ''}</b>`
-      + (j != null ? cd(s.R[j], s.mR[j], both ? 'bm p' : 'ba p', rg && rg[1]) : '<span class="cd e"></span>') + '</div>';
+      + (j != null ? cd(s.R[j], s.mR[j], both || s.flat ? 'bm p' : 'ba p', rg && rg[1]) : '<span class="cd e"></span>') + '</div>';
   }
   return h + '</div>';
 }
@@ -989,7 +1019,7 @@ function hunkB(s, side) {
     const k = side === 'L' ? s.pL[i] : s.pR[i], both = k != null, ov = s.ov[sd + i];
     const rg = both ? (side === 'L' ? ilRange(l, s.R[k]) : ilRange(s.L[k], l)) : null;
     return `<div class="pl"${ov ? ` data-o="o${s.si}:${sd}${i}"` : ''}><i class="mg">${ovI(ov)}</i><b class="n">${(side === 'L' ? s.a : s.b) + i}</b>`
-      + cd(l, side === 'L' ? s.mL[i] : s.mR[i], side === 'L' ? (both ? 'bm m' : 'bd m') : (both ? 'bm p' : 'ba p'), rg && rg[side === 'L' ? 0 : 1]) + '</div>';
+      + cd(l, side === 'L' ? s.mL[i] : s.mR[i], side === 'L' ? (both || s.flat ? 'bm m' : 'bd m') : (both || s.flat ? 'bm p' : 'ba p'), rg && rg[side === 'L' ? 0 : 1]) + '</div>';
   }).join('') + '</div>';
 }
 let COL = null;
@@ -1078,6 +1108,9 @@ const VARIANTS = {
 const params = new URLSearchParams(location.search);
 let V = (params.get('variant') || 'A').toUpperCase(); if (!VARIANTS[V]) V = 'A';
 S.data = DATASETS[params.get('data')] ? params.get('data') : 'exemple';
+const SPLIT = { diff: ['Du diff', 'Un seul bloc par bloc du diff ligne à ligne : « 2 lignes remplacées par 3 »'], pos: ['Par position', 'Coupe le bloc : la 1re ligne retirée face à la 1re ajoutée, etc. ; le reste en ajout ou en suppression'], sim: ['Par ressemblance', 'Coupe le bloc : les lignes qui se ressemblent forment une modification, les autres un ajout ou une suppression'] };
+const SPLIT_URL = { diff: 'diff', pos: 'position', sim: 'ressemblance' };
+S.split = Object.keys(SPLIT_URL).find(k => SPLIT_URL[k] === params.get('blocs')) || 'sim';
 const LAST = { ms: 0, nodes: 0 };
 function setParam(k, v) { try { const u = new URL(location.href); u.searchParams.set(k, v); history.replaceState(null, '', u) } catch (e) { } }
 const DBG = { commentee: 'clause WITH DEBUGGING MODE commentée → lignes D en commentaire', active: 'clause WITH DEBUGGING MODE active → lignes D colorées comme du code', absente: 'clause absente (copy) → lignes D en commentaire, à confirmer' };
@@ -1128,6 +1161,7 @@ const HELP_COMMON = `<h3>À observer dans toutes les variantes</h3><ul>
   <li><b>Sélection</b> : clic sur une différence, ou <kbd>N</kbd> / <kbd>P</kbd>. Toute la différence est mise en évidence, des deux côtés et sur toutes ses lignes ; le repère correspondant s'encadre.</li>
   <li><b>Chevauchements</b> : marqueur orange dans la marge (É écrasement probable, R réintroduction, ? ambigu, ! autre) ; survoler pour la nature. <kbd>C</kbd> passe de l'un à l'autre, bandeau des lignes du WI supprimées compris.</li>
   <li><b>Ctrl+F</b> sur un texte replié, par exemple <span class="mono">ws-zone-30</span> : la zone se déplie, les repères et les liaisons suivent.</li>
+  <li><b>Blocs</b>, dans la barre noire : « Du diff » montre chaque bloc tel que le diff ligne à ligne le produit ; « Par position » et « Par ressemblance » le coupent en blocs séparés. Comparer sur <span class="mono">p0300-lecture-client</span> (même résultat) et sur <span class="mono">p0420-edition</span> (résultats différents).</li>
   <li><b>Vue unifiée</b>, <b>thème clair</b> (☀), et le jeu <b>Charge 40 000 lignes</b> avec « Tout déplier ». Le temps de rendu s'affiche dans la barre noire.</li></ul>`;
 
 function act(a, el) {
@@ -1159,6 +1193,7 @@ document.addEventListener('click', e => {
     if (pa.dataset.pa === 'next') setVariant(ks[(i + 1) % ks.length]);
     if (pa.dataset.pa === 'data') loadData(pa.dataset.k);
     if (pa.dataset.pa === 'help') act('help');
+    if (pa.dataset.pa === 'split') { S.split = pa.dataset.k; setParam('blocs', SPLIT_URL[S.split]); M = buildModel(SOURCES[S.srcI], { ws: S.ws, cs: S.cs }); render(true) }
     return;
   }
   if (t.closest('.mback') && !t.closest('.modal')) { closeModal(); return }
@@ -1232,6 +1267,7 @@ function bar() {
   const folds = D ? D.items.filter(x => x.t === 'fold' && !x.open).length : 0;
   $('#proto-bar').innerHTML = `<span class="tag">PROTOTYPE</span><button data-pa="prev" title="Variante précédente (←)">◀</button><span class="lab">${V} · ${VARIANTS[V].name}${S.mode === 'uni' ? ' · vue unifiée' : ''}</span><button data-pa="next" title="Variante suivante (→)">▶</button><span class="sep"></span><span class="st">Données</span>`
     + Object.entries(DATASETS).map(([k, d]) => `<button data-pa="data" data-k="${k}" class="${S.data === k ? 'on' : ''}" title="${d.tip}">${d.label}</button>`).join('')
+    + `<span class="sep"></span><span class="st">Blocs</span>` + Object.entries(SPLIT).map(([k, [l, t]]) => `<button data-pa="split" data-k="${k}" class="${S.split === k ? 'on' : ''}" title="${t}">${l}</button>`).join('')
     + `<span class="sep"></span><button data-pa="help">À observer</button><span class="st">${M ? `${M.name} : ${fmt(M.NA)} lignes · ${plural(folds, 'zone repliée', 'zones repliées')} · ${fmt(LAST.nodes)} nœuds DOM · rendu ≈ ${(LAST.ms / 1000).toFixed(2).replace('.', ',')} s` : ''}</span>`;
 }
 loadData(S.data);

@@ -74,11 +74,26 @@ Elles sont faites dans le prototype, et valent pour les trois variantes sauf men
 6. **Des infobulles en clair** sur les repères. Par exemple : « Différence 5 / 10 — modification · ligne 177 de la base → lignes 181 à 183 de l'Après · Cliquer pour la sélectionner ». Ou, pour un ajout : « lignes 386 à 394 de l'Après, insérées après la ligne 383 de la base ». La même formulation sert dans la barre d'outils.
 7. **Le survol ne change pas la couleur du texte.** Seul un voile léger couvre le bloc et la ligne survolés. Un bug faisait passer en rose tout le texte du bloc survolé : la classe CSS du survol portait le même nom que celle des variables hôtes SQL.
 8. **La ligne d'état de la sélection** (« Différence 3 / 8 — modification : … ») a sa propre rangée, de hauteur fixe, avec des points de suspension si elle déborde (texte complet en infobulle). Elle ne fait plus bouger l'écran.
-9. **Seul ce qui change vraiment est marqué.** Les lignes d'une différence étaient appariées par position : toutes prenaient la couleur « modification », même une ligne entièrement ajoutée. Elles sont maintenant appariées par ressemblance :
-   - une paire de lignes ressemblantes reste une modification (fond bleu, surlignage intra-ligne) ;
-   - une ligne sans vis-à-vis devient un ajout (vert) ou une suppression (rouge), en face d'une ligne de remplissage, dans le même cadre.
+9. **Seul ce qui change vraiment est marqué, dans des blocs séparés.** Voir « Découper les blocs du diff » ci-dessous. Le choix du découpage est encore ouvert.
 
-   Exemple : `select … into …` de PGMFACT1 donne deux modifications, puis l'ajout de `:ws-t0007-taux`.
+## Découper les blocs du diff
+
+**Ce que fait un diff ligne à ligne.** Il ne connaît que deux cas : une ligne identique des deux côtés, ou une ligne différente. Toutes les lignes différentes qui se suivent forment un seul bloc : des lignes retirées suivies de lignes ajoutées. Le diff ne sait pas qu'une ligne retirée « correspond » à une ligne ajoutée.
+
+Exemple, `p0300-lecture-client` de PGMFACT1 : `select …` et `into …` sont prolongées, puis `:ws-t0007-taux` est ajoutée. Pour le diff, c'est un seul bloc, « 2 lignes remplacées par 3 ». L'ADR-0003 dit que le diff affiché est un diff ligne à ligne ordinaire : c'est cette logique qui donne un bloc unique.
+
+À notre connaissance, le comparateur d'Eclipse, donc probablement celui de RDz, montre lui aussi un seul bloc dans ce cas, avec un surlignage dans les lignes. C'est à vérifier dans RDz.
+
+**Pour couper ce bloc** en « 2 lignes modifiées + 1 ligne ajoutée », il faut une étape de plus, qui décide quelle ligne retirée correspond à quelle ligne ajoutée. Il n'y a que deux façons de le décider :
+
+- **Par position** : la 1re ligne retirée face à la 1re ajoutée, et ainsi de suite ; les lignes en trop deviennent un ajout ou une suppression. C'est simple et prévisible. Mais cela se trompe dès qu'une ligne est insérée au-dessus d'une ligne modifiée. Dans `p0420-edition`, une ligne `D … display` est insérée au-dessus d'un `move` modifié : la position apparie le `move` retiré avec le `display`.
+- **Par ressemblance** : deux lignes se correspondent si elles ont au moins la moitié de leurs mots en commun. C'est ce que proposent WinMerge (option « Match similar lines ») et Beyond Compare, quand ils alignent des lignes semblables. Dans `p0420-edition`, la ressemblance donne le bon résultat : ajout du `display`, puis modification du `move`.
+
+Une fois les lignes appariées, les paires consécutives forment un bloc « modification », et les lignes seules un bloc « ajout » ou « suppression ». Chacun de ces blocs a son cadre, sa liaison, son repère, et compte pour `N` / `P`. Le diff net lui-même ne change pas : seul son découpage à l'écran change.
+
+Le prototype propose les trois présentations dans la barre noire (« Blocs » : du diff, par position, par ressemblance ; `?blocs=diff|position|ressemblance`). Par défaut : par ressemblance.
+
+*Choix à faire par l'utilisateur.*
 
 ## Couleurs du prototype
 
@@ -115,7 +130,7 @@ Points que le prototype a dû trancher pour fonctionner. À confirmer avant d'en
 5. **Bandeau des lignes du WI supprimées par un tiers.** Une fois ouvert, il montre ces lignes côté base, barrées. Dans B, une bande orange les relie au bandeau côté Après.
 6. **Raccourcis** : `N` / `P` et `Ctrl+.` / `Ctrl+,` (comme Eclipse) pour la différence suivante et précédente, `C` / `⇧C` pour les chevauchements, `Échap` pour désélectionner. Sans sélection, « suivante » part du haut de l'écran.
 7. **Activer ou couper un toggle referme les zones dépliées à la main.**
-8. **Règle d'appariement des lignes d'une différence** (affichage seulement : le diff net ne change pas).
+8. **Règle d'appariement des lignes d'un bloc du diff**, si le découpage par ressemblance est retenu (affichage seulement : le diff net ne change pas).
    - Deux lignes se ressemblent quand au moins la moitié de leurs jetons sont communs. Le calcul vaut 2 × jetons communs / total des jetons ; il ignore les espaces et ne tient pas compte de la casse, pour qu'une différence d'espaces ou de casse reste une modification.
    - L'appariement garde l'ordre des lignes et maximise la ressemblance totale.
    - Entre deux paires, les suppressions passent avant les ajouts.
