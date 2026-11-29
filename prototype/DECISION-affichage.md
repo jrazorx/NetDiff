@@ -1,6 +1,6 @@
 # Décision : affichage du diff net de NetDiff
 
-> La variante **A** est retenue. La raison détaillée du choix et les emprunts éventuels aux autres variantes restent à compléter.
+> La variante **A** est retenue, avec la présentation « Bloc + paires » des blocs du diff. Une piste reste ouverte pour l'orchestrateur : le diff structurel.
 
 ## La question
 
@@ -51,11 +51,11 @@ La vue unifiée est commune aux trois variantes : un cadre par différence, avec
 
 ## Raison du choix
 
-Préférence de l'utilisateur après avoir essayé les trois variantes. *Raison détaillée à compléter.*
+L'utilisateur a essayé les trois variantes et trouve A **plus facile à lire**.
 
 ## Éléments empruntés aux autres variantes
 
-*Aucun pour l'instant. À confirmer.*
+Aucun. L'utilisateur n'a rien demandé à B ni à C.
 
 ## Retouches demandées après le choix
 
@@ -74,7 +74,7 @@ Elles sont faites dans le prototype, et valent pour les trois variantes sauf men
 6. **Des infobulles en clair** sur les repères. Par exemple : « Différence 5 / 10 — modification · ligne 177 de la base → lignes 181 à 183 de l'Après · Cliquer pour la sélectionner ». Ou, pour un ajout : « lignes 386 à 394 de l'Après, insérées après la ligne 383 de la base ». La même formulation sert dans la barre d'outils.
 7. **Le survol ne change pas la couleur du texte.** Seul un voile léger couvre le bloc et la ligne survolés. Un bug faisait passer en rose tout le texte du bloc survolé : la classe CSS du survol portait le même nom que celle des variables hôtes SQL.
 8. **La ligne d'état de la sélection** (« Différence 3 / 8 — modification : … ») a sa propre rangée, de hauteur fixe, avec des points de suspension si elle déborde (texte complet en infobulle). Elle ne fait plus bouger l'écran.
-9. **Seul ce qui change vraiment est marqué, dans des blocs séparés.** Voir « Découper les blocs du diff » ci-dessous. Le choix du découpage est encore ouvert.
+9. **Seul ce qui change vraiment est marqué.** La présentation retenue est « Bloc + paires » : voir « Découper les blocs du diff » ci-dessous.
 
 ## Découper les blocs du diff
 
@@ -116,7 +116,7 @@ Résultat sur les cas du prototype :
 
 La barre noire propose les quatre présentations (« Blocs » : bloc + paires, du diff, par position, par ressemblance ; `?blocs=paires|diff|position|ressemblance`). Le mode « par ressemblance » applique les mêmes garde-fous, mais coupe le bloc.
 
-*Choix final à confirmer par l'utilisateur après essai.*
+**Retenu : « Bloc + paires ».** L'utilisateur l'a essayée et l'a validée. Les trois autres présentations restent sur la branche du prototype, comme référence.
 
 ## Couleurs du prototype
 
