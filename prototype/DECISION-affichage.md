@@ -87,13 +87,36 @@ Exemple, `p0300-lecture-client` de PGMFACT1 : `select …` et `into …` sont pr
 **Pour couper ce bloc** en « 2 lignes modifiées + 1 ligne ajoutée », il faut une étape de plus, qui décide quelle ligne retirée correspond à quelle ligne ajoutée. Il n'y a que deux façons de le décider :
 
 - **Par position** : la 1re ligne retirée face à la 1re ajoutée, et ainsi de suite ; les lignes en trop deviennent un ajout ou une suppression. C'est simple et prévisible. Mais cela se trompe dès qu'une ligne est insérée au-dessus d'une ligne modifiée. Dans `p0420-edition`, une ligne `D … display` est insérée au-dessus d'un `move` modifié : la position apparie le `move` retiré avec le `display`.
-- **Par ressemblance** : deux lignes se correspondent si elles ont au moins la moitié de leurs mots en commun. C'est ce que proposent WinMerge (option « Match similar lines ») et Beyond Compare, quand ils alignent des lignes semblables. Dans `p0420-edition`, la ressemblance donne le bon résultat : ajout du `display`, puis modification du `move`.
+- **Par ressemblance** : deux lignes se correspondent si elles ont au moins la moitié de leurs mots en commun. Dans `p0420-edition`, la ressemblance donne le bon résultat : ajout du `display`, puis modification du `move`. Cette règle est propre au prototype. WinMerge (« Align similar lines », désactivée par défaut) n'a aucun seuil, et Beyond Compare (« closeness matching ») ne publie pas le sien. Les règles les plus proches sont celles d'Araxis (environ la moitié des caractères) et de delta (similarité d'au moins 0,4, pondérée par la longueur des mots).
+
+Ce que font les autres outils, COBOL compris, est détaillé dans le rapport de recherche `prototype/reports/Découpage des blocs de diff COBOL.md`. En bref, le comparateur d'Eclipse (donc RDz) garde un seul bloc. Les outils qui apparient les lignes le font presque toujours à l'intérieur du bloc, sans le couper. Le découpage en blocs séparés n'existe qu'en option désactivée par défaut (WinMerge, Araxis) ou en mode de surlignage (IntelliJ).
 
 Une fois les lignes appariées, les paires consécutives forment un bloc « modification », et les lignes seules un bloc « ajout » ou « suppression ». Chacun de ces blocs a son cadre, sa liaison, son repère, et compte pour `N` / `P`. Le diff net lui-même ne change pas : seul son découpage à l'écran change.
 
-Le prototype propose les trois présentations dans la barre noire (« Blocs » : du diff, par position, par ressemblance ; `?blocs=diff|position|ressemblance`). Par défaut : par ressemblance.
+**Ce que font les autres outils** (rapport de recherche) : presque tous gardent le bloc du diff comme une seule différence, et ceux qui apparient les lignes le font à l'intérieur du bloc. D'où une quatrième présentation, essayée à la demande de l'utilisateur et proposée par défaut.
 
-*Choix à faire par l'utilisateur.*
+**« Bloc + paires »** sépare deux décisions :
+
+- **La navigation suit le bloc du diff** : un cadre, une liaison, un repère, un arrêt pour `N` / `P`, comme dans RDz.
+- **Les paires sont dessinées dans le cadre** : fond bleu et surlignage intra-ligne pour une paire, vert ou rouge pour une ligne seule. Un trait pointillé sépare les lignes modifiées des lignes ajoutées ou supprimées. La ligne d'état et l'infobulle donnent la composition, par exemple « modification (2 lignes modifiées, 1 ajoutée) ».
+
+Les garde-fous de l'appariement viennent des autres outils :
+
+- **Un bloc 1→1 ou N→N** s'apparie par position, sans seuil : forges, WinMerge, Araxis « Adaptively ».
+- **Un bloc déséquilibré** s'apparie par ressemblance. Ne comptent que les noms de données, les littéraux et les nombres, jamais les mots réservés COBOL, SQL ou CICS. Ils sont pondérés par leur longueur, comme dans delta, et un nom prolongé (`WS-CPT` → `WS-CPT-T0007`) compte pour sa partie commune. Seuil : 0,4, celui de delta.
+- **Pas d'appariement** si aucune paire n'est trouvée, si les paires s'émiettent (plus de 3 suites de nature différente) ou si le bloc dépasse 400 couples de lignes. Le bloc est alors montré entier, comme le diff le produit, sans surlignage intra-ligne.
+
+Résultat sur les cas du prototype :
+
+- `p0300-lecture-client` : 2 lignes modifiées, puis 1 ajoutée.
+- `p0420-edition` : 1 ajoutée, puis 1 modifiée.
+- `p0430-categorie` (if → evaluate) et `p0440-cumuls` (des move sans rapport) : blocs entiers.
+- `p0445-seuil` (1→1) : une modification.
+- Les `move` qui ne partagent que des mots-clés ne s'apparient plus.
+
+La barre noire propose les quatre présentations (« Blocs » : bloc + paires, du diff, par position, par ressemblance ; `?blocs=paires|diff|position|ressemblance`). Le mode « par ressemblance » applique les mêmes garde-fous, mais coupe le bloc.
+
+*Choix final à confirmer par l'utilisateur après essai.*
 
 ## Couleurs du prototype
 
@@ -130,11 +153,11 @@ Points que le prototype a dû trancher pour fonctionner. À confirmer avant d'en
 5. **Bandeau des lignes du WI supprimées par un tiers.** Une fois ouvert, il montre ces lignes côté base, barrées. Dans B, une bande orange les relie au bandeau côté Après.
 6. **Raccourcis** : `N` / `P` et `Ctrl+.` / `Ctrl+,` (comme Eclipse) pour la différence suivante et précédente, `C` / `⇧C` pour les chevauchements, `Échap` pour désélectionner. Sans sélection, « suivante » part du haut de l'écran.
 7. **Activer ou couper un toggle referme les zones dépliées à la main.**
-8. **Règle d'appariement des lignes d'un bloc du diff**, si le découpage par ressemblance est retenu (affichage seulement : le diff net ne change pas).
-   - Deux lignes se ressemblent quand au moins la moitié de leurs jetons sont communs. Le calcul vaut 2 × jetons communs / total des jetons ; il ignore les espaces et ne tient pas compte de la casse, pour qu'une différence d'espaces ou de casse reste une modification.
+8. **Règle d'appariement des lignes d'un bloc du diff** (affichage seulement : le diff net ne change pas). Les garde-fous sont décrits dans « Découper les blocs du diff ». En plus :
    - L'appariement garde l'ordre des lignes et maximise la ressemblance totale.
    - Entre deux paires, les suppressions passent avant les ajouts.
-   - Le seuil de 0,5 est à éprouver sur du vrai code.
+   - La ressemblance ignore la colonne 7, la casse et les espaces. Elle devra aussi ignorer les colonnes 1-6 et 73-80 et suivre les toggles, comme la comparaison elle-même.
+   - Les seuils (0,4, 3 suites, 400 couples) sont à éprouver sur de vraies sources : aucune source ne traite des mots-clés COBOL.
 9. **Lignes `D` d'une source sans clause `WITH DEBUGGING MODE`** (une copy) : colorées comme des commentaires, comme convenu pour le prototype. Ce point reste à confirmer.
 
 ## Questions ouvertes
@@ -142,6 +165,11 @@ Points que le prototype a dû trancher pour fonctionner. À confirmer avant d'en
 - **Échelle des repères.** A les place à l'échelle de ce qui est affiché : une zone repliée n'y compte que pour une ligne, et les repères se resserrent quand on déplie tout. Le plan de C, à l'échelle des vraies sources, est-il à emprunter ?
 - **« Tout déplier » garde-t-il un intérêt pour la performance ?** Le texte replié est déjà dans le DOM pour Ctrl+F : seule la lecture change.
 - **Premier défilement de la grosse source.** Des blocs de 50 lignes suffisent dans Chromium sans écran ; c'est à confirmer sur le poste réel, dans Edge. Si ce n'est pas assez, on peut préparer les blocs en tâche de fond après le premier affichage.
+- **Un petit modèle d'IA local pour apparier les lignes ?** Écarté pour l'instant.
+  - L'ADR-0004 exclut le WebAssembly, dont dépendent les moteurs d'inférence pour navigateur.
+  - Les poids d'un modèle, même petit, pèseraient des dizaines à des centaines de Mo dans le fichier HTML unique.
+  - Une paire proposée par un modèle ne s'explique pas et se teste mal, alors qu'une règle déterministe se teste par propriétés.
+  - La piste sérieuse, si les règles ne suffisent pas, est structurelle plutôt que statistique : apparier des instructions COBOL plutôt que des lignes, à partir de l'analyseur déjà prévu pour la coloration.
 - **Le survol dans la vue unifiée** n'éclaire que la ligne survolée, pas la ligne correspondante, puisque les lignes − et + d'une modification n'y sont pas face à face.
 - **Sémantique des toggles** (littéraux épargnés, effet sur le calcul des chevauchements) : elle est tranchée par la session de grilling, pas ici. Le prototype en montre seulement l'effet visuel.
 

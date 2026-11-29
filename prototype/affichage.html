@@ -325,6 +325,46 @@ D    display 'p0420 mt-ht=' ws-mt-ht
   { eq: t(`
      write enreg-edition from ws-ligne-edition
      .`) },
+  { fill: 8, kind: 'proc' },
+  { eq: t(`
+*    cas limite 1 : un bloc reecrit (if -> evaluate)
+ p0430-categorie.`) },
+  { del: t(`
+     if ws-top-client = 'o'
+        move ws-cli-cat to ws-edit-cat
+        perform p0431-categorie-std
+     end-if`), add: t(`
+     evaluate true
+        when ws-top-client = 'o'
+           move ws-cli-cat-t0007 to ws-edit-cat
+           perform p0432-categorie-t0007
+     end-evaluate`) },
+  { eq: t(`
+     .`) },
+  { fill: 8, kind: 'proc' },
+  { eq: t(`
+*    cas limite 2 : des move reecrits, sans rapport entre eux
+ p0440-cumuls.`) },
+  { del: t(`
+     move ws-qte to ws-cumul-qte
+     move ws-mt-ht to ws-cumul-ht`), add: t(`
+     initialize ws-cumuls
+     move zero to ws-cumul-remise
+     move ws-mt-ttc to ws-cumul-ttc`) },
+  { eq: t(`
+     add 1 to ws-nb-lignes
+     .`) },
+  { fill: 8, kind: 'proc' },
+  { eq: t(`
+*    cas limite 3 : une condition tres modifiee
+ p0445-seuil.`) },
+  { del: t(`
+     if ws-cpt > 10`), add: t(`
+     if ws-cpt-t0007 not < ws-seuil-remise`) },
+  { eq: t(`
+        perform p0446-alerte
+     end-if
+     .`) },
   { fill: 20, kind: 'proc' },
   { eq: t(`
  p0900-fin.`) },
@@ -534,20 +574,37 @@ function ilRange(a, b) {                   // plus longue sous-suite commune de 
   return [ma, mb];
 }
 
-/* Appariement des lignes d'une différence : seules les lignes qui se ressemblent forment une modification.
-   Ressemblance = 2 × jetons communs (hors espaces, sans tenir compte de la casse) / total des jetons. */
+/* Appariement des lignes d'un bloc du diff, avec les garde-fous tirés des autres outils (voir le rapport de recherche) :
+   - un bloc 1→1 ou N→N s'apparie par position, sans seuil (forges, WinMerge, Araxis « Adaptively ») ;
+   - un bloc déséquilibré s'apparie par ressemblance : seuls comptent les noms de données, littéraux et nombres,
+     pondérés par leur longueur (comme delta), jamais les mots réservés COBOL, SQL ou CICS ; un nom prolongé
+     (WS-CPT → WS-CPT-T0007) compte pour sa partie commune ; seuil 0,4 (celui de delta) ;
+   - pas d'appariement si aucune paire n'est trouvée, si les paires s'émiettent (plus de 3 suites), ou si le bloc
+     est trop gros : le bloc est alors montré entier, comme le diff le produit. */
+let RESERVED = null;
+const sigTokens = l => {
+  RESERVED ||= new Set([...KW, ...CST, ...SQL, ...CICS]);
+  return ((l || '').slice(1).toUpperCase().match(/[A-Z0-9$#@_:-]+/g) || []).filter(x => /[A-Z0-9]/.test(x) && !RESERVED.has(x.replace(/^:|:$/g, '')));
+};
+const tokMatch = (a, b) => a === b ? a.length : a.startsWith(b + '-') ? b.length : b.startsWith(a + '-') ? a.length : 0;
 function simLine(a, b) {
-  const A = (a.match(ITOK) || []).filter(x => x.trim()).map(x => x.toUpperCase()), B = (b.match(ITOK) || []).filter(x => x.trim()).map(x => x.toUpperCase());
-  if (!A.length || !B.length) return A.length === B.length ? 1 : 0;
-  let prev = new Uint16Array(B.length + 1), cur = new Uint16Array(B.length + 1);
-  for (let i = 1; i <= A.length; i++) { for (let j = 1; j <= B.length; j++) cur[j] = A[i - 1] === B[j - 1] ? prev[j - 1] + 1 : Math.max(prev[j], cur[j - 1]); [prev, cur] = [cur, prev] }
-  return 2 * prev[B.length] / (A.length + B.length);
+  const A = sigTokens(a), B = sigTokens(b);
+  if (!A.length || !B.length) return !A.length && !B.length && a.slice(1).trim().toUpperCase() === b.slice(1).trim().toUpperCase() ? 1 : 0;
+  let prev = new Float64Array(B.length + 1), cur = new Float64Array(B.length + 1);
+  for (let i = 1; i <= A.length; i++) {
+    for (let j = 1; j <= B.length; j++) { const w = tokMatch(A[i - 1], B[j - 1]); cur[j] = Math.max(prev[j], cur[j - 1], w ? prev[j - 1] + w : 0) }
+    [prev, cur] = [cur, prev];
+  }
+  const tot = A.reduce((s, x) => s + x.length, 0) + B.reduce((s, x) => s + x.length, 0);
+  return 2 * prev[B.length] / tot;
 }
-const SIM_MIN = 0.5;
-function alignRows(L, R, mode = 'sim') {   // rangées {l, r} dans l'ordre ; l ou r vaut null pour une ligne seule
-  const n = L.length, m = R.length;          // mode 'pos' : la k-ième ligne retirée face à la k-ième ajoutée ; 'sim' : par ressemblance
-  if (!n || !m) return n ? L.map((_, i) => ({ l: i, r: null })) : R.map((_, j) => ({ l: null, r: j }));
-  if (mode !== 'sim' || n * m > 900) return Array.from({ length: Math.max(n, m) }, (_, k) => ({ l: k < n ? k : null, r: k < m ? k : null }));
+const SIM_MIN = 0.4, PAIR_MAX = 400, RUNS_MAX = 3;
+const posRows = (L, R) => Array.from({ length: Math.max(L.length, R.length) }, (_, k) => ({ l: k < L.length ? k : null, r: k < R.length ? k : null }));
+const rowType = w => w.l != null && w.r != null ? 'm' : w.l != null ? 'd' : 'a';
+function alignRows(L, R, mode = 'sim') {   // → { rows: [{l, r}], flat } ; flat : bloc montré entier, sans appariement
+  const n = L.length, m = R.length;
+  if (mode !== 'sim' || !n || !m || n === m) return { rows: posRows(L, R), flat: false };
+  if (n * m > PAIR_MAX) return { rows: posRows(L, R), flat: true };
   const Sm = L.map(a => R.map(b => simLine(a, b)));
   const F = Array.from({ length: n + 1 }, () => new Float64Array(m + 1));
   for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
@@ -558,7 +615,9 @@ function alignRows(L, R, mode = 'sim') {   // rangées {l, r} dans l'ordre ; l o
     else if (i < n && (j >= m || eqf(F[i][j], F[i + 1][j]))) rows.push({ l: i++, r: null });   // suppressions d'abord,
     else rows.push({ l: null, r: j++ });                                                         // puis ajouts
   }
-  return rows;
+  let runs = 0; rows.forEach((w, k) => { if (!k || rowType(w) !== rowType(rows[k - 1])) runs++ });
+  if (!rows.some(w => rowType(w) === 'm') || runs > RUNS_MAX) return { rows: posRows(L, R), flat: true };
+  return { rows, flat: false };
 }
 /* =====================================================================
    Modèle partagé : segments du diff net, zones repliées, positions, sélection, navigation.
@@ -569,13 +628,14 @@ const KL = { add: 'ajout', del: 'suppression', mod: 'modification' };
 const fmt = n => n.toLocaleString('fr-FR');
 const plural = (n, a, b) => `${fmt(n)} ${n > 1 ? b : a}`;
 const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
-const S = { split: 'sim', data: 'exemple', srcI: 0, ws: false, cs: false, mode: 'sbs', expandAll: false, unfolded: new Set(), banOpen: new Set(), sel: null };
+const S = { split: 'in', data: 'exemple', srcI: 0, ws: false, cs: false, mode: 'sbs', expandAll: false, unfolded: new Set(), banOpen: new Set(), sel: null };
 let SOURCES = [], M = null, D = null, CTL = null, ELS = { h: new Map(), o: new Map() };
 
-function mkHunk(id, L, R, a, b, ov, o, rows, flat) {      // flat : bloc du diff non découpé, toutes ses lignes en « modification »
-  const pL = L.map(() => null), pR = R.map(() => null), rowL = [], rowR = [];
-  rows.forEach((w, k) => { if (w.l != null) rowL[w.l] = k; if (w.r != null) rowR[w.r] = k; if (w.l != null && w.r != null) { pL[w.l] = w.r; pR[w.r] = w.l } });
-  return { t: 'hk', id, kind: L.length && R.length ? 'mod' : R.length ? 'add' : 'del', L, R, a, b, ov, o, rows, pL, pR, rowL, rowR, flat };
+// flat : toutes les lignes en « modification », rangées par position ; noil : sans surlignage intra-ligne (appariement refusé)
+function mkHunk(id, L, R, a, b, ov, o, rows, flat, noil) {
+  const pL = L.map(() => null), pR = R.map(() => null), rowL = [], rowR = [], comp = { m: 0, a: 0, d: 0 };
+  rows.forEach((w, k) => { if (w.l != null) rowL[w.l] = k; if (w.r != null) rowR[w.r] = k; if (w.l != null && w.r != null) { pL[w.l] = w.r; pR[w.r] = w.l } comp[rowType(w)]++ });
+  return { t: 'hk', id, kind: L.length && R.length ? 'mod' : R.length ? 'add' : 'del', L, R, a, b, ov, o, rows, pL, pR, rowL, rowR, flat, noil, comp };
 }
 function buildModel(src, opt) {
   const segs = []; let a = 1, b = 1, nf = 0;
@@ -595,8 +655,8 @@ function buildModel(src, opt) {
       //   'diff' : un seul bloc, comme le diff ligne à ligne le produit ;
       //   'pos' / 'sim' : les lignes sont appariées (par position ou par ressemblance) et le bloc est coupé en blocs séparés :
       //   les paires forment une modification, les lignes seules un ajout ou une suppression.
-      const rows = alignRows(o.del, o.add, S.split === 'sim' ? 'sim' : 'pos');
-      if (S.split === 'diff' || !o.del.length || !o.add.length) segs.push(mkHunk(oi * 100, o.del, o.add, a, b, o.ov || {}, o, rows, S.split === 'diff'));
+      const { rows, flat } = alignRows(o.del, o.add, S.split === 'in' || S.split === 'sim' ? 'sim' : 'pos');
+      if (S.split === 'diff' || S.split === 'in' || flat || !o.del.length || !o.add.length) segs.push(mkHunk(oi * 100, o.del, o.add, a, b, o.ov || {}, o, rows, S.split === 'diff' || flat, flat));
       else {
         const typ = w => w.l != null && w.r != null ? 'm' : w.l != null ? 'd' : 'a';
         let k = 0, li = 0, ri = 0;
@@ -672,7 +732,8 @@ const nLines = (a, n) => n > 1 ? `lignes ${fmt(a)} à ${fmt(a + n - 1)}` : `lign
 const hkRange = s => s.kind === 'mod' ? `${nLines(s.a, s.L.length)} de la base → ${nLines(s.b, s.R.length)} de l'Après`
   : s.kind === 'add' ? `${nLines(s.b, s.R.length)} de l'Après, insérée${s.R.length > 1 ? 's' : ''} après la ligne ${fmt(s.a - 1)} de la base`
   : `${nLines(s.a, s.L.length)} de la base, absente${s.L.length > 1 ? 's' : ''} de l'Après (après sa ligne ${fmt(s.b - 1)})`;
-const hkTip = s => `Différence ${M.hunks.indexOf(s) + 1} / ${M.hunks.length} — ${KL[s.kind]}
+const hkComp = s => s.kind !== 'mod' || s.flat || !(s.comp.a || s.comp.d) ? '' : ' (' + [s.comp.m && plural(s.comp.m, 'ligne modifiée', 'lignes modifiées'), s.comp.a && plural(s.comp.a, 'ajoutée', 'ajoutées'), s.comp.d && plural(s.comp.d, 'supprimée', 'supprimées')].filter(Boolean).join(', ') + ')';
+const hkTip = s => `Différence ${M.hunks.indexOf(s) + 1} / ${M.hunks.length} — ${KL[s.kind]}${hkComp(s)}
 ${hkRange(s)}
 Cliquer pour la sélectionner`;
 const ovWhere = o => o.side === 'b' ? `${o.s.lines.length} lignes du WI supprimées par un tiers, après la ligne ${fmt(o.s.a - 1)} de la base` : o.side === 'l' ? `ligne ${fmt(o.s.a + o.j)} de la base` : `ligne ${fmt(o.s.b + o.j)} de l'Après`;
@@ -735,7 +796,7 @@ function selText() {
     return `Chevauchement ${i + 1} / ${M.ovs.length} — ${OVK[o.ov.k][1]}, ${ovWhere(o)}` + (S.sel.h != null ? ` · dans la différence ${M.hunks.findIndex(s => s.id === S.sel.h) + 1}` : '');
   }
   const i = M.hunks.findIndex(s => s.id === S.sel.h), s = M.hunks[i];
-  return s ? `Différence ${i + 1} / ${M.hunks.length} — ${KL[s.kind]} : ${hkRange(s)}` : '';
+  return s ? `Différence ${i + 1} / ${M.hunks.length} — ${KL[s.kind]}${hkComp(s)} : ${hkRange(s)}` : '';
 }
 function selectHunk(id, scroll = true) {
   S.sel = { h: id, o: null }; applySel();
@@ -841,6 +902,8 @@ const VCSS = `
 .vA .hk{display:grid;grid-template-columns:16px 75ch 22px 75ch}
 .vA .sl{grid-template-columns:6ch 69ch}
 .vA .mc .mg{height:20px}
+.vA .sl.cut,.vC .row.cut{position:relative}
+.vA .sl.cut::before,.vC .row.cut::before{content:"";position:absolute;left:0;right:0;top:0;border-top:1px dashed var(--c);z-index:2;pointer-events:none}
 .vA .sd{position:relative}
 .vA .hk.add .sd.l::after,.vA .hk.del .sd.r::after{border-style:dashed}
 .vA .gt{position:relative}
@@ -916,7 +979,7 @@ function mountSingle(view, cls, html, lay, ruler) {
 const rowU = (s, j) => `<div class="ur"${oAttr(s, j)}><i class="mg">${ovI(s.ov && s.ov[j])}</i><b class="n">${s.a + j}</b><b class="n">${s.b + j}</b>${cd(s.R[j], s.mR[j])}</div>`;
 const lineU = (l, m) => `<div class="ur"><i class="mg"></i><b class="n"></b><b class="n"></b>${cd(l, m, 'x')}</div>`;
 function hunkU(s) {
-  const oa = k => s.ov[k] ? ` data-o="o${s.si}:${k}"` : '', il = (i, j) => i != null && j != null ? ilRange(s.L[i], s.R[j]) : null;
+  const oa = k => s.ov[k] ? ` data-o="o${s.si}:${k}"` : '', il = (i, j) => i != null && j != null && !s.noil ? ilRange(s.L[i], s.R[j]) : null;
   let h = `<div class="hk ${s.kind}" data-h="${s.id}">`;
   s.L.forEach((l, i) => { const r = il(i, s.pL[i]); h += `<div class="ur"${oa('l' + i)}><i class="mg">${ovI(s.ov['l' + i])}</i><b class="n">${s.a + i}</b><b class="n"></b>${cd(l, s.mL[i], 'bd m', r && r[0])}</div>` });
   s.R.forEach((l, j) => { const r = il(s.pR[j], j); h += `<div class="ur"${oa('r' + j)}><i class="mg">${ovI(s.ov['r' + j])}</i><b class="n"></b><b class="n">${s.b + j}</b>${cd(l, s.mR[j], 'ba p', r && r[1])}</div>` });
@@ -932,15 +995,18 @@ function renderU(view, ruler) {
 const rowA = (s, j) => `<div class="row"${oAttr(s, j)}><i class="mg">${ovI(s.ov && s.ov[j])}</i><b class="n">${s.a + j}</b>${cd(s.L[j], s.mL[j])}<i></i><b class="n">${s.b + j}</b>${cd(s.R[j], s.mR[j])}</div>`;
 const lineA = (l, m) => `<div class="row"><i class="mg"></i><b class="n"></b>${cd(l, m, 'x')}<i></i><b class="n"></b><span class="cd f"></span></div>`;
 const FILL_A = '<div class="sl"><b class="n"></b><span class="cd f"></span></div>';
+const fillA = cut => cut ? FILL_A.replace('class="sl"', `class="sl${cut}"`) : FILL_A;
+// Trait pointillé, dans le cadre, là où un bloc du diff passe de lignes modifiées à des lignes ajoutées ou supprimées
+const cutAt = (s, k) => k && !s.flat && rowType(s.rows[k]) !== rowType(s.rows[k - 1]) ? ' cut' : '';
 function hunkA(s) {         // une rangée par paire de lignes ressemblantes, ou par ligne seule (ajout ou suppression)
   const oa = k => s.ov[k] ? ` data-o="o${s.si}:${k}"` : '';
   let mc = '', l = '', r = '';
-  for (const { l: i, r: j } of s.rows) {
-    const both = i != null && j != null, rg = both ? ilRange(s.L[i], s.R[j]) : null;
+  s.rows.forEach(({ l: i, r: j }, k) => {
+    const both = i != null && j != null, rg = both && !s.noil ? ilRange(s.L[i], s.R[j]) : null, cut = cutAt(s, k);
     mc += `<i class="mg">${ovI((i != null && s.ov['l' + i]) || (j != null && s.ov['r' + j]))}</i>`;
-    l += i != null ? `<div class="sl"${oa('l' + i)}><b class="n">${s.a + i}</b>${cd(s.L[i], s.mL[i], both || s.flat ? 'bm m' : 'bd m', rg && rg[0])}</div>` : FILL_A;
-    r += j != null ? `<div class="sl"${oa('r' + j)}><b class="n">${s.b + j}</b>${cd(s.R[j], s.mR[j], both || s.flat ? 'bm p' : 'ba p', rg && rg[1])}</div>` : FILL_A;
-  }
+    l += i != null ? `<div class="sl${cut}"${oa('l' + i)}><b class="n">${s.a + i}</b>${cd(s.L[i], s.mL[i], both || s.flat ? 'bm m' : 'bd m', rg && rg[0])}</div>` : fillA(cut);
+    r += j != null ? `<div class="sl${cut}"${oa('r' + j)}><b class="n">${s.b + j}</b>${cd(s.R[j], s.mR[j], both || s.flat ? 'bm p' : 'ba p', rg && rg[1])}</div>` : fillA(cut);
+  });
   return `<div class="hk ${s.kind}" data-h="${s.id}"><div class="mc">${mc}</div><div class="sd l">${l}</div><div class="gt"><i class="lk"></i></div><div class="sd r">${r}</div></div>`;
 }
 function renderA(view) {
@@ -955,14 +1021,14 @@ const rowC = (s, j) => `<div class="row"${oAttr(s, j)}><i class="mg">${ovI(s.ov 
 const lineC = (l, m) => `<div class="row"><i class="mg"></i>${cd(l, m, 'x')}<b class="n"></b><b class="n nr"></b><span class="cd e"></span></div>`;
 function hunkC(s, idx) {
   let h = `<div class="hk ${s.kind}" data-h="${s.id}"><span class="bdg"><i>${SYM[s.kind]} ${idx}</i></span>`;
-  for (const { l: i, r: j } of s.rows) {
-    const both = i != null && j != null, rg = both ? ilRange(s.L[i], s.R[j]) : null;
+  s.rows.forEach(({ l: i, r: j }, k) => {
+    const both = i != null && j != null, rg = both && !s.noil ? ilRange(s.L[i], s.R[j]) : null;
     const ok = i != null && s.ov['l' + i] ? 'l' + i : j != null && s.ov['r' + j] ? 'r' + j : null;
-    h += `<div class="row"${ok ? ` data-o="o${s.si}:${ok}"` : ''}><i class="mg">${ovI(ok && s.ov[ok])}</i>`
+    h += `<div class="row${cutAt(s, k)}"${ok ? ` data-o="o${s.si}:${ok}"` : ''}><i class="mg">${ovI(ok && s.ov[ok])}</i>`
       + (i != null ? cd(s.L[i], s.mL[i], both || s.flat ? 'bm m' : 'bd m', rg && rg[0]) : '<span class="cd e"></span>')
       + `<b class="n">${i != null ? s.a + i : ''}</b><b class="n nr">${j != null ? s.b + j : ''}</b>`
       + (j != null ? cd(s.R[j], s.mR[j], both || s.flat ? 'bm p' : 'ba p', rg && rg[1]) : '<span class="cd e"></span>') + '</div>';
-  }
+  });
   return h + '</div>';
 }
 function renderC(view) {
@@ -1017,7 +1083,7 @@ function hunkB(s, side) {
   if (!lines.length) return `<div class="hk ${s.kind} z" data-h="${s.id}"></div>`;
   return `<div class="hk ${s.kind}" data-h="${s.id}">` + lines.map((l, i) => {
     const k = side === 'L' ? s.pL[i] : s.pR[i], both = k != null, ov = s.ov[sd + i];
-    const rg = both ? (side === 'L' ? ilRange(l, s.R[k]) : ilRange(s.L[k], l)) : null;
+    const rg = both && !s.noil ? (side === 'L' ? ilRange(l, s.R[k]) : ilRange(s.L[k], l)) : null;
     return `<div class="pl"${ov ? ` data-o="o${s.si}:${sd}${i}"` : ''}><i class="mg">${ovI(ov)}</i><b class="n">${(side === 'L' ? s.a : s.b) + i}</b>`
       + cd(l, side === 'L' ? s.mL[i] : s.mR[i], side === 'L' ? (both || s.flat ? 'bm m' : 'bd m') : (both || s.flat ? 'bm p' : 'ba p'), rg && rg[side === 'L' ? 0 : 1]) + '</div>';
   }).join('') + '</div>';
@@ -1108,9 +1174,9 @@ const VARIANTS = {
 const params = new URLSearchParams(location.search);
 let V = (params.get('variant') || 'A').toUpperCase(); if (!VARIANTS[V]) V = 'A';
 S.data = DATASETS[params.get('data')] ? params.get('data') : 'exemple';
-const SPLIT = { diff: ['Du diff', 'Un seul bloc par bloc du diff ligne à ligne : « 2 lignes remplacées par 3 »'], pos: ['Par position', 'Coupe le bloc : la 1re ligne retirée face à la 1re ajoutée, etc. ; le reste en ajout ou en suppression'], sim: ['Par ressemblance', 'Coupe le bloc : les lignes qui se ressemblent forment une modification, les autres un ajout ou une suppression'] };
-const SPLIT_URL = { diff: 'diff', pos: 'position', sim: 'ressemblance' };
-S.split = Object.keys(SPLIT_URL).find(k => SPLIT_URL[k] === params.get('blocs')) || 'sim';
+const SPLIT = { in: ['Bloc + paires', 'Un bloc par bloc du diff ; dedans, les lignes appariées (avec garde-fous) en modification, les autres en ajout ou suppression'], diff: ['Du diff', 'Un seul bloc par bloc du diff ligne à ligne : « 2 lignes remplacées par 3 »'], pos: ['Par position', 'Coupe le bloc : la 1re ligne retirée face à la 1re ajoutée, etc. ; le reste en ajout ou en suppression'], sim: ['Par ressemblance', 'Coupe le bloc : les lignes qui se ressemblent forment une modification, les autres un ajout ou une suppression'] };
+const SPLIT_URL = { in: 'paires', diff: 'diff', pos: 'position', sim: 'ressemblance' };
+S.split = Object.keys(SPLIT_URL).find(k => SPLIT_URL[k] === params.get('blocs')) || 'in';
 const LAST = { ms: 0, nodes: 0 };
 function setParam(k, v) { try { const u = new URL(location.href); u.searchParams.set(k, v); history.replaceState(null, '', u) } catch (e) { } }
 const DBG = { commentee: 'clause WITH DEBUGGING MODE commentée → lignes D en commentaire', active: 'clause WITH DEBUGGING MODE active → lignes D colorées comme du code', absente: 'clause absente (copy) → lignes D en commentaire, à confirmer' };
@@ -1161,7 +1227,7 @@ const HELP_COMMON = `<h3>À observer dans toutes les variantes</h3><ul>
   <li><b>Sélection</b> : clic sur une différence, ou <kbd>N</kbd> / <kbd>P</kbd>. Toute la différence est mise en évidence, des deux côtés et sur toutes ses lignes ; le repère correspondant s'encadre.</li>
   <li><b>Chevauchements</b> : marqueur orange dans la marge (É écrasement probable, R réintroduction, ? ambigu, ! autre) ; survoler pour la nature. <kbd>C</kbd> passe de l'un à l'autre, bandeau des lignes du WI supprimées compris.</li>
   <li><b>Ctrl+F</b> sur un texte replié, par exemple <span class="mono">ws-zone-30</span> : la zone se déplie, les repères et les liaisons suivent.</li>
-  <li><b>Blocs</b>, dans la barre noire : « Du diff » montre chaque bloc tel que le diff ligne à ligne le produit ; « Par position » et « Par ressemblance » le coupent en blocs séparés. Comparer sur <span class="mono">p0300-lecture-client</span> (même résultat) et sur <span class="mono">p0420-edition</span> (résultats différents).</li>
+  <li><b>Blocs</b>, dans la barre noire : « Bloc + paires » (par défaut) garde un bloc par bloc du diff et dessine dedans les lignes appariées, avec un trait pointillé entre les lignes modifiées et les lignes ajoutées ou supprimées ; « Du diff » montre chaque bloc tel que le diff le produit ; « Par position » et « Par ressemblance » le coupent en blocs séparés. Comparer sur <span class="mono">p0300-lecture-client</span> (même résultat) et sur <span class="mono">p0420-edition</span> (résultats différents). Les cas limites suivent : <span class="mono">p0430-categorie</span> (un bloc réécrit), <span class="mono">p0440-cumuls</span> (des move sans rapport), <span class="mono">p0445-seuil</span> (une condition très modifiée).</li>
   <li><b>Vue unifiée</b>, <b>thème clair</b> (☀), et le jeu <b>Charge 40 000 lignes</b> avec « Tout déplier ». Le temps de rendu s'affiche dans la barre noire.</li></ul>`;
 
 function act(a, el) {
