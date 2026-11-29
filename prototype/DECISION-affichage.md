@@ -169,9 +169,47 @@ Points que le prototype a dû trancher pour fonctionner. À confirmer avant d'en
   - L'ADR-0004 exclut le WebAssembly, dont dépendent les moteurs d'inférence pour navigateur.
   - Les poids d'un modèle, même petit, pèseraient des dizaines à des centaines de Mo dans le fichier HTML unique.
   - Une paire proposée par un modèle ne s'explique pas et se teste mal, alors qu'une règle déterministe se teste par propriétés.
-  - La piste sérieuse, si les règles ne suffisent pas, est structurelle plutôt que statistique : apparier des instructions COBOL plutôt que des lignes, à partir de l'analyseur déjà prévu pour la coloration.
+  - La piste sérieuse, si les règles ne suffisent pas, est structurelle plutôt que statistique : voir « Piste pour l'orchestrateur : un diff structurel » ci-dessous.
 - **Le survol dans la vue unifiée** n'éclaire que la ligne survolée, pas la ligne correspondante, puisque les lignes − et + d'une modification n'y sont pas face à face.
 - **Sémantique des toggles** (littéraux épargnés, effet sur le calcul des chevauchements) : elle est tranchée par la session de grilling, pas ici. Le prototype en montre seulement l'effet visuel.
+
+## Piste pour l'orchestrateur : un diff structurel
+
+> Piste notée à la demande de l'utilisateur, **non tranchée** : l'orchestrateur décide quoi en faire. Consigne de fond de l'utilisateur : partir de l'existant et des bonnes pratiques du diff COBOL plutôt que réinventer la roue.
+
+**L'idée.** Apparier des unités COBOL (instructions, phrases, paragraphes) plutôt que des lignes. Une instruction coupée sur plusieurs lignes, ou une ligne insérée dans une phrase, se lirait mieux qu'avec un appariement de lignes. Les cas limites du prototype (`p0430-categorie`, `p0440-cumuls`) viennent justement de lignes qui ne sont pas des unités de sens.
+
+**Ce qui existe** (notes : `prototype/research_notes/Diff structurel COBOL/notes.md`) :
+
+- **Aucun outil libre de diff structurel ne gère le COBOL** : GumTree, Difftastic, diffsitter, Mergiraf, SemanticDiff, srcDiff. Aucun ne s'embarque non plus : ils sont écrits en Java, Rust ou C++, souvent sous GPL ou LGPL, et ceux qui passent par tree-sitter demandent du WebAssembly, exclu par l'ADR-0004. Le seul diff structurel COBOL trouvé est commercial (Semantic Designs, COBOL Smart Differencer).
+- **Analyseurs COBOL** : une seule voie passe la CSP. C'est la grammaire ANTLR `cobol85` de grammars-v4 (MIT), avec le runtime JavaScript `antlr4` 4.13.2 (BSD-3, environ 30 Ko gzip, sans `eval`).
+  - Son préprocesseur (format fixe, COPY/REPLACING, `EXEC`) n'existe qu'en Java.
+  - Son REPLACING s'écarte des règles d'IBM.
+  - La taille de l'analyseur généré n'est pas mesurée.
+  - ProLeap, Che4z et Koopa (Java), GnuCOBOL (C, GPL) et les grammaires tree-sitter (WebAssembly) sont exclus.
+- **Algorithmes publiés et réutilisables** :
+  - **ChangeDistiller** (2007) apparie des instructions par bigrammes (coefficient de Dice, seuil 0,6) ;
+  - **srcDiff** propose des règles : même nom, même condition, code enveloppé dans un `if` ;
+  - **GumTree** apparie d'abord les sous-arbres identiques, par hachage ;
+  - **LHDiff** (2013) score 0,6 × contenu + 0,4 × contexte et recolle les lignes coupées ;
+  - **SDiff** et **BDiff** utilisent l'algorithme hongrois.
+- **Bonnes pratiques du diff COBOL** :
+  - La seule pratique constante est de comparer les colonnes 7 à 72 (Endevor, Endevor Bridge for Git, SuperC, IDz).
+  - La meilleure base de normalisation est la règle de comparaison du `COPY … REPLACING` d'IBM : virgule, point-virgule ou suite d'espaces valent un seul espace, les commentaires et lignes blanches sont ignorés, les mots d'une ligne `D` comptent.
+  - Aucun guide d'éditeur ne décrit de comparaison par instruction ou par phrase. Les détecteurs de clones COBOL de la recherche normalisent, eux, au niveau de l'instruction.
+
+**Ce que la recherche propose** (déduction, à éprouver) :
+
+1. Découper chaque côté en unités avec le lexer maison prévu pour la coloration : en-tête de paragraphe, phrase (jusqu'au point), instruction (verbe, terminateur `END-xxx`), bloc `EXEC`, `COPY`, commentaire, ligne `D`. IBM définit précisément ces unités, et un lexer suffit à les repérer, sans analyseur complet.
+2. Normaliser ces unités selon la règle de comparaison du `COPY … REPLACING`.
+3. S'en servir d'abord pour apparier les instructions à l'intérieur des blocs modifiés du diff actuel, à la manière de ChangeDistiller ; revenir à l'appariement de lignes quand le découpage échoue.
+4. Seulement ensuite, envisager un diff (histogram) sur la suite des unités de tout le fichier.
+5. Garder ANTLR en réserve, pour le cas où un vrai arbre imbriqué deviendrait nécessaire ; mesurer d'abord sa taille et sa vitesse en JavaScript.
+
+**Deux remarques à reporter** (la session de grilling tient ces fichiers) :
+
+- Le `:TAG:` des copys est la forme officielle d'IBM pour remplacer un mot partiel avec `COPY … REPLACING`, pas une simple convention maison (nuance à `docs/research/stack-technique.md` §5.1).
+- Des standards de site écrivent des marques de modification en colonnes 73-80 : il faut les exclure de la comparaison sans les cacher à l'affichage.
 
 ## Où vit le prototype
 
