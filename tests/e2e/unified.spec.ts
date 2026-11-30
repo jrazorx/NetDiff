@@ -3,6 +3,7 @@
 
 import type { Locator } from '@playwright/test';
 import { PGM0, PGM0_LINES, insertBefore, replaceLine, text } from '../cobol/pgm0.ts';
+import { syntheticChangeSet } from '../cobol/volume.ts';
 import { expect, test, type NetDiffPage } from './fixtures.ts';
 import { cssColor, near, pixels, rgb } from './pixels.ts';
 
@@ -44,6 +45,52 @@ test.describe('bascule', () => {
 
     await expect(app.sideBySide).toHaveAttribute('aria-pressed', 'true');
     await expect(app.line('ADD 1 TO WS-CPT')).toHaveCount(2);
+  });
+
+  test('elle garde la sélection, les zones dépliées à la main et « Tout déplier »', async ({ app }) => {
+    await app.open();
+    await app.pasteChangeSet(PGM0, E010);
+    await app.line("MOVE 'E010' TO WS-ERR").click();
+    await app.folds.first().click();
+    const description = "Différence 1 / 1 — modification : ligne 15 de la base → ligne 15 de l'Après";
+    const lastFold = '⋯ 3 lignes inchangées · base 21–23 · Après 21–23 — cliquer pour déplier';
+
+    await app.unified.click();
+
+    await expect(app.difference(1)).toHaveAttribute('aria-current', 'true');
+    await expect(app.selection).toHaveText(description);
+    await expect(app.line('1000-INIT.')).toBeVisible();
+    await expect(app.folds).toHaveText([lastFold]);
+
+    await app.expandAll.click();
+    await app.sideBySide.click();
+
+    await expect(app.difference(1)).toHaveAttribute('aria-current', 'true');
+    await expect(app.selection).toHaveText(description);
+    await expect(app.folds).toHaveCount(0);
+
+    await app.expandAll.click();
+
+    await expect(app.folds).toHaveCount(2);
+  });
+
+  test('elle garde en haut de l’écran la ligne qui y était', async ({ app }) => {
+    // Les modifications occupent une rangée côte à côte, deux en vue unifiée : sans précaution, la
+    // bascule décalerait le texte d'autant de rangées qu'il y a de modifications au-dessus.
+    const changeSet = syntheticChangeSet(3000, 10);
+    await app.open();
+    await app.pasteChangeSet(changeSet.before, changeSet.after);
+    await expect(app.difference(changeSet.differences)).toBeAttached();
+    await app.expandAll.click();
+    const line = app.line('P00205-TRAITER.').last();
+    await line.evaluate((element) => element.scrollIntoView({ block: 'start' }));
+    const top = (await line.boundingBox())!.y;
+
+    await app.unified.click();
+    expect((await line.boundingBox())!.y).toBe(top);
+
+    await app.sideBySide.click();
+    expect((await line.boundingBox())!.y).toBe(top);
   });
 });
 
@@ -112,6 +159,25 @@ test.describe('différences', () => {
     for (const x of blue) expect(Math.abs(x - left) <= 1 || Math.abs(x - right) <= 1).toBe(true);
     expect(blue.some((x) => Math.abs(x - left) <= 1)).toBe(true);
     expect(blue.some((x) => Math.abs(x - right) <= 1)).toBe(true);
+  });
+
+  test('un clic sélectionne toute la différence : un cadre de 2 px autour de toutes ses lignes', async ({ app }) => {
+    await app.open();
+    await app.pasteChangeSet(PGM0, TWO_TO_TWO);
+    await app.unified.click();
+
+    await app.line('PERFORM 9100-ERREUR').click();
+
+    await expect(app.difference(1)).toHaveAttribute('aria-current', 'true');
+    await expect(app.selection).toHaveText(
+      "Différence 1 / 1 — modification : lignes 15 à 16 de la base → lignes 15 à 16 de l'Après",
+    );
+    expect((await app.frames(app.difference(1))).base).toEqual({
+      style: 'solid',
+      width: '2px',
+      color: cssColor('#f4f6fa'),
+      height: '80px',
+    });
   });
 
   test('le cadre d’un ajout est plein : il n’y a pas de côté vide', async ({ app }) => {

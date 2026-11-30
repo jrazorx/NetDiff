@@ -95,12 +95,15 @@
       </div>
       <!-- Hauteur fixe : la décrire ne fait jamais bouger l'écran. -->
       <p class="selection" aria-live="polite" title={selectionText}>{selectionText}</p>
-      {#if layout === 'side-by-side'}
-        <div class="columns" aria-hidden="true">
+      <!-- Présent dans les deux vues : la bascule ne déplace pas le diff à l'écran. -->
+      <div class="columns" class:unified={layout === 'unified'} aria-hidden="true">
+        {#if layout === 'unified'}
+          <span>Base reconstituée → Après</span>
+        {:else}
           <span>Base reconstituée</span>
           <span>Après</span>
-        </div>
-      {/if}
+        {/if}
+      </div>
       <div class="scroller" {@attach diffView(netDiff)}></div>
     {/if}
   </section>
@@ -239,6 +242,16 @@
   .columns span:last-child {
     grid-column: 3;
     padding-left: 6ch;
+  }
+
+  /* Vue unifiée : au-dessus de l'unique colonne de code, après les deux colonnes de numéros. */
+  .columns.unified {
+    grid-template-columns: auto;
+  }
+
+  .columns.unified span {
+    grid-column: 1;
+    padding-left: calc(16px + 12ch);
   }
 
   .scroller {
