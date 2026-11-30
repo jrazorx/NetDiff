@@ -3,7 +3,7 @@
 
 import type { Locator } from '@playwright/test';
 import { PGM0, PGM0_LINES, insertBefore, replaceLine, text } from '../cobol/pgm0.ts';
-import { syntheticChangeSet } from '../cobol/synthetic.ts';
+import { syntheticChangeSet } from '../cobol/volume.ts';
 import { expect, test } from './fixtures.ts';
 import { blend, colorAt, colorsIn, cssColor, near, pixels, rgb, type Rgb } from './pixels.ts';
 

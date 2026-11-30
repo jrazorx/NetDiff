@@ -1,5 +1,6 @@
 // COBOL synthétique uniquement (ADR-0002) : un programme fictif de la taille voulue, fait de
-// paragraphes numérotés tous différents, et un change set qui le retouche à intervalles réguliers.
+// paragraphes numérotés dont toutes les lignes sont uniques, et un change set qui le retouche à
+// intervalles réguliers. Sans hasard : le nombre de différences et de rangées se connaît d'avance.
 // Pour les tests de volume et de performance de l'affichage.
 
 /** Un paragraphe fictif de 8 lignes, dont chaque ligne est unique dans le programme. */

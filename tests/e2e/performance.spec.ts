@@ -5,7 +5,7 @@
 // getByText) parcourt les 230 000 éléments et coûte lui-même plusieurs secondes.
 
 import type { Locator, Page } from '@playwright/test';
-import { syntheticChangeSet } from '../cobol/synthetic.ts';
+import { syntheticChangeSet } from '../cobol/volume.ts';
 import { expect, test } from './fixtures.ts';
 
 /** Un défilement rapide : un écran par frame, pendant 240 frames (4 s à 60 images par seconde). */
