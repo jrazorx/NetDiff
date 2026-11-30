@@ -3,10 +3,13 @@
 // 2. la base reconstituée en est tirée ;
 // 3. le diff affiché est un diff ligne à ligne direct de la base reconstituée vers l'Après n.
 // Une chaîne incomplète s'arrête au dernier change set complet.
+// Les contrôles de saisie portent sur toute la chaîne, partie incomplète comprise.
 
 import { lexSource } from '../cobol-lexer';
-import { KeyTable, type PreparedText } from './diff-side';
+import { ChainStates, countOnes, splitLines, stateIndex } from './chain-states';
+import { KeyTable } from './diff-side';
 import type { Alert, Chain, ChangeSet, ComparisonOptions, IncompleteChain, NetDiff, Overlap, ThirdPartyGap } from './index';
+import { inputAlerts } from './input-checks';
 import { diffPrepared, differencesOf, sameIds, type LineChanges } from './line-diff';
 import { NO_TOGGLES } from './line-key';
 import { linePairs } from './line-pairs';
@@ -20,12 +23,10 @@ export function computeNetDiff(chain: Chain, options: ComparisonOptions = NO_TOG
   while (complete < changeSets.length && isComplete(changeSets[complete]!)) complete++;
 
   // Une seule table, donc une seule clé de comparaison, pour tout le calcul (ADR-0003).
-  const table = new KeyTable(options);
-  const net = complete > 0 ? attributedNetDiff(changeSets.slice(0, complete) as CompleteChangeSet[], table) : null;
+  const states = new ChainStates(chain, new KeyTable(options));
+  const net = complete > 0 ? attributedNetDiff(changeSets.slice(0, complete) as CompleteChangeSet[], states) : null;
   const thirdPartyGaps: (ThirdPartyGap | null)[] = net ? [...net.thirdPartyGaps] : [];
-  for (let gap = Math.max(complete, 1); gap < changeSets.length; gap++) {
-    thirdPartyGaps.push(gapOutsideNetDiff(gap, changeSets[gap - 1]!.after, changeSets[gap]!.before, table, net));
-  }
+  for (let gap = Math.max(complete, 1); gap < changeSets.length; gap++) thirdPartyGaps.push(gapOutsideNetDiff(gap, states));
   const reconstructedBase = net?.reconstructedBase ?? [];
   const after = net?.after ?? [];
   const differences = net?.differences ?? [];
@@ -36,7 +37,7 @@ export function computeNetDiff(chain: Chain, options: ComparisonOptions = NO_TOG
     differences,
     thirdPartyGaps,
     overlaps: net?.overlaps ?? [],
-    alerts: net?.alerts ?? [],
+    alerts: inChainOrder([...(net?.alerts ?? []), ...inputAlerts(states)]),
     incomplete: complete < changeSets.length ? incompleteChain(complete + 1) : null,
     tokens,
     pairs: linePairs(
@@ -47,6 +48,11 @@ export function computeNetDiff(chain: Chain, options: ComparisonOptions = NO_TOG
     ),
     names: changeSets.map(({ before, after }) => ({ before: nameOf(before), after: nameOf(after) })),
   };
+}
+
+/** Les alertes dans l'ordre de la chaîne : celui du premier état de chacune. */
+function inChainOrder(alerts: Alert[]): Alert[] {
+  return alerts.sort((a, b) => stateIndex(a.states[0]!) - stateIndex(b.states[0]!));
 }
 
 function nameOf(text: string | undefined): string | null {
@@ -74,19 +80,21 @@ interface AttributedNetDiff {
   readonly overlaps: readonly Overlap[];
   readonly thirdPartyGaps: readonly ThirdPartyGap[];
   readonly alerts: readonly Alert[];
-  /** L'Après du dernier change set, préparé, et son texte. */
-  readonly lastAfter: PreparedText;
-  readonly lastAfterText: string;
 }
 
-/** Le diff net d'une chaîne complète d'au moins un change set. */
-function attributedNetDiff(changeSets: readonly CompleteChangeSet[], table: KeyTable): AttributedNetDiff {
-  const states = changeSets.flatMap((changeSet) => [changeSet.before, changeSet.after]);
-  let lines = splitLines(states[0]!);
+/**
+ * Le diff net d'une chaîne complète d'au moins un change set : les premiers change sets de `states`.
+ * Chaque état y est préparé, et le diff de chaque transition retenu.
+ */
+function attributedNetDiff(changeSets: readonly CompleteChangeSet[], states: ChainStates): AttributedNetDiff {
+  const { table } = states;
+  const texts = changeSets.flatMap((changeSet) => [changeSet.before, changeSet.after]);
+  let lines = splitLines(texts[0]!);
   let current = table.prepare(lines);
+  states.remember(0, current);
   const weave = new Weave(current.ids, lines);
   const overlaps = new OverlapDetector(weave);
-  const last = states.length - 1;
+  const last = texts.length - 1;
   const thirdPartyGaps: ThirdPartyGap[] = [];
   const alerts: Alert[] = [];
   // L'Avant du dernier change set, et son diff vers l'Après.
@@ -96,9 +104,11 @@ function attributedNetDiff(changeSets: readonly CompleteChangeSet[], table: KeyT
   for (let transition = 1; transition <= last; transition++) {
     // Un texte identique au précédent (un Après et l'Avant suivant, ou un change set vide) n'est ni
     // découpé ni préparé une seconde fois : on garde celui du précédent, et rien ne change.
-    const identical = states[transition] === states[transition - 1];
-    const next = identical ? current : table.prepare((lines = splitLines(states[transition]!)));
+    const identical = texts[transition] === texts[transition - 1];
+    const next = identical ? current : table.prepare((lines = splitLines(texts[transition]!)));
+    states.remember(transition, next);
     const changes = identical ? unchanged(current.ids.length) : diffPrepared(current, next, table.size);
+    states.rememberSize(transition - 1, transition, changes);
     if (transition === last) {
       lastBefore = current;
       lastChanges = changes;
@@ -128,24 +138,14 @@ function attributedNetDiff(changeSets: readonly CompleteChangeSet[], table: KeyT
     overlaps: overlaps.overlaps(base.weaveLines, differences),
     thirdPartyGaps,
     alerts,
-    lastAfter: current,
-    lastAfterText: states[last]!,
   };
 }
 
 /** Un écart tiers hors de la partie complète de la chaîne : connu si ses deux textes sont collés. */
-function gapOutsideNetDiff(
-  gap: number,
-  after: string | undefined,
-  before: string | undefined,
-  table: KeyTable,
-  net: AttributedNetDiff | null,
-): ThirdPartyGap | null {
-  if (after === undefined || before === undefined) return null;
-  const prepare = (text: string) => (net && text === net.lastAfterText ? net.lastAfter : table.prepare(splitLines(text)));
-  const afterText = prepare(after);
-  const beforeText = before === after ? afterText : prepare(before);
-  return thirdPartyGap(gap, diffPrepared(afterText, beforeText, table.size));
+function gapOutsideNetDiff(gap: number, states: ChainStates): ThirdPartyGap | null {
+  const after = 2 * gap - 1;
+  if (states.text(after) === undefined || states.text(after + 1) === undefined) return null;
+  return thirdPartyGap(gap, states.diff(after, after + 1));
 }
 
 function incompleteChain(changeSet: number): IncompleteChain {
@@ -170,12 +170,6 @@ function thirdPartyGap(afterChangeSet: number, changes: LineChanges): ThirdParty
   return { afterChangeSet, added, removed, connected, summary, differences: differencesOf(changes.removed, changes.added) };
 }
 
-function countOnes(flags: Uint8Array): number {
-  let count = 0;
-  for (let i = 0; i < flags.length; i++) count += flags[i]!;
-  return count;
-}
-
 function movedWorkItemCodeAlert(gap: number, lines: number, reattributed: number): Alert {
   const repeated = lines - reattributed;
   const message =
@@ -183,7 +177,7 @@ function movedWorkItemCodeAlert(gap: number, lines: number, reattributed: number
     (repeated > 0
       ? ` : ${count(repeated, 'ligne répétée', 'lignes répétées')} dans la source, montrée${repeated > 1 ? 's' : ''} comme du contexte tiers`
       : '');
-  return { kind: 'moved-work-item-code', gap, lines, reattributed, message };
+  return { kind: 'moved-work-item-code', gap, lines, reattributed, states: [{ changeSet: gap + 1, side: 'before' }], message };
 }
 
 function count(n: number, one: string, many = `${one}s`): string {
@@ -221,11 +215,4 @@ function reconstructedBase(weave: Weave, lastChangeSet: number): { lines: string
     weaveLines.push(line);
   }
   return { lines, ids: Int32Array.from(ids), weaveLines: Int32Array.from(weaveLines) };
-}
-
-/** Les lignes d'un texte collé, sans leurs fins de ligne CRLF ou LF ; une fin de ligne finale n'ajoute pas de ligne. */
-export function splitLines(text: string): string[] {
-  const lines = text.split(/\r?\n/);
-  if (lines.at(-1) === '') lines.pop();
-  return lines;
 }

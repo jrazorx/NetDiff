@@ -77,7 +77,10 @@ export interface NetDiff {
    * tiers ont touché les mêmes lignes. Leur nombre est celui de la source.
    */
   readonly overlaps: readonly Overlap[];
-  /** Les alertes sur la chaîne, dans l'ordre de la chaîne. */
+  /**
+   * Les alertes sur la chaîne, toutes non bloquantes : les alertes de saisie, sur toute la chaîne (partie
+   * incomplète comprise), et l'alerte de code déplacé. Dans l'ordre de la chaîne, celui de leur premier état.
+   */
   readonly alerts: readonly Alert[];
   /** La note de chaîne incomplète, null si la chaîne est complète. */
   readonly incomplete: IncompleteChain | null;
@@ -238,8 +241,119 @@ export interface OverlapEvent {
   readonly replacement: readonly string[];
 }
 
-/** Une alerte non bloquante sur la chaîne d'une source. */
-export type Alert = MovedWorkItemCodeAlert;
+/** Un état de la chaîne : l'Avant ou l'Après d'un change set, numéroté à partir de 1. */
+export interface ChainState {
+  readonly changeSet: number;
+  readonly side: 'before' | 'after';
+}
+
+/** Une alerte non bloquante sur la chaîne d'une source : l'alerte de code déplacé, ou une alerte de saisie. */
+export type Alert = MovedWorkItemCodeAlert | InputAlert;
+
+/** Une alerte de saisie : une erreur de saisie probable, signalée sans jamais bloquer le calcul. */
+export type InputAlert =
+  | InvertedPairAlert
+  | ChangeSetsOutOfOrderAlert
+  | EmptyChangeSetAlert
+  | LowResemblanceAlert
+  | ShiftedCopyAlert
+  | BeyondColumn72Alert
+  | UnexpectedCharactersAlert;
+
+/**
+ * Un Avant qui ressemble trop peu à l'Après précédent : collé dans la mauvaise source, ou un change set
+ * oublié ? La page ne la montre pas quand l'un des deux textes porte déjà un autre nom que la source.
+ */
+export interface LowResemblanceAlert {
+  readonly kind: 'low-resemblance';
+  /** Le change set de l'Avant en cause, à partir de 2. */
+  readonly changeSet: number;
+  /** La part des lignes des deux textes qui se correspondent dans leur diff, de 0 à 1. */
+  readonly resemblance: number;
+  readonly states: readonly ChainState[];
+  readonly message: string;
+}
+
+/**
+ * Un texte collé dont les commentaires ont surtout leur `*` en colonne 1 au lieu de 7 : une copie commencée
+ * en colonne 7, dont toutes les colonnes comparées sont décalées.
+ */
+export interface ShiftedCopyAlert {
+  readonly kind: 'shifted-copy';
+  readonly state: ChainState;
+  /** Les commentaires décalés. */
+  readonly comments: TextLines;
+  readonly states: readonly ChainState[];
+  readonly message: string;
+}
+
+/** Des lignes d'un texte collé : leur nombre, et la première, numérotée à partir de 1 (0 s'il n'y en a pas). */
+export interface TextLines {
+  readonly lines: number;
+  readonly firstLine: number;
+}
+
+/**
+ * Un texte collé qui contient des tabulations ou des espaces insécables (U+00A0) : une copie qui n'est pas
+ * celle du comparateur RDz. Ils restent des différences : on ne les normalise pas en silence.
+ */
+export interface UnexpectedCharactersAlert {
+  readonly kind: 'unexpected-characters';
+  readonly state: ChainState;
+  readonly tabs: TextLines;
+  readonly nonBreakingSpaces: TextLines;
+  readonly states: readonly ChainState[];
+  readonly message: string;
+}
+
+/** Un texte collé dont des lignes ont du texte au-delà de la colonne 72, que la comparaison ignore. */
+export interface BeyondColumn72Alert {
+  readonly kind: 'beyond-column-72';
+  /** L'état dont le texte est en cause. */
+  readonly state: ChainState;
+  /** Le nombre de ces lignes, et la première, numérotée à partir de 1. */
+  readonly lines: number;
+  readonly firstLine: number;
+  readonly states: readonly ChainState[];
+  readonly message: string;
+}
+
+/**
+ * Un change set dont l'Avant et l'Après semblent collés à l'envers : les échanger rendrait les écarts tiers
+ * voisins beaucoup plus petits. Ou un change set qui défait un écart tiers. La page propose « Échanger
+ * Avant et Après ».
+ */
+export interface InvertedPairAlert {
+  readonly kind: 'inverted-pair';
+  readonly changeSet: number;
+  /** La taille des écarts tiers voisins (lignes ajoutées et supprimées), telle quelle et après l'échange. */
+  readonly gapLines: number;
+  readonly swappedGapLines: number;
+  readonly states: readonly ChainState[];
+  readonly message: string;
+}
+
+/**
+ * Deux change sets consécutifs qui semblent collés dans le désordre : les échanger rendrait les écarts
+ * tiers voisins beaucoup plus petits. La page propose « Échanger les change sets i et j ».
+ */
+export interface ChangeSetsOutOfOrderAlert {
+  readonly kind: 'change-sets-out-of-order';
+  readonly changeSets: readonly [number, number];
+  readonly gapLines: number;
+  readonly swappedGapLines: number;
+  readonly states: readonly ChainState[];
+  readonly message: string;
+}
+
+/** Un change set dont l'Avant et l'Après ont les mêmes clés de comparaison : le même texte collé deux fois ? */
+export interface EmptyChangeSetAlert {
+  readonly kind: 'empty-change-set';
+  readonly changeSet: number;
+  /** Les états qu'elle concerne : le point orange de la frise. */
+  readonly states: readonly ChainState[];
+  readonly message: string;
+}
 
 /**
  * Un écart tiers a supprimé des lignes du Work Item et réinséré à l'identique ailleurs : « code du
@@ -254,6 +368,8 @@ export interface MovedWorkItemCodeAlert {
   readonly lines: number;
   /** Celles qui restent attribuées au Work Item. */
   readonly reattributed: number;
+  /** L'Avant qui suit l'écart tiers, où le code apparaît déplacé : le point orange de la frise. */
+  readonly states: readonly ChainState[];
   readonly message: string;
 }
 
@@ -263,4 +379,5 @@ export interface MovedWorkItemCodeAlert {
  * note de chaîne incomplète, selon les options de comparaison (toggles désactivés si elles sont absentes).
  * `splitLines` : le découpage d'un texte collé en lignes, auquel renvoient les plages de lignes du résultat.
  */
-export { computeNetDiff, splitLines } from './chain';
+export { computeNetDiff } from './chain';
+export { splitLines } from './chain-states';

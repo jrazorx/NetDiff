@@ -288,8 +288,15 @@ describe('H. code déplacé', () => {
       zoneB('DISPLAY WS-ERR'),
     ]);
     expect(changes(result)).toEqual(['+DISPLAY WS-ERR WS-CODE', '-GOBACK', '+STOP RUN', '-DISPLAY WS-ERR']);
+    // Le point orange de l'alerte se pose sur l'Avant 2, où le code apparaît déplacé.
     expect(result.alerts).toEqual([
-      expect.objectContaining({ kind: 'moved-work-item-code', gap: 1, lines: 1, reattributed: 1 }),
+      expect.objectContaining({
+        kind: 'moved-work-item-code',
+        gap: 1,
+        lines: 1,
+        reattributed: 1,
+        states: [{ changeSet: 2, side: 'before' }],
+      }),
     ]);
     expect(result.alerts[0]!.message).toMatch(/code du Work Item déplacé par un tiers/i);
   });

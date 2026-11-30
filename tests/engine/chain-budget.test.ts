@@ -67,6 +67,24 @@ describe(`budget : ${CHANGE_SETS} change sets sur ${LINES} lignes en moins de 2 
     expect(ms).toBeLessThan(BUDGET_MS);
   });
 
+  test('N1 collée avec une paire inversée et deux change sets dans le désordre : les contrôles de saisie les signalent', () => {
+    const random = seededRandom(27);
+    const { chain } = chainOf(random, (lines) => editProgram(random, lines, 200));
+    const changeSets = [...chain.changeSets];
+    changeSets[2] = { before: changeSets[2]!.after, after: changeSets[2]!.before };
+    [changeSets[6], changeSets[7]] = [changeSets[7]!, changeSets[6]!];
+
+    const { result, ms } = timed({ changeSets });
+
+    // Le programme synthétique, très répétitif, a aussi du code du Work Item déplacé par un tiers.
+    const swaps = result.alerts.filter((alert) => alert.kind === 'inverted-pair' || alert.kind === 'change-sets-out-of-order');
+    expect(swaps).toEqual([
+      expect.objectContaining({ kind: 'inverted-pair', changeSet: 3 }),
+      expect.objectContaining({ kind: 'change-sets-out-of-order', changeSets: [7, 8] }),
+    ]);
+    expect(ms).toBeLessThan(BUDGET_MS);
+  });
+
   test('N1 avec « Ignorer les espaces » et « Ignorer la casse », sur une source dont presque chaque ligne porte un littéral', () => {
     const random = seededRandom(26);
     // Chaque ligne distincte reçoit sa clé de comparaison, et chaque littéral se repère à l'analyseur lexical.
