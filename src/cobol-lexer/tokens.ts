@@ -4,6 +4,10 @@
 /**
  * Les catégories de jetons, union fermée. L'ordre fixe le code de chaque catégorie dans `SourceTokens` :
  * une catégorie nouvelle (les blocs `EXEC`, par exemple) s'ajoute à la fin.
+ *
+ * La colonne 7 est toujours un jeton à elle seule : `indicator`, `debug-indicator`, `comment`, ou
+ * `directive` quand une directive y commence. Un mot qui porte des marqueurs :XXXXXX: est une suite de
+ * jetons collés (`word` ou `paragraph-name`, et `copy-tag`), sans blanc entre eux.
  */
 export const TOKEN_KINDS = [
   /** Colonnes 1 à 6 : zone de séquence, n'importe quel caractère. */
