@@ -21,8 +21,13 @@
   }
 
   let { source = $bindable(), gaps, chain, computing }: Props = $props();
-  /** L'écart tiers dont le diff est ouvert. */
-  let openGap = $state.raw<ThirdPartyGap | null>(null);
+  /** L'écart tiers dont le diff est ouvert, avec la chaîne de son calcul : un calcul suivant n'y change rien. */
+  let openGap = $state.raw<{ gap: ThirdPartyGap; chain: Chain } | null>(null);
+
+  function showGap(index: number) {
+    const gap = gaps[index];
+    if (gap) openGap = { gap, chain };
+  }
   let notice = $state('');
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -60,10 +65,10 @@
 
 <svelte:window ondragover={refuseDrop} ondrop={refuseDrop} />
 
-<Timeline {source} {gaps} {computing} onStep={(step) => (source = goTo(source, step))} onGap={(index) => (openGap = gaps[index] ?? null)} />
+<Timeline {source} {gaps} {computing} onStep={(step) => (source = goTo(source, step))} onGap={showGap} />
 
 {#if openGap}
-  <GapDialog gap={openGap} {chain} onClose={() => (openGap = null)} />
+  <GapDialog gap={openGap.gap} chain={openGap.chain} onClose={() => (openGap = null)} />
 {/if}
 
 {#if source.step !== 'net'}

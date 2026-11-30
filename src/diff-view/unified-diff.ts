@@ -36,7 +36,8 @@ function contextsTouch(previous: Difference, next: Difference): boolean {
 function hunk(base: readonly string[], after: readonly string[], differences: readonly Difference[]): string[] {
   const first = differences[0]!;
   const last = differences.at(-1)!;
-  // Hors des différences, les lignes se correspondent une à une : le contexte est le même des deux côtés.
+  // Hors des différences, les lignes se correspondent une à une : le contexte est le même des deux côtés,
+  // aux espaces et à la casse près quand un toggle les ignore. On copie alors celui de l'Après.
   const before = Math.min(CONTEXT_LINES, first.base.start);
   const following = Math.min(CONTEXT_LINES, base.length - last.base.end);
   const baseStart = first.base.start - before;

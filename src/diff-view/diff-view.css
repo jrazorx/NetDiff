@@ -348,3 +348,50 @@
 .diff-marker.modification {
   --kind: var(--modification);
 }
+
+/* Coloration COBOL (syntax.ts) : une classe par catégorie de jeton, sur la cellule de code quand toute la
+   ligne est d'une seule couleur, sur un <span> sinon. Les noms de données gardent la couleur du code. */
+.syn-keyword {
+  color: var(--syntax-keyword);
+}
+
+.syn-string {
+  color: var(--syntax-string);
+}
+
+.syn-number,
+.syn-picture {
+  color: var(--syntax-number);
+}
+
+.syn-level {
+  color: var(--syntax-level);
+}
+
+.syn-name {
+  color: var(--syntax-name);
+}
+
+.syn-comment {
+  font-style: italic;
+  color: var(--syntax-comment);
+}
+
+.syn-copy-tag {
+  font-style: italic;
+  color: var(--syntax-copy-tag);
+}
+
+.syn-pseudo-text {
+  color: var(--syntax-pseudo-text);
+}
+
+.syn-directive {
+  color: var(--syntax-directive);
+}
+
+/* Le D d'une ligne de débogage compilée comme du code. */
+.syn-debug {
+  font-weight: 700;
+  color: var(--syntax-directive);
+}

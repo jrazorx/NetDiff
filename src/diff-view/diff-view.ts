@@ -15,11 +15,11 @@ import { step } from './navigation';
 import { Ribbon } from './ribbon';
 import { shortcut } from './shortcuts';
 import { ROW_HEIGHT, renderSideBySide, type RenderedDiff } from './side-by-side';
-import { markerTitle, NET_DIFF_SIDES, type Sides } from './texts';
+import { markerTitle, NET_DIFF_SIDE_NAMES, type SideNames } from './texts';
 import { renderUnified } from './unified';
 
 export type { ViewKind } from './display-items';
-export type { Sides } from './texts';
+export type { SideNames } from './texts';
 
 export interface DiffViewOptions {
   /** La vue affichée : côte à côte par défaut. */
@@ -31,7 +31,7 @@ export interface DiffViewOptions {
   /** Un avis passager à montrer au relecteur, par exemple quand la navigation fait le tour. */
   readonly onNotice?: (message: string) => void;
   /** Le nom des deux côtés dans les textes : la base et l'Après du diff net par défaut. */
-  readonly sides?: Sides;
+  readonly sideNames?: SideNames;
 }
 
 export interface DiffView {
@@ -45,19 +45,19 @@ export interface DiffView {
   destroy(): void;
 }
 
-const RENDERERS: Record<ViewKind, (netDiff: NetDiff, items: readonly DisplayItem[], sides: Sides) => RenderedDiff> = {
+const RENDERERS: Record<ViewKind, (netDiff: NetDiff, items: readonly DisplayItem[], names: SideNames) => RenderedDiff> = {
   'side-by-side': renderSideBySide,
   unified: renderUnified,
 };
 
 export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options: DiffViewOptions = {}): DiffView {
   let viewKind = options.viewKind ?? 'side-by-side';
-  const sides = options.sides ?? NET_DIFF_SIDES;
-  let { root, differences, folds, layout } = RENDERERS[viewKind](netDiff, displayItems(netDiff, viewKind), sides);
+  const names = options.sideNames ?? NET_DIFF_SIDE_NAMES;
+  let { root, differences, folds, layout } = RENDERERS[viewKind](netDiff, displayItems(netDiff, viewKind), names);
   const scroller = element('div', 'diff-scroller');
   scroller.append(root);
   const ribbon = new Ribbon(
-    netDiff.differences.map(({ kind }, index) => ({ className: kind, title: markerTitle(netDiff.differences, index, sides) })),
+    netDiff.differences.map(({ kind }, index) => ({ className: kind, title: markerTitle(netDiff.differences, index, names) })),
     (index) => pick(index),
     (fraction) => jump(fraction),
   );
@@ -180,7 +180,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
       const top = layout.locate(scroller.scrollTop / ROW_HEIGHT);
       viewKind = next;
       hover(null);
-      ({ root, differences, folds, layout } = RENDERERS[viewKind](netDiff, displayItems(netDiff, viewKind), sides));
+      ({ root, differences, folds, layout } = RENDERERS[viewKind](netDiff, displayItems(netDiff, viewKind), names));
       indexElements();
       scroller.replaceChildren(root);
       unfolded.forEach((isUnfolded, index) => isUnfolded && setFolded(index, false));

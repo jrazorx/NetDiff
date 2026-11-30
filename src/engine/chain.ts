@@ -4,17 +4,20 @@
 // 3. le diff affiché est un diff ligne à ligne direct de la base reconstituée vers l'Après n.
 // Une chaîne incomplète s'arrête au dernier change set complet.
 
+import { lexSource } from '../cobol-lexer';
 import { KeyTable, type PreparedText } from './diff-side';
-import type { Alert, Chain, ChangeSet, IncompleteChain, NetDiff, ThirdPartyGap } from './index';
+import type { Alert, Chain, ChangeSet, ComparisonOptions, IncompleteChain, NetDiff, ThirdPartyGap } from './index';
 import { diffPrepared, differencesOf, sameIds, type LineChanges } from './line-diff';
+import { NO_TOGGLES } from './line-key';
 import { ALIVE, BEFORE_1, changeSetOf, isWorkItem, Weave } from './weave';
 
-export function computeNetDiff(chain: Chain): NetDiff {
+export function computeNetDiff(chain: Chain, options: ComparisonOptions = NO_TOGGLES): NetDiff {
   const { changeSets } = chain;
   let complete = 0;
   while (complete < changeSets.length && isComplete(changeSets[complete]!)) complete++;
 
-  const table = new KeyTable();
+  // Une seule table, donc une seule clé de comparaison, pour tout le calcul (ADR-0003).
+  const table = new KeyTable(options);
   const net = complete > 0 ? attributedNetDiff(changeSets.slice(0, complete) as CompleteChangeSet[], table) : null;
   const thirdPartyGaps: (ThirdPartyGap | null)[] = net ? [...net.thirdPartyGaps] : [];
   for (let gap = Math.max(complete, 1); gap < changeSets.length; gap++) {
@@ -27,7 +30,13 @@ export function computeNetDiff(chain: Chain): NetDiff {
     thirdPartyGaps,
     alerts: net?.alerts ?? [],
     incomplete: complete < changeSets.length ? incompleteChain(complete + 1) : null,
+    tokens: tokensOf(net?.reconstructedBase ?? [], net?.after ?? []),
   };
+}
+
+/** Les jetons de coloration des deux côtés affichés, chacun analysé sur son propre texte. */
+function tokensOf(reconstructedBase: readonly string[], after: readonly string[]): NetDiff['tokens'] {
+  return { reconstructedBase: lexSource(reconstructedBase), after: lexSource(after) };
 }
 
 interface CompleteChangeSet {

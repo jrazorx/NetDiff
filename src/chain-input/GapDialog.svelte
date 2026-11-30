@@ -1,10 +1,12 @@
 <!--
   Le diff d'un écart tiers, ouvert d'un clic sur son badge : l'Après d'un change set à gauche, l'Avant
   du suivant à droite, dans la vue du diff (mountDiffView), avec ses replis, son ruban et ses raccourcis.
+  Les deux textes sont colorés par l'analyseur lexical COBOL, à l'ouverture.
 -->
 <script lang="ts">
   import type { Attachment } from 'svelte/attachments';
-  import { mountDiffView, type Sides } from '../diff-view/diff-view';
+  import { lexSource } from '../cobol-lexer';
+  import { mountDiffView, type SideNames } from '../diff-view/diff-view';
   import { describeSelection } from '../diff-view/texts';
   import { splitLines, type Chain, type NetDiff, type ThirdPartyGap } from '../engine';
   import Dialog from './Dialog.svelte';
@@ -20,22 +22,27 @@
   let selection = $state<number | null>(null);
 
   const changeSet = $derived(gap.afterChangeSet);
-  const sides: Sides = $derived({
+  const names: SideNames = $derived({
     base: { name: `Après ${changeSet}`, of: `de l'Après ${changeSet}` },
     after: { name: `Avant ${changeSet + 1}`, of: `de l'Avant ${changeSet + 1}` },
   });
   // Le diff de l'écart, présenté comme un diff net : l'Après à la place de la base, l'Avant suivant à la place de l'Après.
-  const shown: NetDiff = $derived({
-    reconstructedBase: splitLines(chain.changeSets[changeSet - 1]?.after ?? ''),
-    after: splitLines(chain.changeSets[changeSet]?.before ?? ''),
-    differences: gap.differences,
-    thirdPartyGaps: [],
-    alerts: [],
-    incomplete: null,
+  const shown: NetDiff = $derived.by(() => {
+    const reconstructedBase = splitLines(chain.changeSets[changeSet - 1]?.after ?? '');
+    const after = splitLines(chain.changeSets[changeSet]?.before ?? '');
+    return {
+      reconstructedBase,
+      after,
+      differences: gap.differences,
+      thirdPartyGaps: [],
+      alerts: [],
+      incomplete: null,
+      tokens: { reconstructedBase: lexSource(reconstructedBase), after: lexSource(after) },
+    };
   });
 
   const diffView: Attachment<HTMLElement> = (container) => {
-    const view = mountDiffView(container, shown, { sides, onSelect: (index) => (selection = index) });
+    const view = mountDiffView(container, shown, { sideNames: names, onSelect: (index) => (selection = index) });
     return () => view.destroy();
   };
 </script>
@@ -45,10 +52,10 @@
     Ce que les autres Work Items ont changé entre l'Après {changeSet} et l'Avant {changeSet + 1} :
     <span class="badge">{gap.summary}</span>
   </p>
-  <p class="selection" aria-live="polite">{describeSelection(shown, selection, sides)}</p>
+  <p class="selection" aria-live="polite">{describeSelection(shown, selection, names)}</p>
   <div class="columns" aria-hidden="true">
-    <span>{sides.base.name}</span>
-    <span>{sides.after.name}</span>
+    <span>{names.base.name}</span>
+    <span>{names.after.name}</span>
   </div>
   <div class="view" {@attach diffView}></div>
 </Dialog>

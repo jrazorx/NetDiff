@@ -10,13 +10,13 @@
 
 import type { NetDiff } from '../engine';
 import type { DisplayItem, Row } from './display-items';
-import { element, fill, renderDocument, type RenderedDiff } from './side-by-side';
-import { NET_DIFF_SIDES } from './texts';
+import { element, fill, renderDocument, sides, type RenderedDiff, type Side } from './side-by-side';
+import { NET_DIFF_SIDE_NAMES } from './texts';
 import './unified.css';
 
-export function renderUnified(netDiff: NetDiff, items: readonly DisplayItem[], sides = NET_DIFF_SIDES): RenderedDiff {
+export function renderUnified(netDiff: NetDiff, items: readonly DisplayItem[], names = NET_DIFF_SIDE_NAMES): RenderedDiff {
   const rows = new RowBuilder(netDiff);
-  return renderDocument(netDiff, items, sides, {
+  return renderDocument(netDiff, items, names, {
     className: 'diff-doc unified',
     codeColumns: 1,
     unchanged: (item, k) => rows.unchanged(item.base + k, item.after + k),
@@ -26,13 +26,12 @@ export function renderUnified(netDiff: NetDiff, items: readonly DisplayItem[], s
 
 /** Fabrique les rangées en clonant un modèle : numéro de la base, numéro de l'Après, code. */
 class RowBuilder {
-  readonly #base: readonly string[];
-  readonly #after: readonly string[];
+  readonly #base: Side;
+  readonly #after: Side;
   readonly #template: HTMLElement;
 
-  constructor({ reconstructedBase, after }: NetDiff) {
-    this.#base = reconstructedBase;
-    this.#after = after;
+  constructor(netDiff: NetDiff) {
+    ({ base: this.#base, after: this.#after } = sides(netDiff));
     this.#template = element('div', 'diff-row');
     this.#template.append(element('span', 'number base'), element('span', 'number after'), element('span', 'code'));
   }

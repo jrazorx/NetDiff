@@ -1,6 +1,6 @@
 // La vue côte à côte : base reconstituée à gauche, Après à droite, sur des rangées alignées.
 // Construite avec createElement et textContent, jamais innerHTML : le code collé n'est jamais
-// interprété comme HTML.
+// interprété comme HTML. Le code est coloré d'après les jetons de l'analyseur lexical COBOL (syntax.ts).
 //
 // Le document :
 //   div.diff-doc                         largeur fixée (colonnes 7 à 72, numéros, marge, gouttière)
@@ -17,10 +17,12 @@
 // La vue unifiée (unified.ts) construit son document avec la même charpente : renderDocument, les
 // tranches, les zones repliées, et fill pour chaque ligne.
 
+import type { SourceTokens } from '../cobol-lexer';
 import type { NetDiff } from '../engine';
 import type { DifferenceItem, DisplayItem, Row, UnchangedItem } from './display-items';
 import { Layout } from './layout';
-import { describeDifference, foldLabel, NET_DIFF_SIDES, type Sides } from './texts';
+import { fillCode } from './syntax';
+import { describeDifference, foldLabel, NET_DIFF_SIDE_NAMES, type SideNames } from './texts';
 
 /** La hauteur de toutes les rangées, en pixels : zones repliées et différences comprises. */
 export const ROW_HEIGHT = 20;
@@ -45,9 +47,9 @@ export interface RenderedDiff {
   readonly layout: Layout;
 }
 
-export function renderSideBySide(netDiff: NetDiff, items: readonly DisplayItem[], sides = NET_DIFF_SIDES): RenderedDiff {
+export function renderSideBySide(netDiff: NetDiff, items: readonly DisplayItem[], names = NET_DIFF_SIDE_NAMES): RenderedDiff {
   const rows = new RowBuilder(netDiff);
-  return renderDocument(netDiff, items, sides, {
+  return renderDocument(netDiff, items, names, {
     className: 'diff-doc',
     codeColumns: 2,
     unchanged: (item, k) => rows.unchanged(item, k),
@@ -69,7 +71,7 @@ export interface Presentation {
 }
 
 /** Le document d'une vue : ses zones inchangées, visibles ou repliées, et ses différences, dans l'ordre. */
-export function renderDocument(netDiff: NetDiff, items: readonly DisplayItem[], sides: Sides, presentation: Presentation): RenderedDiff {
+export function renderDocument(netDiff: NetDiff, items: readonly DisplayItem[], names: SideNames, presentation: Presentation): RenderedDiff {
   const root = element('div', presentation.className);
   const differences: HTMLElement[] = [];
   const folds: Fold[] = [];
@@ -77,11 +79,11 @@ export function renderDocument(netDiff: NetDiff, items: readonly DisplayItem[], 
   root.append(guides(presentation.codeColumns));
   for (const item of items) {
     if (item.kind === 'difference') {
-      const difference = differenceElement(netDiff, item, sides, presentation);
+      const difference = differenceElement(netDiff, item, names, presentation);
       differences.push(difference);
       root.append(difference);
     } else if (item.folded) {
-      const fold = foldElements(item, sides, presentation);
+      const fold = foldElements(item, names, presentation);
       folds.push(fold);
       root.append(fold.bar, fold.body);
     } else {
@@ -93,19 +95,19 @@ export function renderDocument(netDiff: NetDiff, items: readonly DisplayItem[], 
   return { root, differences, folds, layout: new Layout(items, (item) => item.rows.length) };
 }
 
-function differenceElement(netDiff: NetDiff, item: DifferenceItem, sides: Sides, presentation: Presentation): HTMLElement {
+function differenceElement(netDiff: NetDiff, item: DifferenceItem, names: SideNames, presentation: Presentation): HTMLElement {
   const difference = element('div', `diff-difference ${item.difference.kind}`);
   difference.setAttribute('role', 'group');
-  difference.setAttribute('aria-label', describeDifference(netDiff.differences, item.index, sides));
+  difference.setAttribute('aria-label', describeDifference(netDiff.differences, item.index, names));
   appendSlices(difference, item.rows.length, (k) => presentation.row(item.rows[k]!));
   presentation.decorate?.(difference);
   return difference;
 }
 
-function foldElements(item: UnchangedItem, sides: Sides, presentation: Presentation): Fold {
+function foldElements(item: UnchangedItem, names: SideNames, presentation: Presentation): Fold {
   const bar = element('button', 'diff-fold');
   bar.type = 'button';
-  bar.textContent = foldLabel(item, sides);
+  bar.textContent = foldLabel(item, names);
   const body = element('div', 'diff-fold-body');
   body.hidden = 'until-found';
   appendSlices(body, item.length, (k) => presentation.unchanged(item, k));
@@ -132,15 +134,28 @@ function guides(codeColumns: number): HTMLElement {
   return guides;
 }
 
+/** Un côté du diff net affiché : ses lignes, et leurs jetons de coloration. */
+export interface Side {
+  readonly lines: readonly string[];
+  readonly tokens: SourceTokens;
+}
+
+/** Les deux côtés du diff net : la base reconstituée et l'Après. */
+export function sides({ reconstructedBase, after, tokens }: NetDiff): { base: Side; after: Side } {
+  return {
+    base: { lines: reconstructedBase, tokens: tokens.reconstructedBase },
+    after: { lines: after, tokens: tokens.after },
+  };
+}
+
 /** Fabrique les rangées en clonant un modèle, plus rapide que quatre createElement par rangée. */
 class RowBuilder {
-  readonly #base: readonly string[];
-  readonly #after: readonly string[];
+  readonly #base: Side;
+  readonly #after: Side;
   readonly #template: HTMLElement;
 
-  constructor({ reconstructedBase, after }: NetDiff) {
-    this.#base = reconstructedBase;
-    this.#after = after;
+  constructor(netDiff: NetDiff) {
+    ({ base: this.#base, after: this.#after } = sides(netDiff));
     this.#template = element('div', 'diff-row');
     this.#template.append(
       element('span', 'number base'),
@@ -166,8 +181,8 @@ class RowBuilder {
   }
 }
 
-/** Le numéro et le code d'une ligne, ou une ligne de remplissage. */
-export function fill(number: Element, code: Element, lines: readonly string[], index: number | null): void {
+/** Le numéro et le code coloré d'une ligne d'un côté, ou une ligne de remplissage. */
+export function fill(number: Element, code: Element, side: Side, index: number | null): void {
   if (index === null) {
     code.classList.add('filler');
     return;
@@ -175,8 +190,7 @@ export function fill(number: Element, code: Element, lines: readonly string[], i
   // Le numéro est affiché par CSS (attr()), comme sur GitHub : Ctrl+F ne le trouve pas, et ne déplie
   // donc pas une zone repliée parce qu'un numéro de ligne y ressemble au texte cherché.
   number.setAttribute('data-line', String(index + 1));
-  const text = visibleColumns(lines[index]!);
-  if (text) code.textContent = text;
+  fillCode(code, side.lines[index]!, side.tokens, index);
 }
 
 /** Les colonnes 7 à 72 d'une ligne, comptées en caractères. */

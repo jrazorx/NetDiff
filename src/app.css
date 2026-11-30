@@ -27,6 +27,17 @@
   --filler-b: #23272e;
   --guide: rgba(255, 255, 255, 0.07);
   --guide-72: rgba(255, 255, 255, 0.16);
+  /* Coloration COBOL : palette du prototype d'affichage, chaque couleur à 4,5:1 au moins sur les fonds du
+     diff, survolés et sélectionnés. Les commentaires sont en #a9b5c7 (spec). */
+  --syntax-keyword: #86b4ff;
+  --syntax-string: #f2b984;
+  --syntax-number: #7fd9c9;
+  --syntax-level: #e3c468;
+  --syntax-name: #ffd48c;
+  --syntax-comment: #a9b5c7;
+  --syntax-copy-tag: #f08fe0;
+  --syntax-pseudo-text: #d4a6ff;
+  --syntax-directive: #c9a6ff;
   /* Le curseur de l'ascenseur du diff : 3:1 sur sa piste (--panel-2). */
   --scrollbar-thumb: #666e7d;
   --scrollbar-thumb-hover: #8c95a5;
