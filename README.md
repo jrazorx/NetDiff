@@ -81,6 +81,7 @@ npm test             # moteur, scripts de build et workflows
 npm run build        # dist/ : index.html, netdiff.html, netdiff.html.sha256
 npm run test:build   # le fichier construit : fichier unique, CSP, aucune API d'envoi
 npm run test:e2e     # parcours Playwright dans Edge et Chrome
+npm run test:oracle  # hors CI : le diff ligne à ligne comparé à git diff --histogram (git 2.54 ou ultérieur)
 ```
 
 ## Licence

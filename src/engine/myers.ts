@@ -3,10 +3,10 @@
 //
 // On cherche un point du chemin d'édition en avançant à la fois depuis le début et depuis la fin de
 // la région, puis on recommence de part et d'autre de ce point. Les chemins qui sortent de la grille
-// sont écartés comme le fait diff-match-patch (Neil Fraser, Apache-2.0). Si les deux recherches ne se
-// rejoignent pas après `maxCost` modifications, on coupe au point le plus avancé, comme le fait xdiff
-// (« Enough is enough ») : le diff reste valide, il n'est plus forcément minimal, et le temps reste
-// borné même sur 50 000 lignes très répétitives entièrement réécrites.
+// sont écartés comme le fait diff-match-patch de Neil Fraser (© Google, Apache-2.0). Si les deux
+// recherches ne se rejoignent pas après `maxCost` modifications, on coupe au point le plus avancé,
+// comme le fait xdiff (« Enough is enough ») : le diff reste valide, il n'est plus forcément minimal,
+// et le temps reste borné même sur 50 000 lignes très répétitives entièrement réécrites.
 
 import type { DiffSide } from './diff-side';
 
