@@ -10,7 +10,7 @@
 
 import type { NetDiff } from '../engine';
 import type { DisplayItem, Row } from './display-items';
-import { element, fill, renderDocument, type RenderedDiff } from './side-by-side';
+import { element, fill, renderDocument, sides, type RenderedDiff, type Side } from './side-by-side';
 import './unified.css';
 
 export function renderUnified(netDiff: NetDiff, items: readonly DisplayItem[]): RenderedDiff {
@@ -25,13 +25,12 @@ export function renderUnified(netDiff: NetDiff, items: readonly DisplayItem[]): 
 
 /** Fabrique les rangées en clonant un modèle : numéro de la base, numéro de l'Après, code. */
 class RowBuilder {
-  readonly #base: readonly string[];
-  readonly #after: readonly string[];
+  readonly #base: Side;
+  readonly #after: Side;
   readonly #template: HTMLElement;
 
-  constructor({ reconstructedBase, after }: NetDiff) {
-    this.#base = reconstructedBase;
-    this.#after = after;
+  constructor(netDiff: NetDiff) {
+    ({ base: this.#base, after: this.#after } = sides(netDiff));
     this.#template = element('div', 'diff-row');
     this.#template.append(element('span', 'number base'), element('span', 'number after'), element('span', 'code'));
   }

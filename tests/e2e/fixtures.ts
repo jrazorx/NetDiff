@@ -254,18 +254,23 @@ export class NetDiffPage {
    * « ancestor revealing algorithm ») : il envoie `beforematch` à la zone, lui retire l'attribut `hidden`,
    * puis fait défiler jusqu'au texte. Playwright ne sait pas piloter la barre de recherche du navigateur,
    * et ni `window.find()` ni un fragment `#:~:text=` ne déplient la zone.
+   * Comme la recherche du navigateur, elle trouve un texte réparti sur plusieurs éléments en ligne (les
+   * `<span>` de la coloration), mais pas d'une ligne à l'autre.
    */
   async findInPage(text: string): Promise<void> {
     await this.diff.evaluate((root, text) => {
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        if (!node.textContent?.includes(text)) continue;
-        for (let element = node.parentElement; element; element = element.parentElement) {
+        // La ligne du nœud : son premier ancêtre qui n'est pas un élément en ligne.
+        let line = node.parentElement!;
+        while (line !== root && getComputedStyle(line).display === 'inline') line = line.parentElement!;
+        if (line === root || !line.textContent?.includes(text)) continue;
+        for (let element: HTMLElement | null = line; element; element = element.parentElement) {
           if (element.getAttribute('hidden') !== 'until-found') continue;
           element.dispatchEvent(new Event('beforematch', { bubbles: true }));
           element.removeAttribute('hidden');
         }
-        node.parentElement!.scrollIntoView({ block: 'center' });
+        line.scrollIntoView({ block: 'center' });
         return;
       }
       throw new Error(`Texte introuvable : ${text}`);
