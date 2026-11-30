@@ -6,8 +6,9 @@
 
 import { lexSource } from '../cobol-lexer';
 import { KeyTable, type PreparedText } from './diff-side';
-import type { Alert, Chain, ChangeSet, IncompleteChain, NetDiff, ThirdPartyGap } from './index';
+import type { Alert, Chain, ChangeSet, IncompleteChain, NetDiff, Overlap, ThirdPartyGap } from './index';
 import { diffPrepared, differencesOf, sameIds, type LineChanges } from './line-diff';
+import { OverlapDetector } from './overlaps';
 import { ALIVE, BEFORE_1, changeSetOf, isWorkItem, Weave } from './weave';
 
 export function computeNetDiff(chain: Chain): NetDiff {
@@ -26,6 +27,7 @@ export function computeNetDiff(chain: Chain): NetDiff {
     after: net?.after ?? [],
     differences: net?.differences ?? [],
     thirdPartyGaps,
+    overlaps: net?.overlaps ?? [],
     alerts: net?.alerts ?? [],
     incomplete: complete < changeSets.length ? incompleteChain(complete + 1) : null,
     tokens: tokensOf(net?.reconstructedBase ?? [], net?.after ?? []),
@@ -50,6 +52,7 @@ interface AttributedNetDiff {
   readonly reconstructedBase: readonly string[];
   readonly after: readonly string[];
   readonly differences: NetDiff['differences'];
+  readonly overlaps: readonly Overlap[];
   readonly thirdPartyGaps: readonly ThirdPartyGap[];
   readonly alerts: readonly Alert[];
   /** L'Après du dernier change set, préparé, et son texte. */
@@ -63,6 +66,7 @@ function attributedNetDiff(changeSets: readonly CompleteChangeSet[], table: KeyT
   let lines = splitLines(states[0]!);
   let current = table.prepare(lines);
   const weave = new Weave(current.ids, lines);
+  const overlaps = new OverlapDetector(weave);
   const last = states.length - 1;
   const thirdPartyGaps: ThirdPartyGap[] = [];
   const alerts: Alert[] = [];
@@ -82,7 +86,9 @@ function attributedNetDiff(changeSets: readonly CompleteChangeSet[], table: KeyT
     }
     if (!isWorkItem(transition)) thirdPartyGaps.push(thirdPartyGap(transition / 2, changes));
     if (!identical) {
+      const before = weave.alive;
       const moved = weave.apply(transition, changes, { ids: next.ids, lines }, table, transition < last);
+      overlaps.observe(transition, before, changes, weave.alive);
       if (moved.moved > 0) alerts.push(movedWorkItemCodeAlert(transition / 2, moved.moved, moved.reattributed));
     }
     current = next;
@@ -95,10 +101,12 @@ function attributedNetDiff(changeSets: readonly CompleteChangeSet[], table: KeyT
     lastChanges && sameIds(base.ids, lastBefore.ids)
       ? lastChanges
       : diffPrepared({ ids: base.ids, indents: table.indentsOf(base.ids) }, current, table.size);
+  const differences = differencesOf(removed, added);
   return {
     reconstructedBase: base.lines,
     after: lines,
-    differences: differencesOf(removed, added),
+    differences,
+    overlaps: overlaps.overlaps(base.weaveLines, differences),
     thirdPartyGaps,
     alerts,
     lastAfter: current,
@@ -179,9 +187,10 @@ function lastRunStart(thirdPartyGaps: readonly ThirdPartyGap[], changeSetCount: 
  * supprimée par un change set du Work Item autre que le dernier : elle n'aurait pas existé si le Work
  * Item avait livré une seule fois, et un ping-pong garderait sinon dans la base toutes ses versions tierces.
  */
-function reconstructedBase(weave: Weave, lastChangeSet: number): { lines: string[]; ids: Int32Array } {
+function reconstructedBase(weave: Weave, lastChangeSet: number): { lines: string[]; ids: Int32Array; weaveLines: Int32Array } {
   const lines: string[] = [];
   const ids: number[] = [];
+  const weaveLines: number[] = [];
   for (const line of weave.order) {
     const origin = weave.originOf(line);
     const killer = weave.killerOf(line);
@@ -190,8 +199,9 @@ function reconstructedBase(weave: Weave, lastChangeSet: number): { lines: string
     if (killer !== ALIVE && origin !== BEFORE_1 && weave.isOverWorkItem(line) && changeSetOf(killer) < lastChangeSet) continue;
     lines.push(weave.rawOf(line));
     ids.push(weave.keyOf(line));
+    weaveLines.push(line);
   }
-  return { lines, ids: Int32Array.from(ids) };
+  return { lines, ids: Int32Array.from(ids), weaveLines: Int32Array.from(weaveLines) };
 }
 
 /** Les lignes d'un texte collé, sans leurs fins de ligne CRLF ou LF ; une fin de ligne finale n'ajoute pas de ligne. */
