@@ -5,7 +5,7 @@
 
 import type { Locator } from '@playwright/test';
 import { text } from '../cobol/pgm0.ts';
-import { expect, test } from './fixtures.ts';
+import { expect, test, type NetDiffPage } from './fixtures.ts';
 
 /** Une ligne dont le texte remplit les colonnes 8 à 72. */
 const toColumn72 = (code: string) => `       ${code}`.padEnd(72);
@@ -32,6 +32,17 @@ const PROGRAM = [
 /** Le programme, dont le change set modifie le GOBACK final. */
 const CHANGED = [...PROGRAM.slice(0, -1), '           stop run.'];
 
+/**
+ * Colle le programme et son change set, et attend le diff final : le premier collage affiche déjà un diff
+ * (l'Après vide), que le second remplace.
+ */
+async function showChangeSet(app: NetDiffPage, expanded = true): Promise<void> {
+  await app.open();
+  await app.pasteChangeSet(text(PROGRAM), text(CHANGED));
+  await expect(app.line('stop run.')).toBeVisible();
+  if (expanded) await app.expandAll.click();
+}
+
 interface Style {
   readonly color: string;
   readonly fontStyle: string;
@@ -54,9 +65,7 @@ test.describe('coloration COBOL', () => {
   test('chaque catégorie a sa couleur : mots réservés, niveaux, PIC, paragraphes, littéraux, commentaires, pseudo-texte, marqueurs', async ({
     app,
   }) => {
-    await app.open();
-    await app.pasteChangeSet(text(PROGRAM), text(CHANGED));
-    await app.expandAll.click();
+    await showChangeSet(app);
 
     const plain = await styleOf(app.line('move ws-montant to ws-lib').first(), 'ws-montant');
     const styles = {
@@ -81,9 +90,7 @@ test.describe('coloration COBOL', () => {
   });
 
   test('un littéral continué ne colore pas la suite du fichier comme une chaîne', async ({ app }) => {
-    await app.open();
-    await app.pasteChangeSet(text(PROGRAM), text(CHANGED));
-    await app.expandAll.click();
+    await showChangeSet(app);
 
     const move = await styleOf(app.line('move ws-montant to ws-lib').first(), 'move');
     const continued = await styleOf(app.line("- 'fin' to ws-lib").first(), "'fin'");
@@ -94,9 +101,7 @@ test.describe('coloration COBOL', () => {
   });
 
   test('le code collé reste du texte : une balise dans un littéral s’affiche telle quelle', async ({ app }) => {
-    await app.open();
-    await app.pasteChangeSet(text(PROGRAM), text(CHANGED));
-    await app.expandAll.click();
+    await showChangeSet(app);
 
     await expect(app.line("display '<b>gras</b>'")).toHaveCount(2);
     await expect(app.diff.locator('b')).toHaveCount(0);
@@ -119,6 +124,7 @@ test.describe('coloration COBOL', () => {
     // Le change set active le mode débogage : la base n'a pas la clause, l'Après l'a.
     await app.open();
     await app.pasteChangeSet(program('       SOURCE-COMPUTER. IBM-3090.'), program('       SOURCE-COMPUTER. IBM-3090 WITH DEBUGGING MODE.'));
+    await expect(app.line('SOURCE-COMPUTER. IBM-3090 WITH DEBUGGING MODE.')).toBeVisible();
 
     const debugLine = app.line("D display 'trace'.");
     await expect(debugLine).toHaveCount(2);
@@ -129,9 +135,19 @@ test.describe('coloration COBOL', () => {
     expect(after).toEqual(keyword);
   });
 
-  test('la vue unifiée colore le code de la même façon, chaque ligne d’après son côté', async ({ app }) => {
+  test('ni la zone de séquence ni la zone d’identification ne s’affichent, même sur une ligne blanche ou de commentaire', async ({ app }) => {
+    const numbered = (line: string, n: number) => `${String(n).padStart(6, '0')}${line.slice(6).padEnd(66)}IDENT${n}`;
+    const lines = ['       PROCEDURE DIVISION.', '', '      * commentaire', '           goback.'];
     await app.open();
-    await app.pasteChangeSet(text(PROGRAM), text(CHANGED));
+    await app.pasteChangeSet(text(lines.map(numbered)), text([...lines.slice(0, -1), '           stop run.'].map(numbered)));
+    await expect(app.line('stop run.')).toBeVisible();
+
+    await expect(app.line('* commentaire')).toHaveCount(2);
+    await expect(app.diff.getByText(/IDENT|00000/)).toHaveCount(0);
+  });
+
+  test('la vue unifiée colore le code de la même façon, chaque ligne d’après son côté', async ({ app }) => {
+    await showChangeSet(app, false);
     const sideBySide = {
       keyword: await styleOf(app.line('move ws-montant to ws-lib').first(), 'move'),
       removed: await styleOf(app.line('goback.'), 'goback'),
@@ -149,9 +165,7 @@ test.describe('coloration COBOL', () => {
     app,
     page,
   }) => {
-    await app.open();
-    await app.pasteChangeSet(text(PROGRAM), text(CHANGED));
-    await app.expandAll.click();
+    await showChangeSet(app);
 
     const samples: [Locator, string][] = [
       [app.line('move ws-montant to ws-lib').first(), 'move'],

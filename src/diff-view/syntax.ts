@@ -38,12 +38,14 @@ export function fillCode(cell: Element, line: string, tokens: SourceTokens, inde
   // Des suites [début, fin, classe] de jetons de même couleur.
   const runs: (number | string)[] = [];
   let leading = -1;
+  let visibleEnd = 0;
   let start = 0;
   for (let t = first; t < last; t++, start = tokens.ends[t - 1]!) {
     const end = tokens.ends[t]!;
     const code = tokens.kinds[t]!;
     const className = CLASS_OF_CODE[code];
     if (className === null) continue;
+    visibleEnd = end;
     if (code === WHITESPACE || (code === INDICATOR && line.charCodeAt(start) === 0x20)) {
       if (runs.length > 0) runs[runs.length - 2] = end;
       else if (leading < 0) leading = start;
@@ -55,7 +57,7 @@ export function fillCode(cell: Element, line: string, tokens: SourceTokens, inde
   }
   if (runs.length === 0) {
     // Une ligne blanche, ou sans colonne 7.
-    if (leading >= 0) cell.textContent = line.slice(leading, start);
+    if (leading >= 0) cell.textContent = line.slice(leading, visibleEnd);
     return;
   }
   if (runs.length === 3) {
