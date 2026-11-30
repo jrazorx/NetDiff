@@ -121,7 +121,12 @@ export class NetDiffPage {
 
   /** Colle un texte dans une zone : l'application reçoit un événement `input`, comme pour Ctrl+V. */
   async paste(zone: Locator, text: string): Promise<void> {
-    await zone.fill(text);
+    // Pas zone.fill() : il insère le texte par l'édition du navigateur, et met 10 s pour 3 000 lignes.
+    await expect(zone).toBeEditable();
+    await zone.evaluate((textarea: HTMLTextAreaElement, text) => {
+      textarea.value = text;
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    }, text);
   }
 
   /** Colle l'Avant puis l'Après d'un change set. */
@@ -157,6 +162,29 @@ export class NetDiffPage {
   /** Les barres des zones inchangées repliées. */
   get folds(): Locator {
     return this.diff.getByRole('button', { name: /cliquer pour déplier$/ });
+  }
+
+  /** Le numéro de ligne affiché juste à gauche du point (x, y), début d'une cellule de code ; '' s'il n'y en a pas. */
+  async lineNumberLeftOf(x: number, y: number): Promise<string> {
+    return this.page.evaluate(
+      ([x, y]) => {
+        const cell = document.elementFromPoint(x - 8, y);
+        const content = cell ? getComputedStyle(cell, '::before').content : 'none';
+        return content.startsWith('"') ? (JSON.parse(content) as string) : '';
+      },
+      [x, y] as const,
+    );
+  }
+
+  /** Le numéro affiché en face d'une ligne de code. */
+  async lineNumber(line: Locator): Promise<string> {
+    const box = (await line.boundingBox())!;
+    return this.lineNumberLeftOf(box.x, box.y + box.height / 2);
+  }
+
+  /** La ligne d'état, qui décrit la différence sélectionnée. */
+  get selection(): Locator {
+    return this.diff.getByText(/^(Aucune (sélection|différence)|Différence \d+ \/ \d+ — )/);
   }
 
   get expandAll(): Locator {
