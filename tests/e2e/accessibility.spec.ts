@@ -275,10 +275,37 @@ const THEMES = [
 /** La région du diff net : la vue, sa barre d'outils et sa ligne d'état. */
 const DIFF = 'section[aria-label="Diff net"]';
 
-/** Les couleurs de la coloration COBOL du thème affiché. */
-const SYNTAX_COLORS = ['keyword', 'string', 'number', 'level', 'name', 'comment', 'copy-tag', 'pseudo-text', 'directive', 'host-variable'].map(
-  (name) => `--syntax-${name}`,
-);
+/**
+ * Un mot de chaque sorte que colore l'analyseur lexical, sur une ligne inchangée de la palette : mot réservé,
+ * littéral, nombre, niveau, nom de paragraphe, commentaire, marqueur de copy, pseudo-texte, directive, variable hôte.
+ */
+const SYNTAX_SAMPLES = [
+  ["05 ws-lib-u pic x(20) value 'libelle u'.", 'pic'],
+  ["05 ws-lib-u pic x(20) value 'libelle u'.", "'libelle u'"],
+  ['05 ws-nb-u pic 9(3) value 12.', '12'],
+  ['01 :PFX:-zone-u.', '01'],
+  ['1000-traiter-u.', '1000-traiter-u'],
+  ['* zone de travail u', 'travail'],
+  ['01 :PFX:-zone-u.', ':PFX:'],
+  ['copy cpyerr replacing ==:PFX:== by ==ws-u==.', '==ws-u=='],
+  ["title 'liste u'", 'title'],
+  ['exec sql select a into :ws-a-u from t end-exec', ':ws-a-u'],
+] as const;
+
+/** La couleur affichée du mot `word` de la ligne `line` du diff, en `#rrggbb`. */
+function colorOf(app: NetDiffPage, line: string, word: string): Promise<string> {
+  return app
+    .line(line)
+    .first()
+    .evaluate((cell, word) => {
+      const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node.textContent?.includes(word)) return getComputedStyle(node.parentElement!).color;
+      }
+      throw new Error(`Texte introuvable : ${word}`);
+    }, word)
+    .then((color) => hex(parseColor(color).rgb));
+}
 
 for (const { theme, name } of THEMES) {
   test.describe(`contraste AA, ${name}`, () => {
@@ -414,8 +441,10 @@ for (const { theme, name } of THEMES) {
         await page.mouse.move(0, 0);
         await audit('chevauchement sélectionné');
 
-        // Chaque couleur de la coloration COBOL figure bien dans ce qui a été vérifié.
-        const syntax = await page.evaluate((names) => names.map((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()), SYNTAX_COLORS);
+        // La couleur de chaque sorte de mot colorée figure bien dans ce qui a été vérifié.
+        await page.mouse.move(0, 0);
+        const syntax = await Promise.all(SYNTAX_SAMPLES.map(([line, word]) => colorOf(app, line, word)));
+        expect(new Set(syntax).size).toBe(SYNTAX_SAMPLES.length);
         expect(syntax.filter((color) => !seen.has(color))).toEqual([]);
 
         // Les repères du ruban, sur le fond du ruban : 3:1 (WCAG 1.4.11, éléments graphiques).

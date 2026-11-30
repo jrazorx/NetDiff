@@ -1,10 +1,12 @@
 // La coloration COBOL du diff net (spec, « Affichage COBOL ») : mots réservés, niveaux, PIC, noms de
 // paragraphes, littéraux, commentaires, pseudo-texte et marqueurs :XXXXXX: ont chacun leur couleur ; les
-// lignes D sont colorées comme du code ou comme des commentaires selon leur côté ; le contraste reste AA.
+// lignes D sont colorées comme du code ou comme des commentaires selon leur côté. Le contraste AA de
+// chaque couleur, sur chacun de ses fonds, se vérifie avec tout texte coloré, dans accessibility.spec.ts.
 // COBOL synthétique uniquement (ADR-0002) : minuscules, lignes D, marqueurs :XXXXXX:.
 
 import type { Locator } from '@playwright/test';
 import { text } from '../cobol/pgm0.ts';
+import { lowContrastTexts } from './contrast.ts';
 import { expect, test, type NetDiffPage } from './fixtures.ts';
 
 /** Une ligne dont le texte remplit les colonnes 8 à 72. */
@@ -191,38 +193,6 @@ test.describe('coloration COBOL', () => {
     expect(await styleOf(app.line('goback.'), 'goback')).toEqual(sideBySide.removed);
     expect(await styleOf(app.line('stop run.'), 'stop')).toEqual(sideBySide.added);
   });
-
-  test('contraste AA : chaque couleur du code atteint 4,5:1 sur le panneau et sur les fonds des différences, survolés et sélectionnés', async ({
-    app,
-    page,
-  }) => {
-    await showChangeSet(app);
-
-    const samples: [Locator, string][] = [
-      [app.line('move ws-montant to ws-lib').first(), 'move'],
-      [app.line('move ws-montant to ws-lib').first(), 'ws-montant'],
-      [app.line('01 :PFX:-zone.').first(), '01'],
-      [app.line('01 :PFX:-zone.').first(), ':PFX:'],
-      [app.line("05 ws-lib pic x(20) value 'libelle'.").first(), 'x(20)'],
-      [app.line("05 ws-lib pic x(20) value 'libelle'.").first(), "'libelle'"],
-      [app.line('1000-traiter.').first(), '1000-traiter'],
-      [app.line('* programme fictif pgmcol1').first(), 'programme'],
-      [app.line('copy cpyerr replacing ==:PFX:== by ==ws==.').first(), '=='],
-    ];
-    const colors = await Promise.all(samples.map(async ([line, token]) => (await styleOf(line, token)).color));
-    const backgrounds = await page.evaluate(() => {
-      const root = getComputedStyle(document.documentElement);
-      return ['--panel', '--addition-bg', '--deletion-bg', '--modification-bg'].map((name) => root.getPropertyValue(name).trim());
-    });
-
-    for (const color of colors) {
-      for (const background of backgrounds) {
-        // Le pire cas : survol de la ligne (5 %), de la différence (3 %) et sélection (4,5 %) empilés, en blanc.
-        const washed = blendWhite(parseColor(background), 1 - 0.95 * 0.97 * 0.955);
-        expect(contrast(parseColor(color), washed), `${color} sur ${background}`).toBeGreaterThanOrEqual(4.5);
-      }
-    }
-  });
 });
 
 test.describe('coloration des blocs EXEC SQL et EXEC CICS', () => {
@@ -280,41 +250,11 @@ test.describe('coloration des blocs EXEC SQL et EXEC CICS', () => {
     expect(others.copyTagInSql).toEqual(others.copyTag);
     for (const [category, style] of Object.entries(others)) expect(style.color, category).not.toBe(hostVariable.color);
 
-    const backgrounds = await page.evaluate(() => {
-      const root = getComputedStyle(document.documentElement);
-      return ['--panel', '--addition-bg', '--deletion-bg', '--modification-bg'].map((name) => root.getPropertyValue(name).trim());
-    });
-    for (const background of backgrounds) {
-      const washed = blendWhite(parseColor(background), 1 - 0.95 * 0.97 * 0.955);
-      expect(contrast(parseColor(hostVariable.color), washed), background).toBeGreaterThanOrEqual(4.5);
-    }
+    // Sur le fond peint sous elle, au repos puis sa ligne survolée.
+    const row = (await select.boundingBox())!;
+    const band = { x: 0, y: row.y, width: page.viewportSize()!.width, height: row.height };
+    expect(await lowContrastTexts(page, { root: 'section[aria-label="Diff net"]', clip: band })).toEqual([]);
+    await select.hover();
+    expect(await lowContrastTexts(page, { root: 'section[aria-label="Diff net"]', clip: band })).toEqual([]);
   });
 });
-
-type Channels = [number, number, number];
-
-function parseColor(color: string): Channels {
-  if (color.startsWith('#')) {
-    const value = Number.parseInt(color.slice(1), 16);
-    return [(value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff];
-  }
-  const [r, g, b] = color.match(/\d+/g)!.map(Number);
-  return [r!, g!, b!];
-}
-
-function blendWhite(color: Channels, alpha: number): Channels {
-  return color.map((channel) => channel + (255 - channel) * alpha) as Channels;
-}
-
-/** Le rapport de contraste WCAG 2 entre deux couleurs. */
-function contrast(a: Channels, b: Channels): number {
-  const luminance = (color: Channels) => {
-    const [r, g, b] = color.map((channel) => {
-      const c = channel / 255;
-      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    });
-    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
-  };
-  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (light! + 0.05) / (dark! + 0.05);
-}
