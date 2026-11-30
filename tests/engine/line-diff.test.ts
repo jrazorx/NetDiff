@@ -61,6 +61,42 @@ describe('diff histogram', () => {
       addition(15, 11, 19),
     ]);
   });
+
+  test('le début et la fin communs sont mis de côté : préfixer les deux textes d’un paragraphe inchangé n’ajoute que du contexte', () => {
+    // Le Work Item insère un paragraphe de quatre blocs IF devant 1001-ECRIRE-FICHIER, dont il retire la fin.
+    // Sans mise de côté du début commun, le préfixe allongerait la suite commune du début, et histogram la
+    // prendrait pour ancre à la place de 1001-ECRIRE-FICHIER (JGit et imara-diff la mettent de côté ; git, non).
+    const ifBlock = ['           IF WS-MONTANT = SPACES', '              INITIALIZE WS-MONTANT', '              PERFORM 9000-ERREUR', '           END-IF'];
+    const before = [
+      '       PROCEDURE DIVISION.',
+      '      *',
+      '       1001-ECRIRE-FICHIER.',
+      '           IF WS-CLIENT = SPACES',
+      '              MOVE SPACES TO WS-CPT',
+      '              PERFORM 9000-ERREUR',
+      '           END-IF',
+      '           .',
+    ];
+    const after = [
+      ...before.slice(0, 2),
+      '       1002-LIRE-DATE.',
+      ...ifBlock,
+      ...ifBlock,
+      ...ifBlock,
+      ...ifBlock,
+      '           .',
+      '      *',
+      ...before.slice(2, 5),
+      '           .',
+    ];
+    const prefix = ['       0500-PREFIXE.', "           MOVE 'PREFIXE' TO WS-PREFIXE.", '      *----------------------------------------*'];
+
+    const expected: Difference[] = [addition(1, 1, 20), { kind: 'deletion', base: { start: 5, end: 7 }, after: { start: 24, end: 24 } }];
+    expect(differences(before, after)).toEqual(expected);
+    expect(differences([...prefix, ...before], [...prefix, ...after])).toEqual(
+      expected.map((d) => ({ ...d, base: { start: d.base.start + 3, end: d.base.end + 3 }, after: { start: d.after.start + 3, end: d.after.end + 3 } })),
+    );
+  });
 });
 
 describe('validité', () => {
@@ -93,8 +129,12 @@ describe('repli Myers', () => {
     const vocabulary = [STAR, PERIOD, '           END-IF'];
     for (let seed = 1; seed <= 20; seed++) {
       const random = seededRandom(seed);
-      const before = drawLines(random, vocabulary, 240);
-      const after = editProgram(random, before, 12).map((line) => (vocabulary.includes(line) ? line : PERIOD));
+      const drawn = drawLines(random, vocabulary, 240);
+      const edited = editProgram(random, drawn, 12).map((line) => (vocabulary.includes(line) ? line : PERIOD));
+      // Les deux textes n'ont ni début ni fin communs, mis de côté avant histogram : toutes leurs lignes
+      // communes apparaissent bien plus de 64 fois dans la région qu'il voit.
+      const before = ['       1000-AVANT.', ...drawn, '           GOBACK.'];
+      const after = ['       1000-APRES.', ...edited, '           STOP RUN.'];
 
       const changed = expectValidDiff(before, after, differences(before, after));
 

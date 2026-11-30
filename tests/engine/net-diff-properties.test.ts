@@ -147,24 +147,12 @@ describe('relations métamorphiques', () => {
       })),
     };
     const original = computeNetDiff(model.chain);
-    // Le diff ligne à ligne lui-même ne garantit pas la relation : histogram choisit d'abord la plus
-    // longue suite commune de lignes rares, et le préfixe allonge celle du début (git n'élague pas non
-    // plus le début commun ; JGit, si). La relation vérifie que la chaîne n'y ajoute rien : elle vaut
-    // dès que chaque diff qu'elle enchaîne, et le diff affiché, la vérifient.
     const shift = ({ start, end }: { start: number; end: number }) => ({ start: start + prefix.length, end: end + prefix.length });
-    const shifted = (netDiff: NetDiff) => netDiff.differences.map((d) => ({ ...d, base: shift(d.base), after: shift(d.after) }));
-    const lineDiffIsPrefixInvariant = (before: readonly string[], after: readonly string[]) => {
-      const plain = computeNetDiff({ changeSets: [{ before: text(before), after: text(after) }] });
-      const withPrefix = computeNetDiff({ changeSets: [{ before: text(prefixedLines(before)), after: text(prefixedLines(after)) }] });
-      return JSON.stringify(withPrefix.differences) === JSON.stringify(shifted(plain));
-    };
-    fc.pre(model.states.every((state, i) => i === 0 || lineDiffIsPrefixInvariant(model.states[i - 1]!, state)));
-    fc.pre(lineDiffIsPrefixInvariant(original.reconstructedBase, original.after));
 
     const result = computeNetDiff(prefixed);
 
     expect(result.reconstructedBase).toEqual(prefixedLines(original.reconstructedBase));
-    expect(result.differences).toEqual(shifted(original));
+    expect(result.differences).toEqual(original.differences.map((d) => ({ ...d, base: shift(d.base), after: shift(d.after) })));
   });
 });
 

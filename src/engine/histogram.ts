@@ -4,7 +4,10 @@
 // Écrit d'après la description de JGit (`HistogramDiff`, `HistogramDiffIndex`) et la sémantique de
 // git (`xdiff/xhistogram.c`), tous deux sous Eclipse Distribution License 1.0 (BSD-3-Clause) :
 //   Copyright (C) 2010, Google Inc. and others
-// avec le choix de git : pas d'élagage préalable du début et de la fin communs.
+// Le début et la fin communs des deux textes sont mis de côté avant histogram, comme le font JGit
+// (`DiffAlgorithm.diff`) et imara-diff, et contrairement à git : histogram choisit d'abord la plus longue
+// suite commune de lignes rares, et un début commun plus long (un paragraphe inchangé en tête de chaque
+// texte) pourrait sinon lui faire choisir une autre ancre, et changer les différences du reste du texte.
 //
 // Pour une région de la base et une région de l'Après :
 // - on compte les occurrences de chaque ligne dans la région de la base ;
@@ -29,12 +32,27 @@ const MAX_CHAIN_LENGTH = 64;
 /** Le travail permis à histogram, en opérations par ligne des deux textes. */
 const WORK_PER_LINE = 50;
 
-/** Marque les lignes supprimées de `base` et ajoutées de `after`. Leurs `changed` doivent être à 0. */
+/**
+ * Marque les lignes supprimées de `base` et ajoutées de `after`, hors de leur début et de leur fin
+ * communs. Leurs `changed` doivent être à 0.
+ */
 export function histogramDiff(base: DiffSide, after: DiffSide, idCount: number): void {
-  const index = new OccurrenceIndex(base.ids, idCount);
-  const budget = WORK_PER_LINE * (base.ids.length + after.ids.length);
+  const a = base.ids;
+  const b = after.ids;
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  let baseEnd = a.length;
+  let afterEnd = b.length;
+  while (baseEnd > start && afterEnd > start && a[baseEnd - 1] === b[afterEnd - 1]) {
+    baseEnd--;
+    afterEnd--;
+  }
+  if (start === baseEnd && start === afterEnd) return;
+
+  const index = new OccurrenceIndex(a, idCount);
+  const budget = WORK_PER_LINE * (a.length + b.length);
   // Les régions à traiter, par quadruplets (début et fin dans la base, début et fin dans l'Après).
-  const stack: number[] = [0, base.ids.length, 0, after.ids.length];
+  const stack: number[] = [start, baseEnd, start, afterEnd];
 
   while (stack.length > 0) {
     const afterEnd = stack.pop()!;
