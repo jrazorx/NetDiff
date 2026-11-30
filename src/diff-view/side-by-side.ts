@@ -1,61 +1,158 @@
-// Module « affichage du diff » : TypeScript pur sur le DOM. Il construit les lignes avec
-// createElement et textContent, jamais innerHTML : le code collé n'est jamais interprété comme HTML.
-// Svelte ne fait que lui confier un conteneur, par {@attach}.
+// La vue côte à côte : base reconstituée à gauche, Après à droite, sur des rangées alignées.
+// Construite avec createElement et textContent, jamais innerHTML : le code collé n'est jamais
+// interprété comme HTML.
+//
+// Le document :
+//   div.diff-doc                         largeur fixée (colonnes 7 à 72, numéros, marge, gouttière)
+//     div.diff-guides                    repères des colonnes 8, 12 et 72, sur toute la hauteur
+//     div.diff-slice                     tranche d'au plus 50 rangées, en content-visibility: auto
+//       div.diff-row                     une rangée : numéro et code de la base, numéro et code de l'Après
+//     button.diff-fold                   barre d'une zone repliée
+//     div.diff-fold-body[hidden=until-found] > div.diff-slice…   ses lignes, que Ctrl+F trouve
+//     div.diff-difference.{addition|deletion|modification}[role=group]   une différence, un seul élément
+//       div.diff-slice > div.diff-row…   ses rangées, avec des lignes de remplissage du côté le plus court
+//       i.diff-link                      la liaison, dans la gouttière
+// Les cadres d'une différence sont ses pseudo-éléments ::before (base) et ::after (Après).
 
-import type { DifferenceKind, NetDiff } from '../engine';
+import type { NetDiff } from '../engine';
+import type { DifferenceItem, DisplayItem, Row, UnchangedItem } from './display-items';
+import { describeDifference, foldLabel } from './texts';
 
-/** Affiche le diff net côte à côte : la base reconstituée à gauche, l'Après à droite. */
-export function renderSideBySide(container: HTMLElement, netDiff: NetDiff): void {
-  const rows = document.createDocumentFragment();
-  const { reconstructedBase: base, after, differences } = netDiff;
-  let i = 0;
-  let j = 0;
+/** La hauteur de toutes les rangées, en pixels : zones repliées et différences comprises. */
+export const ROW_HEIGHT = 20;
 
-  for (const difference of differences) {
-    for (; i < difference.base.start; i++, j++) rows.append(row(base, i, after, j));
-    const height = Math.max(difference.base.end - i, difference.after.end - j);
-    for (let r = 0; r < height; r++) {
-      rows.append(
-        row(
-          base,
-          i + r < difference.base.end ? i + r : null,
-          after,
-          j + r < difference.after.end ? j + r : null,
-          difference.kind,
-        ),
-      );
+/** Les rangées d'une tranche `content-visibility: auto`. 200 faisait perdre une frame sur cinq au premier défilement. */
+const SLICE_ROWS = 50;
+
+/** Une zone repliée : sa barre, et ses lignes, cachées mais trouvables par Ctrl+F. */
+export interface Fold {
+  readonly bar: HTMLButtonElement;
+  readonly body: HTMLElement;
+}
+
+export interface SideBySide {
+  readonly root: HTMLElement;
+  /** L'élément de chaque différence, par rang. */
+  readonly differences: readonly HTMLElement[];
+  readonly folds: readonly Fold[];
+}
+
+export function renderSideBySide(netDiff: NetDiff, items: readonly DisplayItem[]): SideBySide {
+  const root = element('div', 'diff-doc');
+  const differences: HTMLElement[] = [];
+  const folds: Fold[] = [];
+  const rows = new RowBuilder(netDiff);
+
+  root.append(guides());
+  for (const item of items) {
+    if (item.kind === 'difference') {
+      const difference = differenceElement(netDiff, item, rows);
+      differences.push(difference);
+      root.append(difference);
+    } else if (item.folded) {
+      const fold = foldElements(item, rows);
+      folds.push(fold);
+      root.append(fold.bar, fold.body);
+    } else {
+      appendSlices(root, item.length, (k) => rows.unchanged(item, k));
     }
-    i = difference.base.end;
-    j = difference.after.end;
   }
-  for (; i < base.length; i++, j++) rows.append(row(base, i, after, j));
-
-  container.replaceChildren(rows);
+  return { root, differences, folds };
 }
 
-function row(
-  base: readonly string[],
-  baseIndex: number | null,
-  after: readonly string[],
-  afterIndex: number | null,
-  kind?: DifferenceKind,
-): HTMLElement {
-  const element = document.createElement('div');
-  element.className = kind ? `row row--${kind}` : 'row';
-  element.append(...side(base, baseIndex, 'base'), ...side(after, afterIndex, 'after'));
-  return element;
+function differenceElement(netDiff: NetDiff, item: DifferenceItem, rows: RowBuilder): HTMLElement {
+  const difference = element('div', `diff-difference ${item.difference.kind}`);
+  difference.setAttribute('role', 'group');
+  difference.setAttribute('aria-label', describeDifference(netDiff.differences, item.index));
+  appendSlices(difference, item.rows.length, (k) => rows.aligned(item.rows[k]!));
+  difference.append(element('i', 'diff-link'));
+  return difference;
 }
 
-function side(lines: readonly string[], index: number | null, name: 'base' | 'after'): HTMLElement[] {
-  const number = document.createElement('span');
-  const code = document.createElement('span');
-  number.className = `number number--${name}`;
-  code.className = `code code--${name}`;
+function foldElements(item: UnchangedItem, rows: RowBuilder): Fold {
+  const bar = element('button', 'diff-fold');
+  bar.type = 'button';
+  bar.textContent = foldLabel(item);
+  const body = element('div', 'diff-fold-body');
+  body.hidden = 'until-found';
+  appendSlices(body, item.length, (k) => rows.unchanged(item, k));
+  return { bar, body };
+}
+
+/** Découpe `count` rangées en tranches, dont la hauteur est connue d'avance : seule la hauteur intrinsèque est donnée. */
+function appendSlices(parent: HTMLElement, count: number, row: (k: number) => HTMLElement): void {
+  for (let start = 0; start < count; start += SLICE_ROWS) {
+    const end = Math.min(count, start + SLICE_ROWS);
+    const slice = element('div', 'diff-slice');
+    // Propriété posée par le CSSOM, que la CSP admet (un attribut style="…" serait bloqué).
+    slice.style.setProperty('contain-intrinsic-height', `auto ${(end - start) * ROW_HEIGHT}px`);
+    for (let k = start; k < end; k++) slice.append(row(k));
+    parent.append(slice);
+  }
+}
+
+/** Les repères des colonnes 8, 12 et 72, des deux côtés. */
+function guides(): HTMLElement {
+  const guides = element('div', 'diff-guides');
+  guides.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < 6; i++) guides.append(element('i', ''));
+  return guides;
+}
+
+/** Fabrique les rangées en clonant un modèle, plus rapide que quatre createElement par rangée. */
+class RowBuilder {
+  readonly #base: readonly string[];
+  readonly #after: readonly string[];
+  readonly #template: HTMLElement;
+
+  constructor({ reconstructedBase, after }: NetDiff) {
+    this.#base = reconstructedBase;
+    this.#after = after;
+    this.#template = element('div', 'diff-row');
+    this.#template.append(
+      element('span', 'number base'),
+      element('span', 'code base'),
+      element('span', 'number after'),
+      element('span', 'code after'),
+    );
+  }
+
+  /** La rangée `k` d'une zone inchangée : la même ligne des deux côtés. */
+  unchanged(item: UnchangedItem, k: number): HTMLElement {
+    return this.aligned({ base: item.base + k, after: item.after + k });
+  }
+
+  aligned({ base, after }: Row): HTMLElement {
+    const row = this.#template.cloneNode(true) as HTMLElement;
+    const baseNumber = row.firstElementChild!;
+    const baseCode = baseNumber.nextElementSibling!;
+    const afterNumber = baseCode.nextElementSibling!;
+    fill(baseNumber, baseCode, this.#base, base);
+    fill(afterNumber, afterNumber.nextElementSibling!, this.#after, after);
+    return row;
+  }
+}
+
+/** Le numéro et le code d'une ligne, ou une ligne de remplissage. */
+function fill(number: Element, code: Element, lines: readonly string[], index: number | null): void {
   if (index === null) {
-    code.classList.add('code--filler');
-  } else {
-    number.textContent = String(index + 1);
-    code.textContent = lines[index] ?? '';
+    code.classList.add('filler');
+    return;
   }
-  return [number, code];
+  // Le numéro est affiché par CSS (attr()), comme sur GitHub : Ctrl+F ne le trouve pas, et ne déplie
+  // donc pas une zone repliée parce qu'un numéro de ligne y ressemble au texte cherché.
+  number.setAttribute('data-line', String(index + 1));
+  const text = visibleColumns(lines[index]!);
+  if (text) code.textContent = text;
+}
+
+/** Les colonnes 7 à 72 d'une ligne, comptées en caractères. */
+export function visibleColumns(line: string): string {
+  return /[\uD800-\uDFFF]/.test(line) ? Array.from(line).slice(6, 72).join('') : line.slice(6, 72);
+}
+
+function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] {
+  const created = document.createElement(tag);
+  if (className) created.className = className;
+  return created;
 }

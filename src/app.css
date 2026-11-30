@@ -3,57 +3,36 @@
   color-scheme: dark;
   --bg: #14171c;
   --panel: #1b1f26;
+  --panel-2: #20242c;
   --border: #2c323c;
   --text: #e6e9ef;
   --muted: #a9b5c7;
   --mono: Consolas, 'Cascadia Mono', 'DejaVu Sans Mono', monospace;
+  --sans: 'Segoe UI', system-ui, sans-serif;
+
+  /* Diff net : texte, numéros de ligne, types de différence (trait et fond), sélection, survol. */
+  --code-text: #dde1e8;
+  --line-number: #8c95a5;
+  --addition: #4cc276;
   --addition-bg: #16301f;
+  --deletion: #f2707a;
   --deletion-bg: #3b1c21;
+  --modification: #6ea8ff;
   --modification-bg: #1a2a45;
+  --selection: #f4f6fa;
+  --selection-wash: rgba(255, 255, 255, 0.045);
+  --hover-row: rgba(255, 255, 255, 0.05);
+  --hover-wash: rgba(255, 255, 255, 0.03);
+  --filler-a: #1c1f25;
+  --filler-b: #23272e;
+  --guide: rgba(255, 255, 255, 0.07);
+  --guide-72: rgba(255, 255, 255, 0.16);
 }
 
 body {
   margin: 0;
-  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-family: var(--sans);
   font-size: 14px;
   color: var(--text);
   background: var(--bg);
-}
-
-/* Lignes du diff, construites par src/diff-view. Toutes les lignes font 20 px. */
-.rows {
-  font-family: var(--mono);
-  line-height: 20px;
-}
-
-.row {
-  display: grid;
-  grid-template-columns: 4em 1fr 4em 1fr;
-}
-
-.number {
-  padding-right: 0.5em;
-  text-align: right;
-  color: var(--muted);
-  user-select: none;
-}
-
-.code {
-  min-height: 20px;
-  white-space: pre;
-  overflow: hidden;
-}
-
-.row--addition .code--after,
-.row--addition .code--filler {
-  background: var(--addition-bg);
-}
-
-.row--deletion .code--base,
-.row--deletion .code--filler {
-  background: var(--deletion-bg);
-}
-
-.row--modification .code {
-  background: var(--modification-bg);
 }

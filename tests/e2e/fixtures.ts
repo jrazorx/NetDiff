@@ -93,6 +93,13 @@ export class Guard {
   }
 }
 
+export interface Frame {
+  readonly style: string;
+  readonly width: string;
+  readonly color: string;
+  readonly height: string;
+}
+
 /** L'écran de NetDiff, vu par le relecteur. */
 export class NetDiffPage {
   readonly before: Locator;
@@ -102,8 +109,8 @@ export class NetDiffPage {
 
   constructor(page: Page) {
     this.page = page;
-    this.before = page.getByLabel('Avant');
-    this.after = page.getByLabel('Après');
+    this.before = page.getByLabel('Avant', { exact: true });
+    this.after = page.getByLabel('Après', { exact: true });
     this.diff = page.getByRole('region', { name: 'Diff net' });
   }
 
@@ -117,9 +124,66 @@ export class NetDiffPage {
     await zone.fill(text);
   }
 
+  /** Colle l'Avant puis l'Après d'un change set. */
+  async pasteChangeSet(before: string, after: string): Promise<void> {
+    await this.paste(this.before, before);
+    await this.paste(this.after, after);
+  }
+
   /** La ligne du diff qui contient exactement `text` (aux blancs près). */
   line(text: string): Locator {
     return this.diff.getByText(text, { exact: true });
+  }
+
+  /** La différence de rang `n` (à partir de 1) : un seul élément, qui regroupe ses lignes des deux côtés. */
+  difference(n: number): Locator {
+    return this.diff.getByRole('group', { name: new RegExp(`^Différence ${n} / `) });
+  }
+
+  /**
+   * Le cadre dessiné autour de chaque côté d'une différence : style, épaisseur, couleur du trait, et hauteur.
+   * La spec impose de les dessiner par des pseudo-éléments, au-dessus des cellules de code.
+   */
+  async frames(difference: Locator): Promise<Record<'base' | 'after', Frame>> {
+    return difference.evaluate((element) => {
+      const frame = (pseudo: string) => {
+        const style = getComputedStyle(element, pseudo);
+        return { style: style.borderTopStyle, width: style.borderTopWidth, color: style.borderTopColor, height: style.height };
+      };
+      return { base: frame('::before'), after: frame('::after') };
+    });
+  }
+
+  /** Les barres des zones inchangées repliées. */
+  get folds(): Locator {
+    return this.diff.getByRole('button', { name: /cliquer pour déplier$/ });
+  }
+
+  get expandAll(): Locator {
+    return this.diff.getByRole('button', { name: 'Tout déplier' });
+  }
+
+  /**
+   * Ce que fait le navigateur quand Ctrl+F trouve `text` dans une zone `hidden="until-found"` (HTML,
+   * « ancestor revealing algorithm ») : il envoie `beforematch` à la zone, lui retire l'attribut `hidden`,
+   * puis fait défiler jusqu'au texte. Playwright ne sait pas piloter la barre de recherche du navigateur,
+   * et ni `window.find()` ni un fragment `#:~:text=` ne déplient la zone.
+   */
+  async findInPage(text: string): Promise<void> {
+    await this.diff.evaluate((root, text) => {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.textContent?.includes(text)) continue;
+        for (let element = node.parentElement; element; element = element.parentElement) {
+          if (element.getAttribute('hidden') !== 'until-found') continue;
+          element.dispatchEvent(new Event('beforematch', { bubbles: true }));
+          element.removeAttribute('hidden');
+        }
+        node.parentElement!.scrollIntoView({ block: 'center' });
+        return;
+      }
+      throw new Error(`Texte introuvable : ${text}`);
+    }, text);
   }
 }
 

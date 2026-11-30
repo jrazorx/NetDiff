@@ -1,0 +1,254 @@
+/* Vue côte à côte du diff net (variante A du prototype d'affichage). Les couleurs sont dans app.css.
+   Toutes les rangées font 20 px, et la largeur du document est fixée : les tranches pas encore rendues
+   ne comptent que pour leur hauteur intrinsèque. */
+
+.diff-doc {
+  --margin: 16px;
+  --number: 6ch;
+  /* Colonnes 7 à 72 (66 caractères), précédées de 2ch pour le signe. */
+  --code: 69ch;
+  --gutter: 22px;
+  --side: calc(var(--number) + var(--code));
+  position: relative;
+  width: calc(var(--margin) + 2 * var(--side) + var(--gutter));
+  font: 13px/20px var(--mono);
+  color: var(--code-text);
+}
+
+.diff-slice {
+  content-visibility: auto;
+}
+
+.diff-row {
+  display: grid;
+  grid-template-columns: var(--margin) var(--number) var(--code) var(--gutter) var(--number) var(--code);
+  height: 20px;
+}
+
+.diff-row > .number.base {
+  grid-column: 2;
+}
+
+.diff-row > .code.base {
+  grid-column: 3;
+}
+
+.diff-row > .number.after {
+  grid-column: 5;
+}
+
+.diff-row > .code.after {
+  grid-column: 6;
+}
+
+.diff-row > .number {
+  padding-right: 1ch;
+  overflow: hidden;
+  color: var(--line-number);
+  text-align: right;
+  user-select: none;
+}
+
+.diff-row > .number::before {
+  content: attr(data-line);
+}
+
+.diff-row > .code {
+  padding-left: 2ch;
+  overflow: hidden;
+  white-space: pre;
+}
+
+/* Hachures à 45° : une période de 20 px × sin 45° le long du dégradé, pour que les traits se
+   prolongent d'une rangée à la suivante. */
+.diff-row > .code.filler {
+  background: repeating-linear-gradient(135deg, var(--filler-a) 0 7.071px, var(--filler-b) 7.071px 14.142px);
+}
+
+/* Zones repliées */
+.diff-fold {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 20px;
+  padding: 0 12px 0 22px;
+  overflow: hidden;
+  font: 12px/18px var(--sans);
+  color: var(--muted);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  background: var(--panel-2);
+  border: 0;
+  border-block: 1px solid var(--border);
+}
+
+.diff-fold:hover {
+  color: var(--text);
+}
+
+.diff-fold[hidden] {
+  display: none;
+}
+
+/* Différences : un seul élément, des fonds selon le type, un cadre par côté et une liaison. */
+.diff-difference {
+  position: relative;
+}
+
+.diff-difference.addition {
+  --kind: var(--addition);
+}
+
+.diff-difference.deletion {
+  --kind: var(--deletion);
+}
+
+.diff-difference.modification {
+  --kind: var(--modification);
+}
+
+.diff-difference.addition .code.after,
+.diff-difference.deletion .code.base {
+  background-color: var(--kind-bg);
+}
+
+.diff-difference.addition {
+  --kind-bg: var(--addition-bg);
+}
+
+.diff-difference.deletion {
+  --kind-bg: var(--deletion-bg);
+}
+
+.diff-difference.modification .code:not(.filler) {
+  background-color: var(--modification-bg);
+}
+
+/* Les cadres sont des pseudo-éléments au-dessus des cellules : une outline serait masquée par elles. */
+.diff-difference::before,
+.diff-difference::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  width: var(--side);
+  pointer-events: none;
+  content: '';
+  border: 1px solid var(--kind);
+}
+
+.diff-difference::before {
+  left: var(--margin);
+}
+
+.diff-difference::after {
+  left: calc(var(--margin) + var(--side) + var(--gutter));
+}
+
+/* Le côté vide d'un ajout ou d'une suppression : cadre en pointillé. */
+.diff-difference.addition::before,
+.diff-difference.deletion::after {
+  border-style: dashed;
+}
+
+/* La liaison : un trait court au milieu de la gouttière, terminé par deux points. */
+.diff-link {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--margin) + var(--side) + 3px);
+  z-index: 2;
+  width: calc(var(--gutter) - 6px);
+  height: 2px;
+  margin-top: -1px;
+  pointer-events: none;
+  background: var(--kind);
+}
+
+.diff-link::before,
+.diff-link::after {
+  position: absolute;
+  top: -2px;
+  width: 6px;
+  height: 6px;
+  content: '';
+  background: inherit;
+  border-radius: 50%;
+}
+
+.diff-link::before {
+  left: -3px;
+}
+
+.diff-link::after {
+  right: -3px;
+}
+
+/* Survol : la rangée (des deux côtés) s'éclaircit, et la différence reçoit un voile. La couleur du
+   texte ne change jamais. */
+.diff-row:hover > .number,
+.diff-row:hover > .code:not(.filler) {
+  background-image: linear-gradient(var(--hover-row), var(--hover-row));
+}
+
+.diff-difference:hover::before,
+.diff-difference:hover::after {
+  background: var(--hover-wash);
+}
+
+/* Sélection : cadres de 2 px et voile léger, sur toute la différence. */
+.diff-difference.selected::before,
+.diff-difference.selected::after {
+  background: var(--selection-wash);
+  border: 2px solid var(--selection);
+}
+
+.diff-difference.selected .diff-link {
+  height: 4px;
+  margin-top: -2px;
+  background: var(--selection);
+}
+
+/* Repères des colonnes 8, 12 et 72 : six traits sur toute la hauteur du document. Le code commence
+   2ch après le bord de sa cellule : la colonne 8 est à 3ch, la colonne 12 à 7ch, la fin de la 72 à 68ch. */
+.diff-guides {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.diff-guides > i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--guide);
+}
+
+.diff-guides > i:nth-child(1) {
+  left: calc(var(--margin) + var(--number) + 3ch - 1px);
+}
+
+.diff-guides > i:nth-child(2) {
+  left: calc(var(--margin) + var(--number) + 7ch - 1px);
+}
+
+.diff-guides > i:nth-child(3) {
+  left: calc(var(--margin) + var(--number) + 68ch - 1px);
+  background: var(--guide-72);
+}
+
+.diff-guides > i:nth-child(4) {
+  left: calc(var(--margin) + var(--side) + var(--gutter) + var(--number) + 3ch - 1px);
+}
+
+.diff-guides > i:nth-child(5) {
+  left: calc(var(--margin) + var(--side) + var(--gutter) + var(--number) + 7ch - 1px);
+}
+
+.diff-guides > i:nth-child(6) {
+  left: calc(var(--margin) + var(--side) + var(--gutter) + var(--number) + 68ch - 1px);
+  background: var(--guide-72);
+}
