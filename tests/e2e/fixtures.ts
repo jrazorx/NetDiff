@@ -125,8 +125,8 @@ export class NetDiffPage {
 
   constructor(page: Page) {
     this.page = page;
-    this.before = page.getByLabel('Avant', { exact: true });
-    this.after = page.getByLabel('Après', { exact: true });
+    this.before = page.getByLabel('Change set 1 — Avant', { exact: true });
+    this.after = page.getByLabel('Change set 1 — Après', { exact: true });
     this.diff = page.getByRole('region', { name: 'Diff net' });
   }
 
@@ -143,6 +143,24 @@ export class NetDiffPage {
       textarea.value = text;
       textarea.dispatchEvent(new Event('input', { bubbles: true }));
     }, text);
+  }
+
+  /** Les zones de saisie de l'Avant et de l'Après du change set `n` (à partir de 1). */
+  changeSet(n: number): { before: Locator; after: Locator } {
+    return {
+      before: this.page.getByLabel(`Change set ${n} — Avant`, { exact: true }),
+      after: this.page.getByLabel(`Change set ${n} — Après`, { exact: true }),
+    };
+  }
+
+  /** Ajoute un change set à la fin de la chaîne. */
+  async addChangeSet(): Promise<void> {
+    await this.page.getByRole('button', { name: 'Ajouter un change set' }).click();
+  }
+
+  /** Le résumé de l'écart tiers qui suit le change set `n` : « +12 / −3 » ou « connectés ». */
+  gap(n: number): Locator {
+    return this.page.getByRole('listitem', { name: `Écart tiers entre les change sets ${n} et ${n + 1}` });
   }
 
   /** Colle l'Avant puis l'Après d'un change set. */

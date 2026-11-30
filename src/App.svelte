@@ -1,13 +1,14 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
+  import ChainInput from './chain-input/ChainInput.svelte';
+  import { chainOf, hasPastedText, type PastedChangeSet } from './chain-input/pasted-chain';
   import { mountDiffView, type DiffView } from './diff-view/diff-view';
   import { describeSelection } from './diff-view/texts';
   import type { NetDiff } from './engine';
   import { createEngineClient } from './worker/engine-client';
 
-  let before = $state('');
-  let after = $state('');
+  let changeSets = $state<PastedChangeSet[]>([{ before: '', after: '' }]);
   // Résultat volumineux : jamais de proxy profond sur les lignes du diff.
   let netDiff = $state.raw<NetDiff | null>(null);
   let computing = $state(false);
@@ -21,13 +22,13 @@
     computing = false;
   });
 
-  const pasted = $derived(before !== '' || after !== '');
+  const pasted = $derived(hasPastedText(changeSets));
   const selectionText = $derived(netDiff ? describeSelection(netDiff, selection) : '');
 
   // Pas de bouton « Calculer » : chaque collage relance le calcul, dans le Worker.
   $effect(() => {
     computing = true;
-    engine.compute({ changeSets: [{ before, after }] });
+    engine.compute(chainOf(changeSets));
   });
 
   // Rien n'est conservé : prévenir avant de fermer l'onglet dès qu'un texte est collé.
@@ -63,19 +64,18 @@
 </header>
 
 <main>
-  <div class="inputs">
-    <label>
-      <span>Avant</span>
-      <textarea bind:value={before} wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
-    </label>
-    <label>
-      <span>Après</span>
-      <textarea bind:value={after} wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
-    </label>
-  </div>
+  <ChainInput bind:changeSets gaps={netDiff?.thirdPartyGaps ?? []} />
 
   <section class="diff" aria-label="Diff net" aria-busy={computing}>
     <p class="status" role="status">{computing ? 'Calcul en cours…' : ''}</p>
+    {#if netDiff && pasted}
+      {#if netDiff.incomplete}
+        <p class="note">{netDiff.incomplete.message}</p>
+      {/if}
+      {#each netDiff.alerts as alert, index (index)}
+        <p class="alert">{alert.message}</p>
+      {/each}
+    {/if}
     {#if netDiff && (netDiff.reconstructedBase.length > 0 || netDiff.after.length > 0)}
       <div class="toolbar">
         <button type="button" aria-pressed={expanded} onclick={toggleExpanded}>Tout déplier</button>
@@ -122,31 +122,6 @@
     padding: 1rem;
   }
 
-  .inputs {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 1rem;
-  }
-
-  label {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-  }
-
-  textarea {
-    /* Sans contention de taille, la grille remesure la largeur de chaque ligne collée (50 000 lignes,
-       sans retour à la ligne) à chaque frame où le diff défile : 30 ms par frame. */
-    contain: strict;
-    height: 8rem;
-    resize: vertical;
-    font: inherit;
-    font-family: var(--mono);
-    color: inherit;
-    background: var(--panel);
-    border: 1px solid var(--border);
-  }
-
   /* Le diff occupe le reste de la fenêtre et défile dans son propre cadre. */
   .diff {
     display: flex;
@@ -159,6 +134,16 @@
     min-height: 1.5em;
     margin: 0.5rem 0;
     color: var(--muted);
+  }
+
+  .note,
+  .alert {
+    margin: 0 0 0.5rem;
+  }
+
+  .alert::before {
+    content: '● ';
+    color: #ff9a3c;
   }
 
   .toolbar {
