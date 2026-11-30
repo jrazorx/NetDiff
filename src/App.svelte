@@ -2,23 +2,42 @@
   import { untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import ChainWizard from './chain-input/ChainWizard.svelte';
-  import { chainOf, hasText, newSource } from './chain-input/source-input';
+  import { addSource, currentSource, newSession, removeSource, selectSource, updateSource, type Session } from './chain-input/session';
+  import { sourceAlerts, type SourceAlerts } from './chain-input/source-alerts';
+  import { hasText, type SourceInput } from './chain-input/source-input';
+  import { sourceNaming, type SourceNaming } from './chain-input/source-naming';
+  import SourcePills, { type SourcePill } from './chain-input/SourcePills.svelte';
   import { mountDiffView, type DiffView, type Selection, type ViewKind } from './diff-view/diff-view';
   import { describeSelection } from './diff-view/texts';
   import { unifiedDiff } from './diff-view/unified-diff';
   import type { Chain, NetDiff } from './engine';
   import Help from './help/Help.svelte';
-  import { createEngineClient } from './worker/engine-client';
+  import SourceEngine from './worker/SourceEngine.svelte';
 
-  // La saisie de la source : une valeur immuable, remplacée à chaque geste, sans proxy sur les textes.
-  let source = $state.raw(newSource());
-  // Résultat volumineux : jamais de proxy profond sur les lignes du diff.
-  let netDiff = $state.raw<NetDiff | null>(null);
-  /** La chaîne dont `netDiff` a été calculé : les plages de lignes de ses écarts tiers renvoient à ses textes. */
-  let computedChain = $state.raw<Chain>({ changeSets: [] });
-  let computing = $state(false);
+  /** Le dernier calcul d'une source : son diff net, et la chaîne dont il a été calculé. */
+  interface Computed {
+    /** Résultat volumineux : jamais de proxy profond sur les lignes du diff. */
+    readonly netDiff: NetDiff | null;
+    /** Les plages de lignes des écarts tiers, et les noms détectés, renvoient aux textes de cette chaîne. */
+    readonly chain: Chain;
+    readonly computing: boolean;
+  }
+
+  /** Ce que la page tire du dernier calcul d'une source : son nom, et ses alertes. */
+  interface SourceState {
+    readonly naming: SourceNaming;
+    readonly alerts: SourceAlerts;
+  }
+
+  // La session, un Work Item : ses sources, chacune une valeur immuable, remplacée à chaque geste, sans
+  // proxy sur les textes.
+  let session = $state.raw(newSession());
+  /** Le dernier calcul de chaque source, par identifiant. */
+  let computed = $state.raw<ReadonlyMap<number, Computed>>(new Map());
   const NOTHING: Selection = { difference: null, overlap: null };
-  let selection = $state.raw<Selection>(NOTHING);
+  const NO_CHAIN: Chain = { changeSets: [] };
+  /** La sélection dans le diff net de chaque source, retrouvée quand on revient sur elle. */
+  let selections = $state.raw<ReadonlyMap<number, Selection>>(new Map());
   let expanded = $state(false);
   let viewKind = $state<ViewKind>('side-by-side');
   // Les toggles de comparaison : désactivés à chaque ouverture, jamais mémorisés (ADR-0002, ADR-0003).
@@ -28,24 +47,78 @@
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
   let view: DiffView | undefined;
 
-  const engine = createEngineClient((result, chain) => {
-    netDiff = result;
-    computedChain = chain;
-    selection = NOTHING;
-    computing = false;
-  });
-
-  const pasted = $derived(hasText(source));
-  // Changer d'étape ne relance pas le calcul : seul un changement de la chaîne le fait.
-  const changeSets = $derived(source.changeSets);
+  const source = $derived(currentSource(session));
+  const current = $derived(computed.get(source.id));
+  const netDiff = $derived(current?.netDiff ?? null);
+  const computing = $derived(current?.computing ?? false);
+  const selection = $derived(selections.get(source.id) ?? NOTHING);
+  const pasted = $derived(session.sources.some(hasText));
   const selectionText = $derived(netDiff ? describeSelection(netDiff, selection) : '');
 
-  // Pas de bouton « Calculer » : chaque collage, et chaque toggle, relance le calcul dans le Worker. Le
-  // nouveau diff net est affiché par une nouvelle vue : les zones dépliées à la main s'y referment.
-  $effect(() => {
-    computing = true;
-    engine.compute(chainOf(changeSets), { ignoreWhitespace, ignoreCase });
-  });
+  const states = $derived(new Map(session.sources.map((input) => [input.id, stateOf(input, computed.get(input.id))])));
+  const naming = $derived(states.get(source.id)!.naming);
+  const alerts = $derived(states.get(source.id)!.alerts);
+  const pills = $derived(session.sources.map((input) => pillOf(input, states.get(input.id)!, computed.get(input.id))));
+
+  function stateOf(input: SourceInput, result: Computed | undefined): SourceState {
+    const netDiff = result?.netDiff ?? null;
+    const naming = sourceNaming(input, netDiff && { chain: result!.chain, names: netDiff.names });
+    return { naming, alerts: sourceAlerts(naming, netDiff) };
+  }
+
+  function pillOf(input: SourceInput, { naming, alerts }: SourceState, result: Computed | undefined): SourcePill {
+    const diff = result?.netDiff;
+    // Le diff net existe dès le premier change set complet.
+    const available = diff != null && diff.incomplete?.lastCompleteChangeSet !== 0;
+    let added = 0;
+    let removed = 0;
+    for (const { base, after } of diff?.differences ?? []) {
+      added += after.end - after.start;
+      removed += base.end - base.start;
+    }
+    return {
+      id: input.id,
+      label: naming.name || (hasText(input) ? 'Source sans nom' : 'Nouvelle source'),
+      stat: available ? { added, removed } : null,
+      overlaps: available ? diff.overlaps.length : null,
+      alerts: alerts.all,
+    };
+  }
+
+  function computeStarted(id: number) {
+    const previous = computed.get(id);
+    computed = new Map(computed).set(id, { netDiff: previous?.netDiff ?? null, chain: previous?.chain ?? NO_CHAIN, computing: true });
+  }
+
+  // Le nouveau diff net est affiché par une nouvelle vue : les zones dépliées à la main s'y referment.
+  function computeEnded(id: number, netDiff: NetDiff, chain: Chain) {
+    if (!session.sources.some((input) => input.id === id)) return;
+    computed = new Map(computed).set(id, { netDiff, chain, computing: false });
+    if (selections.has(id)) {
+      const next = new Map(selections);
+      next.delete(id);
+      selections = next;
+    }
+  }
+
+  /** La dernière source retirée, qu'« Annuler » rétablit tant que le relecteur n'a rien fait d'autre. */
+  let removal = $state.raw<{ message: string; before: Session; after: Session } | null>(null);
+  const undoable = $derived(removal?.after === session ? removal : null);
+
+  function remove(id: number) {
+    const label = pills.find((pill) => pill.id === id)?.label ?? 'Source';
+    const after = removeSource(session, id);
+    removal = { message: `${label} supprimée.`, before: session, after };
+    session = after;
+    const next = new Map(computed);
+    next.delete(id);
+    computed = next;
+  }
+
+  function undo() {
+    if (undoable) session = undoable.before;
+    removal = null;
+  }
 
   // Rien n'est conservé : prévenir avant de fermer l'onglet dès qu'un texte est collé.
   $effect(() => {
@@ -57,10 +130,12 @@
 
   function diffView(result: NetDiff): Attachment<HTMLElement> {
     return (container) => {
+      const id = untrack(() => source.id);
       const mounted = mountDiffView(container, result, {
         viewKind: untrack(() => viewKind),
         expanded: untrack(() => expanded),
-        onSelect: (next) => (selection = next),
+        // Appelé aussi pendant le montage, qui rétablit la sélection : sans suivre `selections`.
+        onSelect: (next) => (selections = new Map(untrack(() => selections)).set(id, next)),
         onNotice: showNotice,
       });
       view = mounted;
@@ -106,19 +181,48 @@
 
 <header>
   <h1>NetDiff</h1>
+  <SourcePills
+    {pills}
+    current={session.current}
+    removed={undoable?.message ?? null}
+    onSelect={(id) => (session = selectSource(session, id))}
+    onAdd={() => (session = addSource(session))}
+    onRemove={remove}
+    onUndo={undo}
+  />
   <!-- Le fichier publié à côté de la page, jamais une copie de la page affichée, qui contiendrait le
        code collé (ADR-0002). Seule requête permise, sur clic explicite. -->
   <a href="./netdiff.html" download title="Télécharger NetDiff pour l'ouvrir en local, sans réseau">Version hors-ligne</a>
   <Help />
 </header>
 
+{#each session.sources as input (input.id)}
+  <SourceEngine
+    changeSets={input.changeSets}
+    {ignoreWhitespace}
+    {ignoreCase}
+    onCompute={() => computeStarted(input.id)}
+    onResult={(result, chain) => computeEnded(input.id, result, chain)}
+  />
+{/each}
+
 <main>
-  <ChainWizard bind:source gaps={netDiff?.thirdPartyGaps ?? []} chain={computedChain} {computing} />
+  <!-- Une source à la fois : ses notes et ses fenêtres ne passent pas à la suivante. -->
+  {#key source.id}
+    <ChainWizard
+      bind:source={() => source, (next) => (session = updateSource(session, next))}
+      gaps={netDiff?.thirdPartyGaps ?? []}
+      chain={current?.chain ?? NO_CHAIN}
+      {computing}
+      {naming}
+      alerts={alerts.zones}
+    />
+  {/key}
 
   <!-- La dernière étape de l'assistant. -->
   <section class="diff" aria-label="Diff net" aria-busy={computing} hidden={source.step !== 'net'}>
     <p class="status" role="status">{computing ? 'Calcul en cours…' : notice}</p>
-    {#if netDiff && pasted}
+    {#if netDiff && hasText(source)}
       {#if netDiff.incomplete}
         <p class="note">{netDiff.incomplete.message}</p>
       {/if}

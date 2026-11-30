@@ -214,6 +214,26 @@ export class NetDiffPage {
     await this.showNetDiff();
   }
 
+  /** Les pastilles des sources de la session, dans l'en-tête. */
+  get sources(): Locator {
+    return this.page.getByRole('navigation', { name: 'Sources' });
+  }
+
+  /** La pastille d'une source, d'après son nom : « PGMTST1 », ou « Nouvelle source ». */
+  pill(name: string): Locator {
+    return this.sources.getByRole('button', { name: new RegExp(`^${name.replace(/[?.*+()[\]\\]/g, '\\$&')}(,|$)`) });
+  }
+
+  /** « + Source » : une nouvelle source, que l'assistant affiche aussitôt. */
+  async addSource(): Promise<void> {
+    await this.sources.getByRole('button', { name: 'Ajouter une source' }).click();
+  }
+
+  /** Le nom de la source affichée, modifiable. */
+  get sourceName(): Locator {
+    return this.page.getByRole('textbox', { name: 'Nom de la source' });
+  }
+
   /** Le point de la frise d'un état : `state(2, 'Avant')`. */
   state(n: number, side: 'Avant' | 'Après'): Locator {
     return this.timeline.getByRole('button', { name: new RegExp(`^Change set ${n} — ${side}(,|$)`) });

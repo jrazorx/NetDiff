@@ -12,6 +12,8 @@ import type { EngineRequest, EngineResponse } from './protocol';
 
 export interface EngineClient {
   compute(chain: Chain, options: ComparisonOptions): void;
+  /** Arrête le Worker : la source est retirée de la session. */
+  dispose(): void;
 }
 
 interface Demand {
@@ -60,6 +62,9 @@ export function createEngineClient(onResult: (netDiff: NetDiff, chain: Chain) =>
     compute(chain, options) {
       if (busy) waiting = { chain, options };
       else send({ chain, options });
+    },
+    dispose() {
+      worker.terminate();
     },
   };
 }

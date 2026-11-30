@@ -42,6 +42,8 @@
       pairs: gap.differences.map(() => []),
       // Les chevauchements sont ceux du diff net, pas d'un écart tiers.
       overlaps: [],
+      // Les noms détectés servent à la saisie, pas au diff d'un écart tiers.
+      names: [],
     };
   });
 

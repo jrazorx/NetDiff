@@ -6,9 +6,11 @@
 <script lang="ts">
   import type { Chain, ThirdPartyGap } from '../engine';
   import GapDialog from './GapDialog.svelte';
+  import NameField from './NameField.svelte';
   import StepCard from './StepCard.svelte';
   import Timeline from './Timeline.svelte';
-  import { clear, goTo, removeChangeSet, zoneTitle, type SourceInput } from './source-input';
+  import { clear, goTo, removeChangeSet, rename, zoneTitle, type SourceInput } from './source-input';
+  import type { SourceNaming } from './source-naming';
 
   interface Props {
     source: SourceInput;
@@ -18,9 +20,15 @@
     chain: Chain;
     /** Vrai pendant le calcul du diff net. */
     computing: boolean;
+    /** Le nom de la source, et celui de chacun de ses textes. */
+    naming: SourceNaming;
+    /** Les alertes du texte de chaque zone. */
+    alerts: readonly (readonly string[])[];
   }
 
-  let { source = $bindable(), gaps, chain, computing }: Props = $props();
+  let { source = $bindable(), gaps, chain, computing, naming, alerts }: Props = $props();
+  /** Les alertes de chaque état de la frise, en un texte : un point orange, et ce texte au survol. */
+  const stateAlerts = $derived(alerts.map((messages) => (messages.length > 0 ? messages.join('\n') : undefined)));
   /** L'écart tiers dont le diff est ouvert, avec la chaîne de son calcul : un calcul suivant n'y change rien. */
   let openGap = $state.raw<{ gap: ThirdPartyGap; chain: Chain } | null>(null);
 
@@ -65,7 +73,13 @@
 
 <svelte:window ondragover={refuseDrop} ondrop={refuseDrop} />
 
-<Timeline {source} {gaps} {computing} onStep={(step) => (source = goTo(source, step))} onGap={showGap} />
+<!-- Le nom de la source, à toutes les étapes : détecté sur le premier texte collé, modifiable. -->
+<p class="source-name">
+  Source
+  <NameField value={source.name ?? naming.name} state={naming.state} onRename={(name) => (source = rename(source, name))} />
+</p>
+
+<Timeline {source} {gaps} alerts={stateAlerts} {computing} onStep={(step) => (source = goTo(source, step))} onGap={showGap} />
 
 {#if openGap}
   <GapDialog gap={openGap.gap} chain={openGap.chain} onClose={() => (openGap = null)} />
@@ -76,6 +90,8 @@
     <StepCard
       bind:source
       zone={source.step}
+      {naming}
+      alerts={alerts[source.step] ?? []}
       onNotice={showNotice}
       onClear={(zone) => remove(`${zoneTitle(zone)} : zone vidée.`, clear(source, zone))}
       onRemoveChangeSet={(changeSet) => remove(`Change set ${changeSet + 1} supprimé.`, removeChangeSet(source, changeSet))}
@@ -91,6 +107,17 @@
 {/if}
 
 <style>
+  .source-name {
+    display: flex;
+    gap: 0.4rem;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    padding: 0.5rem 1rem 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
   .notice {
     min-height: 1.75em;
     margin: 0;

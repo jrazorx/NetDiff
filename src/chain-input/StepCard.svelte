@@ -20,18 +20,23 @@
     type SourceInput,
     type ZoneText,
   } from './source-input';
+  import type { SourceNaming } from './source-naming';
 
   interface Props {
     source: SourceInput;
     /** La zone de l'étape. */
     zone: number;
+    /** Le nom de la source, et celui de chacun de ses textes. */
+    naming: SourceNaming;
+    /** Les alertes du texte de la zone, en clair dans l'étape. */
+    alerts: readonly string[];
     onNotice: (message: string) => void;
     /** ✕ : vider la zone. */
     onClear: (zone: number) => void;
     onRemoveChangeSet: (changeSet: number) => void;
   }
 
-  let { source = $bindable(), zone, onNotice, onClear, onRemoveChangeSet }: Props = $props();
+  let { source = $bindable(), zone, naming, alerts, onNotice, onClear, onRemoveChangeSet }: Props = $props();
   let viewing = $state(false);
 
   const title = $derived(zoneTitle(zone));
@@ -55,10 +60,14 @@
     return `${lines.toLocaleString('fr-FR')} ${lines > 1 ? 'lignes' : 'ligne'}`;
   }
 
-  /** L'étiquette compacte : « 30 000 lignes — collé ✓ ». */
+  /**
+   * L'étiquette compacte : « PGMFACT1 — 30 000 lignes — collé ✓ », avec le nom détecté sur ce texte, ou à
+   * défaut celui de la source.
+   */
   function describe({ lines, origin }: ZoneText): string {
     if (origin.kind === 'empty') return 'Vide — source créée par le Work Item ✓';
-    return `${count(lines)} — ${origin.kind === 'file' ? `fichier ${origin.name}` : 'collé'} ✓`;
+    const name = naming.zones[zone] || naming.name;
+    return `${name ? `${name} — ` : ''}${count(lines)} — ${origin.kind === 'file' ? `fichier ${origin.name}` : 'collé'} ✓`;
   }
 </script>
 
@@ -92,6 +101,10 @@
       </div>
     {/if}
   {/if}
+
+  {#each alerts as alert (alert)}
+    <p class="alert">{alert}</p>
+  {/each}
 
   {#if lastAfter && text && !replacing}
     <div class="decide">
@@ -134,6 +147,16 @@
     margin: 0;
     font-size: 12px;
     color: var(--muted);
+  }
+
+  /* Une alerte sur le texte de l'étape, en clair : le point orange de la frise, et son texte. */
+  .alert {
+    margin: 0.5rem 0 0;
+  }
+
+  .alert::before {
+    content: '● ';
+    color: var(--alert);
   }
 
   h2 {

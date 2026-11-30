@@ -31,6 +31,13 @@ export interface ChangeSetInput {
 export type Step = number | 'net';
 
 export interface SourceInput {
+  /** Son identifiant dans la session, qui ne change pas. */
+  readonly id: number;
+  /**
+   * Le nom saisi par le relecteur, tel que tapé ; null tant qu'il n'y a pas touché : la page montre alors
+   * le nom détecté par le moteur.
+   */
+  readonly name: string | null;
   /** Toujours au moins un change set. */
   readonly changeSets: readonly ChangeSetInput[];
   readonly step: Step;
@@ -38,8 +45,8 @@ export interface SourceInput {
   readonly replacing: number | null;
 }
 
-export function newSource(): SourceInput {
-  return { changeSets: [{}], step: 0, replacing: null };
+export function newSource(id: number): SourceInput {
+  return { id, name: null, changeSets: [{}], step: 0, replacing: null };
 }
 
 /** Le change set d'une zone, à partir de 0, et son côté. */
@@ -110,7 +117,7 @@ function normalized(text: string): string {
 
 /** « Coller l'Avant suivant » : un change set de plus, dont l'assistant demande l'Avant. */
 export function addChangeSet(source: SourceInput): SourceInput {
-  return { changeSets: [...source.changeSets, {}], step: zoneCount(source), replacing: null };
+  return { ...source, changeSets: [...source.changeSets, {}], step: zoneCount(source), replacing: null };
 }
 
 export function goTo(source: SourceInput, step: Step): SourceInput {
@@ -143,6 +150,11 @@ export function fillEmptyBefore(source: SourceInput): SourceInput {
  */
 export function removeChangeSet(source: SourceInput, changeSet: number): SourceInput {
   const changeSets = source.changeSets.toSpliced(changeSet, 1);
-  if (changeSets.length === 0) return newSource();
-  return { changeSets, step: changeSet < changeSets.length ? 2 * changeSet : 2 * changeSets.length - 1, replacing: null };
+  if (changeSets.length === 0) return { ...newSource(source.id), name: source.name };
+  return { ...source, changeSets, step: changeSet < changeSets.length ? 2 * changeSet : 2 * changeSets.length - 1, replacing: null };
+}
+
+/** Le nom tapé par le relecteur, qui l'emporte sur le nom détecté. */
+export function rename(source: SourceInput, name: string): SourceInput {
+  return { ...source, name };
 }
