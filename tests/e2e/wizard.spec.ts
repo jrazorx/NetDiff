@@ -3,6 +3,7 @@
 // diff net au bout. COBOL synthétique uniquement (ADR-0002).
 
 import { PGM0, PGM0_LINES, text } from '../cobol/pgm0.ts';
+import { syntheticChangeSet } from '../cobol/volume.ts';
 import { expect, test } from './fixtures.ts';
 
 const B = '           ';
@@ -215,4 +216,68 @@ test('le badge d’un écart tiers ouvre son diff, Après à gauche et Avant sui
   await expect(dialog).toBeHidden();
   await expect(app.difference(1)).not.toHaveAttribute('aria-current', 'true');
   await expect(app.difference(2)).not.toHaveAttribute('aria-current', 'true');
+});
+
+// Étiquette @perf : la mesure tourne à part, un seul worker Playwright à la fois (script test:e2e).
+test('10 change sets de 30 000 lignes : l’assistant reste réactif, la frise lisible', { tag: '@perf' }, async ({ app, page }) => {
+  test.setTimeout(180_000);
+  const { before } = syntheticChangeSet(30_000, 37);
+  await app.open();
+
+  // Vingt Ctrl+V, dans la page : chaque état est le programme, plus une ligne de commentaire par état
+  // déjà collé (un écart tiers ou un change set). On mesure chaque collage jusqu'à la peinture de l'étape suivante.
+  const measures = await page.evaluate(async (program) => {
+    const nextPaint = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+    const tasks: number[] = [];
+    const observer = new PerformanceObserver((list) => list.getEntries().forEach((entry) => tasks.push(entry.duration)));
+    observer.observe({ type: 'longtask' });
+    const pastes: number[] = [];
+    for (let state = 0; state < 20; state++) {
+      if (state > 0 && state % 2 === 0) {
+        [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === "Coller l'Avant suivant")!.click();
+        await nextPaint();
+      }
+      const zone = document.querySelector('textarea')!;
+      const text = program + '      * ETAT\n'.repeat(state);
+      // L'événement d'un Ctrl+V : le texte est dans le presse-papiers, pas dans la zone.
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', text);
+      const start = performance.now();
+      zone.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+      await nextPaint();
+      pastes.push(Math.round(performance.now() - start));
+    }
+    observer.disconnect();
+    const sorted = [...pastes].sort((a, b) => a - b);
+    return { median: sorted[10]!, max: sorted.at(-1)!, longestTask: Math.round(Math.max(0, ...tasks)), pastes };
+  }, before);
+
+  // Lisible : la frise tient dans la largeur de l'écran, un point par état, chaque écart tiers résumé.
+  const states = app.timeline.getByRole('button', { name: /^Change set \d+ — / });
+  await expect(states).toHaveCount(20);
+  expect(await app.timeline.evaluate((list) => list.scrollWidth - list.clientWidth)).toBe(0);
+  for (const state of await states.all()) await expect(state).toBeInViewport();
+  await expect(app.gap(9)).toHaveText('+1 / −0', { timeout: 30_000 });
+  // L'Après 10 : le programme et ses 19 lignes de commentaire.
+  const lines = before.split('\n').length - 1 + 19;
+  await expect(page.getByText(`${lines.toLocaleString('fr-FR')} lignes — collé ✓`)).toBeVisible();
+
+  // Dans la page : sur un DOM de cette taille, un sélecteur de Playwright coûte lui-même des secondes.
+  const display = await page.evaluate(async () => {
+    const start = performance.now();
+    [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Voir le diff net →')!.click();
+    const built = () => document.querySelector('section[aria-busy="false"] [role=group][aria-label^="Différence"]');
+    while (!built()) await new Promise((resolve) => setTimeout(resolve, 5));
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+    return Math.round(performance.now() - start);
+  });
+
+  console.log(`Assistant, 10 × 30 000 lignes (${test.info().project.name}) : ${JSON.stringify({ ...measures, display })}`);
+  test.info().annotations.push({ type: 'performance', description: JSON.stringify({ ...measures, display }) });
+  // Réactif : un collage passe à l'étape suivante dans la frame, sans tâche longue. Un collage isolé peut
+  // attendre sa frame un peu plus (ramasse-miettes, arrivée d'un résultat du Worker).
+  expect(measures.median).toBeLessThan(50);
+  expect(measures.longestTask).toBeLessThan(200);
+  expect(measures.max).toBeLessThan(400);
+  expect(display).toBeLessThan(2000);
 });

@@ -79,9 +79,10 @@ export function hasText(source: SourceInput): boolean {
  */
 export function fill(source: SourceInput, zone: number, text: string, origin: Origin): SourceInput {
   const previous = zone > 0 ? textOf(source, zone - 1) : undefined;
+  const lines = lineCount(text);
   // Un état identique au précédent (aux fins de ligne près) n'est gardé qu'une fois en mémoire.
-  const kept = previous && sameLines(previous.text, text) ? previous.text : text;
-  const filled = withText(source, zone, { text: kept, lines: lineCount(kept), origin });
+  const same = previous !== undefined && previous.lines === lines && sameLines(previous.text, text);
+  const filled = withText(source, zone, { text: same ? previous.text : text, lines, origin });
   const next = zone + 1 < zoneCount(filled) ? zone + 1 : zone;
   return { ...filled, step: next, replacing: null };
 }
