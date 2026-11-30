@@ -2,13 +2,13 @@
 // prototype d'affichage, réécrits en tests du moteur. COBOL synthétique uniquement.
 
 import { describe, expect, test } from 'vitest';
-import { computeNetDiff, type NetDiff } from '../../src/engine/index.ts';
+import { computeNetDiff, type ComparisonOptions, type NetDiff } from '../../src/engine/index.ts';
 import { text } from '../cobol/pgm0.ts';
 import { pgmfact1, pgmfact1Lines } from '../cobol/pgmfact1.ts';
 
 /** Le diff net d'un change set qui remplace les lignes `removed` par les lignes `added`, au milieu de PGMFACT1. */
-function netDiffOf(removed: readonly string[], added: readonly string[]): NetDiff {
-  return computeNetDiff({ changeSets: [{ before: pgmfact1(removed), after: pgmfact1(added) }] });
+function netDiffOf(removed: readonly string[], added: readonly string[], options?: ComparisonOptions): NetDiff {
+  return computeNetDiff({ changeSets: [{ before: pgmfact1(removed), after: pgmfact1(added) }] }, options);
 }
 
 /** Le même, avec des lignes entières, colonnes 1-6 comprises. */
@@ -207,5 +207,46 @@ describe('bloc équilibré : appariement par position', () => {
       { removed: ['normale'], added: ['anormale'] },
       { removed: [], added: ['commerciale'] },
     ]);
+  });
+});
+
+describe('les toggles', () => {
+  const IGNORE_CASE: ComparisonOptions = { ignoreWhitespace: false, ignoreCase: true };
+  const IGNORE_SPACES: ComparisonOptions = { ignoreWhitespace: true, ignoreCase: false };
+  const words = (result: NetDiff) => pairsOf(result).map(({ removed, added }) => ({ removed, added }));
+
+  test('avec « Ignorer la casse », un mot dont seule la casse change n’est pas surligné', () => {
+    const removed = ['     MOVE WS-A TO WS-B'];
+    const added = ['     move ws-a to ws-c'];
+
+    expect(words(netDiffOf(removed, added))).toEqual([
+      { removed: ['MOVE', 'WS-A', 'TO', 'WS-B'], added: ['move', 'ws-a', 'to', 'ws-c'] },
+    ]);
+    expect(words(netDiffOf(removed, added, IGNORE_CASE))).toEqual([{ removed: ['WS-B'], added: ['ws-c'] }]);
+  });
+
+  test('avec « Ignorer la casse », la casse changée dans un littéral reste surlignée', () => {
+    const result = netDiffOf(["     display 'Fin normale' ws-a"], ["     DISPLAY 'FIN NORMALE' WS-B"], IGNORE_CASE);
+
+    expect(words(result)).toEqual([{ removed: ['Fin', 'normale', 'ws-a'], added: ['FIN', 'NORMALE', 'WS-B'] }]);
+  });
+
+  test('avec « Ignorer les espaces », des blancs changés ne sont jamais surlignés', () => {
+    const removed = ['     move ws-a  to ws-b'];
+    const added = ['     move ws-a to ws-c'];
+
+    expect(words(netDiffOf(removed, added))).toEqual([{ removed: ['  ', 'ws-b'], added: [' ', 'ws-c'] }]);
+    expect(words(netDiffOf(removed, added, IGNORE_SPACES))).toEqual([{ removed: ['ws-b'], added: ['ws-c'] }]);
+  });
+
+  test('l’appariement ne dépend pas des toggles : la ressemblance ignore déjà la casse et les espaces', () => {
+    const removed = ['     MOVE WS-MONTANT TO WS-TOTAL'];
+    const added = ["D    display 'trace'", '     move   ws-montant to  ws-total-t0007'];
+
+    for (const options of [undefined, IGNORE_CASE, IGNORE_SPACES]) {
+      expect(pairedLines(netDiffOf(removed, added, options))).toEqual([
+        { base: 'MOVE WS-MONTANT TO WS-TOTAL', after: 'move   ws-montant to  ws-total-t0007' },
+      ]);
+    }
   });
 });

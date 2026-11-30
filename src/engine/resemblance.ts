@@ -7,7 +7,8 @@
 // caractères. Un nom prolongé (`WS-CPT` → `WS-CPT-T0007`) compte pour sa partie commune.
 //
 // Elle ignore les colonnes 1-6 et 73-80, la casse et les espaces, et la colonne 7 : une ligne mise en
-// commentaire ressemble toujours au code qu'elle était.
+// commentaire ressemble toujours au code qu'elle était. Ignorant toujours la casse et les espaces,
+// littéraux compris, elle ne dépend pas des toggles : seul le surlignage dans une paire les suit.
 
 import { INITIAL_STATE, isReservedKind, lexLine, lineTokens, type Token, type TokenKind } from '../cobol-lexer';
 import type { SideText } from './line-pairs';

@@ -4,7 +4,9 @@
 // surlignage par caractère ni par fragment de nom, contrairement au comparateur Eclipse de RDz.
 //
 // La comparaison est une plus longue sous-suite commune de mots, comme le diff de mots de git ou de
-// delta : les mots hors de la sous-suite sont surlignés. Seules les colonnes 7 à 72 comptent.
+// delta : les mots hors de la sous-suite sont surlignés. Seules les colonnes 7 à 72 comptent. Elle suit
+// les toggles, hors des littéraux : « Ignorer la casse » compare les mots sans leur casse, « Ignorer les
+// espaces » ne surligne jamais de blancs.
 
 import { TOKEN_KINDS, type TokenKind } from '../cobol-lexer';
 import type { ChangedWords, ComparisonOptions } from './index';
