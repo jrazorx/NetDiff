@@ -7,6 +7,7 @@
   import { describeSelection } from './diff-view/texts';
   import { unifiedDiff } from './diff-view/unified-diff';
   import type { Chain, NetDiff } from './engine';
+  import Help from './help/Help.svelte';
   import { createEngineClient } from './worker/engine-client';
 
   // La saisie de la source : une valeur immuable, remplacée à chaque geste, sans proxy sur les textes.
@@ -113,19 +114,18 @@
 
 <header>
   <h1>NetDiff</h1>
-  <div class="tools">
-    <!-- Le fichier publié à côté de la page, jamais une copie de la page affichée, qui contiendrait le
-         code collé (ADR-0002). Seule requête permise, sur clic explicite. -->
-    <a href="./netdiff.html" download title="Télécharger NetDiff pour l'ouvrir en local, sans réseau">Version hors-ligne</a>
-    <button
-      type="button"
-      class="theme"
-      aria-label="Thème clair"
-      aria-pressed={light}
-      title={light ? 'Passer en thème sombre' : 'Passer en thème clair'}
-      onclick={() => (light = !light)}>{light ? '☾' : '☀'}</button
-    >
-  </div>
+  <!-- Le fichier publié à côté de la page, jamais une copie de la page affichée, qui contiendrait le
+       code collé (ADR-0002). Seule requête permise, sur clic explicite. -->
+  <a href="./netdiff.html" download title="Télécharger NetDiff pour l'ouvrir en local, sans réseau">Version hors-ligne</a>
+  <Help />
+  <button
+    type="button"
+    class="theme"
+    aria-label="Thème clair"
+    aria-pressed={light}
+    title={light ? 'Passer en thème sombre' : 'Passer en thème clair'}
+    onclick={() => (light = !light)}>{light ? '☾' : '☀'}</button
+  >
 </header>
 
 <main>
@@ -183,27 +183,26 @@
     min-height: 100vh;
   }
 
+  /* Une hauteur entière : une hauteur fractionnaire décalerait d'un demi-pixel tout ce qui suit. */
   header {
     display: flex;
+    gap: 1rem;
     align-items: center;
     justify-content: space-between;
-    padding: 0.5rem 1rem;
+    box-sizing: border-box;
+    height: 44px;
+    padding: 0 1rem;
     border-bottom: 1px solid var(--border);
   }
 
+  /* Le titre à gauche, le reste de l'en-tête à droite. */
   h1 {
-    margin: 0;
+    margin: 0 auto 0 0;
     font-size: 1.1rem;
   }
 
   header a {
     color: var(--muted);
-  }
-
-  .tools {
-    display: flex;
-    gap: 0.75rem;
-    align-items: center;
   }
 
   /* La petite icône du thème : ☀ pour passer en clair, ☾ pour revenir en sombre. */
