@@ -18,12 +18,21 @@ const TWO_TO_TWO = text([
   ...PGM0_LINES.slice(16),
 ]);
 
+/**
+ * La boîte d'un élément, une fois affiché. Juste après une bascule, les tranches du nouveau document
+ * (`content-visibility: auto`) n'ont pas encore de boîte tant que le navigateur ne les a pas peintes.
+ */
+async function box(element: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
+  await expect(element).toBeVisible();
+  return (await element.boundingBox())!;
+}
+
 /** Les numéros affichés en face d'une ligne de la vue unifiée : celui de la base, puis celui de l'Après. */
 async function lineNumbers(app: NetDiffPage, line: Locator): Promise<[base: string, after: string]> {
-  const box = (await line.boundingBox())!;
-  const ch = box.width / 69;
-  const y = box.y + box.height / 2;
-  return [await app.lineNumberLeftOf(box.x - 6 * ch, y), await app.lineNumberLeftOf(box.x, y)];
+  const { x, y: top, width, height } = await box(line);
+  const ch = width / 69;
+  const y = top + height / 2;
+  return [await app.lineNumberLeftOf(x - 6 * ch, y), await app.lineNumberLeftOf(x, y)];
 }
 
 test.describe('bascule', () => {
@@ -84,13 +93,13 @@ test.describe('bascule', () => {
     await app.expandAll.click();
     const line = app.line('P00205-TRAITER.').last();
     await line.evaluate((element) => element.scrollIntoView({ block: 'start' }));
-    const top = (await line.boundingBox())!.y;
+    const { y: top } = await box(line);
 
     await app.unified.click();
-    expect((await line.boundingBox())!.y).toBe(top);
+    expect((await box(line)).y).toBe(top);
 
     await app.sideBySide.click();
-    expect((await line.boundingBox())!.y).toBe(top);
+    expect((await box(line)).y).toBe(top);
   });
 });
 
@@ -106,11 +115,11 @@ test.describe('différences', () => {
       app.line("MOVE 'E010' TO WS-ERR"),
       app.line('PERFORM 9100-ERREUR'),
     ];
-    const boxes = await Promise.all(lines.map(async (line) => (await line.boundingBox())!));
+    const boxes = await Promise.all(lines.map(box));
     // Une seule colonne, des rangées consécutives : les deux lignes de la base, puis les deux de l'Après.
     expect(boxes.map((box) => box.x)).toEqual(boxes.map(() => boxes[0]!.x));
     expect(boxes.map((box) => box.y - boxes[0]!.y)).toEqual([0, 20, 40, 60]);
-    expect(await app.difference(1).boundingBox()).toMatchObject({ y: boxes[0]!.y, height: 80 });
+    expect(await box(app.difference(1))).toMatchObject({ y: boxes[0]!.y, height: 80 });
 
     const signs = await Promise.all(lines.map((line) => line.evaluate((e) => getComputedStyle(e, '::before').content)));
     expect(signs).toEqual(['"−"', '"−"', '"+"', '"+"']);
@@ -140,8 +149,8 @@ test.describe('différences', () => {
     await app.pasteChangeSet(PGM0, TWO_TO_TWO);
     await app.unified.click();
     const difference = app.difference(1);
-    const box = (await difference.boundingBox())!;
-    const line = (await app.line('END-IF').boundingBox())!;
+    const frame = await box(difference);
+    const line = await box(app.line('END-IF'));
 
     expect((await app.frames(difference)).base).toEqual({
       style: 'solid',
@@ -151,10 +160,10 @@ test.describe('différences', () => {
     });
     // Au milieu de la différence, là où passerait une liaison, le bleu de la modification ne se trouve
     // qu'aux deux bords du cadre : avant les numéros de ligne, et à la fin du code.
-    const left = box.x + 16;
+    const left = frame.x + 16;
     const right = line.x + line.width - 1;
-    const middle = (await pixels(page, box.x, box.y + box.height / 2 - 1, Math.ceil(box.width), 1))[0]!;
-    const blue = middle.flatMap((color, x) => (near(color, rgb('#6ea8ff')) ? [Math.floor(box.x) + x] : []));
+    const middle = (await pixels(page, frame.x, frame.y + frame.height / 2 - 1, Math.ceil(frame.width), 1))[0]!;
+    const blue = middle.flatMap((color, x) => (near(color, rgb('#6ea8ff')) ? [Math.floor(frame.x) + x] : []));
     expect(blue.length).toBeGreaterThan(0);
     for (const x of blue) expect(Math.abs(x - left) <= 1 || Math.abs(x - right) <= 1).toBe(true);
     expect(blue.some((x) => Math.abs(x - left) <= 1)).toBe(true);
