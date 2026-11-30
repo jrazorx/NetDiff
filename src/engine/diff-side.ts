@@ -1,13 +1,17 @@
 // Un côté du diff ligne à ligne, en tableaux typés : une source de 50 000 lignes y tient en
 // quelques centaines de Kio, quel que soit le nombre de change sets.
 
-import { lineKey } from './line-key';
+import type { ComparisonOptions } from './index';
+import { changesKeys, comparisonKey, lineKey, NO_TOGGLES } from './line-key';
 
 /** Un texte préparé une fois pour toutes les comparaisons où il entre : une ligne n'y est qu'un entier. */
 export interface PreparedText {
   /** L'identifiant de la clé de chaque ligne : deux lignes ont le même identifiant si leurs clés sont égales. */
   readonly ids: Int32Array;
-  /** L'indentation de la clé de chaque ligne (une tabulation va au multiple de 8 suivant), -1 si elle est blanche. */
+  /**
+   * L'indentation de la clé de chaque ligne (une tabulation va au multiple de 8 suivant), -1 si elle est
+   * blanche. Avec un toggle, celle de la première ligne vue qui a la même clé de comparaison.
+   */
   readonly indents: Int16Array;
 }
 
@@ -27,6 +31,18 @@ const MAX_INDENT = 200;
 export class KeyTable {
   readonly #ids = new Map<string, number>();
   readonly #indents: number[] = [];
+  readonly #options: ComparisonOptions;
+  /**
+   * Avec un toggle actif, l'identifiant de chaque clé de ligne déjà vue : sa clé de comparaison n'est
+   * calculée qu'une fois pour toute la chaîne.
+   */
+  readonly #compared: Map<string, number> | null;
+
+  /** La table d'une chaîne, dont les lignes se comparent selon les toggles `options`. */
+  constructor(options: ComparisonOptions = NO_TOGGLES) {
+    this.#options = options;
+    this.#compared = changesKeys(options) ? new Map() : null;
+  }
 
   /** Le nombre de clés distinctes vues jusqu'ici. */
   get size(): number {
@@ -35,8 +51,20 @@ export class KeyTable {
 
   prepare(lines: readonly string[]): PreparedText {
     const ids = new Int32Array(lines.length);
-    for (let index = 0; index < lines.length; index++) ids[index] = this.idOf(lineKey(lines[index]!));
+    for (let index = 0; index < lines.length; index++) ids[index] = this.#idOfLine(lineKey(lines[index]!));
     return { ids, indents: this.indentsOf(ids) };
+  }
+
+  /** L'identifiant de la clé de comparaison d'une ligne dont la clé est `key`. */
+  #idOfLine(key: string): number {
+    const compared = this.#compared;
+    if (!compared) return this.#intern(key, key);
+    let id = compared.get(key);
+    if (id === undefined) {
+      id = this.#intern(comparisonKey(key, this.#options), key);
+      compared.set(key, id);
+    }
+    return id;
   }
 
   /** Les indentations des lignes dont les clés ont ces identifiants. */
@@ -51,11 +79,16 @@ export class KeyTable {
     return this.#ids.get('') ?? -1;
   }
 
-  idOf(key: string): number {
-    let id = this.#ids.get(key);
+  /**
+   * L'identifiant de la clé de comparaison `compared`, celle d'une ligne de clé `key`. Une clé de
+   * comparaison nouvelle prend l'indentation de cette ligne : comme dans git diff -w, l'indentation qui
+   * départage les placements d'une différence reste celle des lignes, même quand les espaces sont ignorés.
+   */
+  #intern(compared: string, key: string): number {
+    let id = this.#ids.get(compared);
     if (id === undefined) {
       id = this.#indents.length;
-      this.#ids.set(key, id);
+      this.#ids.set(compared, id);
       this.#indents.push(indentOf(key));
     }
     return id;

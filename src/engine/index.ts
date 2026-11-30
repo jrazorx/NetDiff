@@ -21,6 +21,20 @@ export interface Chain {
   readonly changeSets: readonly ChangeSet[];
 }
 
+/**
+ * Les options de comparaison, les deux toggles de la barre d'outils : elles valent pour tout le calcul
+ * (ADR-0003), et n'agissent que hors des littéraux. Toutes deux désactivées par défaut.
+ */
+export interface ComparisonOptions {
+  /**
+   * « Ignorer les espaces » : les espaces hors des littéraux n'entrent pas dans la clé de comparaison. Une
+   * tabulation ou un espace insécable reste une différence (on ne normalise pas en silence).
+   */
+  readonly ignoreWhitespace: boolean;
+  /** « Ignorer la casse » : la casse hors des littéraux n'entre pas dans la clé de comparaison. */
+  readonly ignoreCase: boolean;
+}
+
 /** Une plage de lignes, en indices à partir de 0, fin exclue : `{ start: 3, end: 5 }` désigne les lignes 4 et 5. */
 export interface LineRange {
   readonly start: number;
@@ -48,8 +62,9 @@ export interface NetDiff {
    */
   readonly after: readonly string[];
   /**
-   * Les différences du diff ligne à ligne (histogram, compaction), calculé sur la clé de chaque ligne :
-   * ses colonnes 7 à 72, sans blancs de fin. Hors des différences, les lignes se correspondent une à une.
+   * Les différences du diff ligne à ligne (histogram, compaction), calculé sur la clé de comparaison de
+   * chaque ligne : ses colonnes 7 à 72, sans blancs de fin, puis selon les toggles, hors des littéraux,
+   * sans espaces ou en minuscules. Hors des différences, les lignes se correspondent une à une.
    */
   readonly differences: readonly Difference[];
   /**
@@ -197,7 +212,7 @@ export interface MovedWorkItemCodeAlert {
 /**
  * `computeNetDiff` : le diff net d'une source, c'est-à-dire la base reconstituée, l'Après du dernier
  * change set et le diff ligne à ligne de l'une vers l'autre, avec les écarts tiers, les alertes et la
- * note de chaîne incomplète. `splitLines` : le découpage d'un texte collé en lignes, auquel renvoient
- * les plages de lignes du résultat.
+ * note de chaîne incomplète, selon les options de comparaison (toggles désactivés si elles sont absentes).
+ * `splitLines` : le découpage d'un texte collé en lignes, auquel renvoient les plages de lignes du résultat.
  */
 export { computeNetDiff, splitLines } from './chain';

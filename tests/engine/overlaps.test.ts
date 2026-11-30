@@ -388,3 +388,16 @@ describe('chevauchements sans ligne affichée', () => {
     ]);
   });
 });
+
+describe('toggles', () => {
+  test('« Ignorer les espaces » s’applique aux chevauchements : un tiers qui réindente une ligne du Work Item ne la touche pas', () => {
+    const after1 = inserted(PGM0_LINES, 10, zoneB('MOVE ZERO TO WS-TOTAL'));
+    const before2 = replaced(after1, 10, nested('MOVE  ZERO  TO  WS-TOTAL'));
+    const chain = chainOf(PGM0_LINES, after1, before2, stopRun(before2));
+
+    expect(overlapsOf(computeNetDiff(chain)).map((overlap) => overlap.events)).toEqual([
+      ['(i) écart 1 : MOVE ZERO TO WS-TOTAL → MOVE  ZERO  TO  WS-TOTAL'],
+    ]);
+    expect(computeNetDiff(chain, { ignoreWhitespace: true, ignoreCase: false }).overlaps).toEqual([]);
+  });
+});
