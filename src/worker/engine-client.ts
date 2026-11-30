@@ -1,12 +1,13 @@
-// Côté page : envoie chaque chaîne au Worker et ne rend que le résultat de la dernière demande,
-// pour que l'interface reste réactive pendant le calcul et qu'un collage en remplace un autre.
+// Côté page : envoie chaque chaîne au Worker, avec les options de comparaison, et ne rend que le
+// résultat de la dernière demande, pour que l'interface reste réactive pendant le calcul et qu'un
+// collage ou un toggle en remplace un autre.
 
-import type { Chain, NetDiff } from '../engine';
+import type { Chain, ComparisonOptions, NetDiff } from '../engine';
 import EngineWorker from './engine.worker.ts?worker&inline';
 import type { EngineRequest, EngineResponse } from './protocol';
 
 export interface EngineClient {
-  compute(chain: Chain): void;
+  compute(chain: Chain, options: ComparisonOptions): void;
 }
 
 export function createEngineClient(onResult: (netDiff: NetDiff) => void): EngineClient {
@@ -16,8 +17,8 @@ export function createEngineClient(onResult: (netDiff: NetDiff) => void): Engine
     if (event.data.id === latest) onResult(event.data.netDiff);
   };
   return {
-    compute(chain) {
-      const request: EngineRequest = { id: ++latest, chain };
+    compute(chain, options) {
+      const request: EngineRequest = { id: ++latest, chain, options };
       worker.postMessage(request);
     },
   };
