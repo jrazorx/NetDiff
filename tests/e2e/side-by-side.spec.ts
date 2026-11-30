@@ -255,7 +255,7 @@ test.describe('ligne d’état', () => {
     await app.line('MOVE 1 TO WS-RC').click();
 
     await expect(app.selection).toHaveText(
-      "Différence 1 / 1 — modification : ligne 15 de la base → lignes 15 à 16 de l'Après",
+      "Différence 1 / 1 — modification (1 ligne modifiée, 1 ajoutée) : ligne 15 de la base → lignes 15 à 16 de l'Après",
     );
   });
 

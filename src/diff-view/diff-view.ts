@@ -75,7 +75,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
   const differenceCount = netDiff.differences.length;
   const ribbon = new Ribbon(
     [
-      ...netDiff.differences.map(({ kind }, index) => ({ className: kind, title: markerTitle(netDiff.differences, index) })),
+      ...netDiff.differences.map(({ kind }, index) => ({ className: kind, title: markerTitle(netDiff, index) })),
       ...netDiff.overlaps.map((_, index) => ({ className: 'overlap', title: overlapMarkerTitle(netDiff, index), size: DIAMOND_SIZE })),
     ],
     (index) => (index < differenceCount ? pick(index) : pickOverlap(index - differenceCount)),
@@ -272,6 +272,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
       const top = layout.locate(scroller.scrollTop / ROW_HEIGHT);
       viewKind = next;
       hover(null);
+      hoverWord(null);
       ({ root, differences, folds, banners, overlaps, layout, places } = render(netDiff, viewKind));
       indexElements();
       scroller.replaceChildren(root);
@@ -299,9 +300,28 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     hovered = rank;
     if (hovered !== null) ribbon.setHovered(hovered, true);
   }
+  // Le mot changé survolé s'encadre, avec son vis-à-vis de l'autre ligne de sa paire : même paire, même groupe.
+  let hoveredWord: HTMLElement | null = null;
+  let framedWords: Element[] = [];
+  function hoverWord(target: Element | null) {
+    const word = target?.closest<HTMLElement>('del, ins') ?? null;
+    if (word === hoveredWord) return;
+    for (const framed of framedWords) framed.classList.remove('hovered');
+    hoveredWord = word;
+    const counterparts = `[data-pair="${word?.dataset.pair}"][data-group="${word?.dataset.group}"]`;
+    framedWords = word ? [...word.closest('.diff-difference')!.querySelectorAll(counterparts)] : [];
+    for (const framed of framedWords) framed.classList.add('hovered');
+  }
+
   // Sur la zone qui défile plutôt que sur le document : elle reste la même d'une vue à l'autre.
-  scroller.addEventListener('mouseover', (event) => hover(event.target as Element));
-  scroller.addEventListener('mouseleave', () => hover(null));
+  scroller.addEventListener('mouseover', (event) => {
+    hover(event.target as Element);
+    hoverWord(event.target as Element);
+  });
+  scroller.addEventListener('mouseleave', () => {
+    hover(null);
+    hoverWord(null);
+  });
 
   scroller.addEventListener('click', (event) => {
     const target = event.target as Element;

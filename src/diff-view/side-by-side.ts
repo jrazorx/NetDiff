@@ -10,23 +10,26 @@
 //     button.diff-fold                   barre d'une zone repliée
 //     div.diff-fold-body[hidden=until-found] > div.diff-slice…   ses lignes, que Ctrl+F trouve
 //     div.diff-difference.{addition|deletion|modification}[role=group]   une différence, un seul élément
-//       div.diff-slice > div.diff-row…   ses rangées, avec des lignes de remplissage du côté le plus court
+//       div.diff-slice > div.diff-row…   ses rangées : une par paire de lignes, une par ligne sans vis-à-vis
+//                                        (.unpaired, face à une ligne de remplissage) ; .cut ouvre une suite
+//                                        de nature différente ; les mots changés sont des <del> et des <ins>
 //       i.diff-link                      la liaison, dans la gouttière
 //     div.diff-banner                    un bandeau de chevauchement
 //       button.diff-banner-bar           sa barre, avec le marqueur du chevauchement
 //       div.diff-banner-body[hidden=until-found] > div.diff-slice…   ses lignes, barrées côté base
 // Un marqueur de chevauchement (overlap-marks.ts) est un i.diff-overlap-marker dans la marge de sa rangée.
-// Les cadres d'une différence sont ses pseudo-éléments ::before (base) et ::after (Après).
+// Les cadres d'une différence sont ses pseudo-éléments ::before (base) et ::after (Après) ; le trait
+// pointillé d'une rangée .cut, ceux de la rangée.
 //
 // La vue unifiée (unified.ts) construit son document avec la même charpente : renderDocument, les
 // tranches, les zones repliées, et fill pour chaque ligne.
 
 import type { SourceTokens } from '../cobol-lexer';
-import type { NetDiff } from '../engine';
+import type { LinePair, NetDiff } from '../engine';
 import type { BannerItem, DifferenceItem, DisplayItem, Row, UnchangedItem } from './display-items';
 import { Layout } from './layout';
 import { OverlapMarks, type OverlapElements } from './overlap-marks';
-import { fillCode } from './syntax';
+import { fillCode, type WordMarks } from './syntax';
 import { bannerLabel, describeDifference, describeOverlap, foldLabel } from './texts';
 
 /** La hauteur de toutes les rangées, en pixels : zones repliées et différences comprises. */
@@ -149,7 +152,7 @@ function bannerElements(netDiff: NetDiff, item: BannerItem, marks: OverlapMarks,
 function differenceElement(netDiff: NetDiff, item: DifferenceItem, presentation: Presentation): HTMLElement {
   const difference = element('div', `diff-difference ${item.difference.kind}`);
   difference.setAttribute('role', 'group');
-  difference.setAttribute('aria-label', describeDifference(netDiff.differences, item.index));
+  difference.setAttribute('aria-label', describeDifference(netDiff, item.index));
   appendSlices(difference, item.rows.length, (k) => presentation.row(item.rows[k]!));
   presentation.decorate?.(difference);
   return difference;
@@ -223,14 +226,16 @@ class RowBuilder {
     return this.aligned({ base: item.base + k, after: item.after + k });
   }
 
-  aligned({ base, after }: Row): HTMLElement {
+  aligned({ base, after, pair, unpaired, cut }: Row): HTMLElement {
     const row = this.#template.cloneNode(true) as HTMLElement;
+    if (unpaired) row.classList.add('unpaired');
+    if (cut) row.classList.add('cut');
     const baseNumber = row.firstElementChild!;
     const baseCode = baseNumber.nextElementSibling!;
     const afterNumber = baseCode.nextElementSibling!;
     const afterCode = afterNumber.nextElementSibling!;
-    fill(baseNumber, baseCode, this.#base, base);
-    fill(afterNumber, afterCode, this.#after, after);
+    fill(baseNumber, baseCode, this.#base, base, pair && removedWords(pair));
+    fill(afterNumber, afterCode, this.#after, after, pair && addedWords(pair));
     this.#marks.decorate(row, base, after, baseCode, afterCode);
     return row;
   }
@@ -246,8 +251,18 @@ class RowBuilder {
   }
 }
 
-/** Le numéro et le code coloré d'une ligne d'un côté, ou une ligne de remplissage. */
-export function fill(number: Element, code: Element, side: Side, index: number | null): void {
+/** Les mots retirés de la ligne de la base d'une paire. */
+export function removedWords(pair: LinePair): WordMarks {
+  return { words: pair.removed, tag: 'del', pair: pair.base };
+}
+
+/** Les mots ajoutés dans la ligne de l'Après d'une paire. */
+export function addedWords(pair: LinePair): WordMarks {
+  return { words: pair.added, tag: 'ins', pair: pair.base };
+}
+
+/** Le numéro et le code coloré d'une ligne d'un côté, avec ses mots changés, ou une ligne de remplissage. */
+export function fill(number: Element, code: Element, side: Side, index: number | null, marks?: WordMarks): void {
   if (index === null) {
     code.classList.add('filler');
     return;
@@ -255,7 +270,7 @@ export function fill(number: Element, code: Element, side: Side, index: number |
   // Le numéro est affiché par CSS (attr()), comme sur GitHub : Ctrl+F ne le trouve pas, et ne déplie
   // donc pas une zone repliée parce qu'un numéro de ligne y ressemble au texte cherché.
   number.setAttribute('data-line', String(index + 1));
-  fillCode(code, side.lines[index]!, side.tokens, index);
+  fillCode(code, side.lines[index]!, side.tokens, index, marks);
 }
 
 /** Les colonnes 7 à 72 d'une ligne, comptées en caractères. */
