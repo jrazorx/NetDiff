@@ -14,6 +14,7 @@ const FRAGMENTS = [
   'DATA', 'SECTION', 'WITH', 'DEBUGGING', 'MODE', 'DECIMAL-POINT', 'COMMA', 'AUTHOR', 'IDENTIFICATION', 'EXIT',
   'PARAGRAPH', 'CBL', 'PROCESS', 'EJECT', 'SKIP2', 'TITLE', 'EXIT', '01', '05', '77', '88', '1000', '1,5', '1.5',
   '+12', '-0.5E+3', 'ws-a', 'WS-CLIENT', 'é', '😀', '\t', ' ',
+  '--', ':WS-ID', 'SELECT', 'INTO', 'INDICATOR', 'INCLUDE', 'SEND', 'MAP', 'RESP', 'LENGTH', 'OF',
 ];
 
 /** Une ligne : des morceaux de COBOL, ou n'importe quels caractères. */
