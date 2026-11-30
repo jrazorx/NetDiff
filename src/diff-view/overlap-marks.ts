@@ -38,6 +38,7 @@ export class OverlapMarks {
    */
   decorate(row: HTMLElement, base: number | null, after: number | null, baseCell: Element | null, afterCell: Element | null): void {
     const overlaps = this.#netDiff.overlaps;
+    if (overlaps.length === 0) return;
     for (const index of base === null ? [] : (this.#onBase.get(base) ?? [])) {
       const { place, difference } = overlaps[index]!;
       // Une ligne de contexte est des deux côtés.

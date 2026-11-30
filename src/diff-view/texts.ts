@@ -75,7 +75,7 @@ export function overlapTooltip(netDiff: NetDiff, index: number): string {
   }
   lines.push(...overlap.events.map(eventText));
   if (overlap.place.kind === 'lines' && overlap.difference === null && overlap.events.some((e) => e.kind === 'third-party-modification')) {
-    lines.push('Cette ligne tierce fait partie de la base reconstituée : elle n’est pas attribuée au WI.');
+    lines.push("Cette ligne tierce fait partie de la base reconstituée : elle n'est pas attribuée au WI.");
   }
   return lines.join('\n');
 }

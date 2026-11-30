@@ -37,7 +37,7 @@ export class OverlapDetector {
   /** Les lignes supprimées par le dernier écart tiers relevé, par clé : leurs places dans l'Avant suivant. */
   #gapDeletions: { readonly transition: number; readonly slots: Map<number, number[]> } | null = null;
   /** Pour chaque modification d'un écart tiers qui remplace des lignes, les clés des lignes remplacées. */
-  readonly #replacedKeys = new Map<number, Set<number>>();
+  readonly #replacedKeys = new Map<number, Int32Array>();
 
   constructor(weave: Weave) {
     this.#weave = weave;
@@ -70,7 +70,10 @@ export class OverlapDetector {
       const replacement = Array.from(after.subarray(at, until)).filter((line) => weave.movedFromOf(line) === -1);
       if (gap && replacement.length === 0) this.#recordDeletions(killed, movedAway, at);
       if (gap && replacement.length > 0 && killed.length > 0) {
-        this.#replacedKeys.set(weave.bornInOf(replacement[0]!), new Set(Array.from(killed, (line) => weave.keyOf(line))));
+        this.#replacedKeys.set(
+          weave.bornInOf(replacement[0]!),
+          killed.map((line) => weave.keyOf(line)),
+        );
       }
       if (deletions && replacement.length > 0) this.#recordReintroductions(transition, replacement, deletions, start, end);
       if (touched.length === 0) return;
@@ -101,7 +104,7 @@ export class OverlapDetector {
     const weave = this.#weave;
     return touched.some((line) => {
       const replaced = this.#replacedKeys.get(weave.bornInOf(line));
-      return replaced !== undefined && replacement.some((written) => replaced.has(weave.keyOf(written)));
+      return replaced !== undefined && replacement.some((written) => replaced.includes(weave.keyOf(written)));
     });
   }
 
@@ -149,7 +152,8 @@ export class OverlapDetector {
       const kept = { ...event, lines, anchors: lines };
       return [{ event: kept, place: places.of(kept) }];
     });
-    placed.sort((a, b) => compareOrders(places.order(a.place), places.order(b.place)));
+    const orders = new Map(placed.map((entry) => [entry, places.order(entry.place)]));
+    placed.sort((a, b) => compareOrders(orders.get(a)!, orders.get(b)!));
 
     const overlaps: { place: OverlapPlace; events: RecordedEvent[] }[] = [];
     for (const { event, place } of placed) {
@@ -236,7 +240,6 @@ class Alternatives {
   readonly #after: Int32Array;
   readonly #hunks: readonly Hunk[];
   readonly #isOthers: (line: number) => boolean;
-  readonly #bornKeys = new Map<number, Set<number>>();
   readonly #mayKill = new Set<number>();
 
   constructor(weave: Weave, before: Int32Array, after: Int32Array, hunks: readonly Hunk[], isOthers: (line: number) => boolean) {
@@ -245,12 +248,17 @@ class Alternatives {
     this.#after = after;
     this.#hunks = hunks;
     this.#isOthers = isOthers;
-    hunks.forEach((_, index) => this.#scan(index));
+    for (let index = 0; index < hunks.length; index++) this.#scan(index);
   }
 
   /** Vrai si une autre lecture garderait la ligne `line`, que la modification `index` supprime, sans rien supprimer à l'autre. */
   mayKeep(index: number, line: number): boolean {
-    return this.#survivorsInstead(index, line).some((survivor) => survivor === -1 || !this.#isOthers(survivor));
+    const key = this.#weave.keyOf(line);
+    if (this.#bornIn(index, key)) return true;
+    const previous = this.#previous(index);
+    if (previous !== -1 && !this.#isOthers(previous) && this.#mayKillPrevious(index, key)) return true;
+    const next = this.#next(index);
+    return next !== -1 && !this.#isOthers(next) && this.#mayKillNext(index, key);
   }
 
   /** Les lignes de l'autre que le diff garde, mais qu'une autre lecture supprimerait à la place d'une ligne qui n'est pas à lui. */
@@ -258,48 +266,56 @@ class Alternatives {
     return this.#mayKill;
   }
 
+  /** Une modification qui ne touche rien de l'autre : une autre lecture supprimerait-elle, à la place, une ligne de l'autre qui la borde ? */
   #scan(index: number): void {
+    const previous = this.#previous(index);
+    const next = this.#next(index);
+    const othersPrevious = previous !== -1 && this.#isOthers(previous);
+    const othersNext = next !== -1 && this.#isOthers(next);
+    if (!othersPrevious && !othersNext) return;
     const { start, end } = this.#hunks[index]!;
-    const killed = this.#before.subarray(start, end);
-    if (killed.some((line) => this.#isOthers(line))) return;
-    for (const line of killed) {
-      for (const survivor of this.#survivorsInstead(index, line)) {
-        if (survivor !== -1 && this.#isOthers(survivor)) this.#mayKill.add(survivor);
-      }
+    for (let i = start; i < end; i++) if (this.#isOthers(this.#before[i]!)) return;
+    for (let i = start; i < end; i++) {
+      const key = this.#weave.keyOf(this.#before[i]!);
+      if (othersPrevious && this.#mayKillPrevious(index, key)) this.#mayKill.add(previous);
+      if (othersNext && this.#mayKillNext(index, key)) this.#mayKill.add(next);
     }
+  }
+
+  /** La ligne inchangée juste avant la modification, -1 en tête. */
+  #previous(index: number): number {
+    const { start } = this.#hunks[index]!;
+    return start > 0 ? this.#before[start - 1]! : -1;
+  }
+
+  /** La ligne inchangée juste après la modification, -1 en fin. */
+  #next(index: number): number {
+    const { end } = this.#hunks[index]!;
+    return end < this.#before.length ? this.#before[end]! : -1;
   }
 
   /**
-   * Les lignes inchangées qu'une autre lecture supprimerait pour garder la ligne `line` que la
-   * modification `index` supprime ; -1 pour une lecture qui ne supprime rien d'autre.
+   * Vrai si une autre lecture garderait une ligne de clé `key` que la modification supprime, et
+   * supprimerait la ligne inchangée qui la précède : par glissement, ou parce qu'une ligne identique est
+   * ajoutée par la modification précédente, de l'autre côté de cette seule ligne inchangée.
    */
-  #survivorsInstead(index: number, line: number): number[] {
-    const hunks = this.#hunks;
-    const { start, end } = hunks[index]!;
-    const key = this.#weave.keyOf(line);
-    const previous = start > 0 ? this.#before[start - 1]! : -1;
-    const next = end < this.#before.length ? this.#before[end]! : -1;
-    const instead: number[] = [];
-    if (this.#bornKeysOf(index).has(key)) instead.push(-1);
-    if (previous !== -1) {
-      const neighbour = index > 0 && hunks[index - 1]!.end + 1 === start && this.#bornKeysOf(index - 1).has(key);
-      if (neighbour || this.#weave.keyOf(previous) === key) instead.push(previous);
-    }
-    if (next !== -1) {
-      const neighbour = index + 1 < hunks.length && end + 1 === hunks[index + 1]!.start && this.#bornKeysOf(index + 1).has(key);
-      if (neighbour || this.#weave.keyOf(next) === key) instead.push(next);
-    }
-    return instead;
+  #mayKillPrevious(index: number, key: number): boolean {
+    if (this.#weave.keyOf(this.#previous(index)) === key) return true;
+    return index > 0 && this.#hunks[index - 1]!.end + 1 === this.#hunks[index]!.start && this.#bornIn(index - 1, key);
   }
 
-  #bornKeysOf(index: number): Set<number> {
-    let keys = this.#bornKeys.get(index);
-    if (!keys) {
-      const { at, until } = this.#hunks[index]!;
-      keys = new Set(Array.from(this.#after.subarray(at, until), (line) => this.#weave.keyOf(line)));
-      this.#bornKeys.set(index, keys);
-    }
-    return keys;
+  /** Comme `#mayKillPrevious`, avec la ligne inchangée qui suit la modification, et la modification suivante. */
+  #mayKillNext(index: number, key: number): boolean {
+    if (this.#weave.keyOf(this.#next(index)) === key) return true;
+    const hunks = this.#hunks;
+    return index + 1 < hunks.length && hunks[index]!.end + 1 === hunks[index + 1]!.start && this.#bornIn(index + 1, key);
+  }
+
+  /** Vrai si la modification `index` ajoute une ligne de clé `key`. */
+  #bornIn(index: number, key: number): boolean {
+    const { at, until } = this.#hunks[index]!;
+    for (let j = at; j < until; j++) if (this.#weave.keyOf(this.#after[j]!) === key) return true;
+    return false;
   }
 }
 
@@ -375,8 +391,14 @@ class Places {
   of(event: RecordedEvent): OverlapPlace {
     const locations = event.anchors.map((line) => this.#locate(line));
     for (const side of ['base', 'after'] as const) {
-      const lines = locations.flatMap((location) => (location.kind === side ? [location.line] : []));
-      if (lines.length > 0) return { kind: 'lines', side, lines: { start: Math.min(...lines), end: Math.max(...lines) + 1 } };
+      let start = Infinity;
+      let end = -Infinity;
+      for (const location of locations) {
+        if (location.kind !== side) continue;
+        start = Math.min(start, location.line);
+        end = Math.max(end, location.line + 1);
+      }
+      if (start < end) return { kind: 'lines', side, lines: { start, end } };
     }
     const between = locations[0] as Extract<Location, { kind: 'between' }>;
     return { kind: 'banner', ...this.#outsideDifferences(between.base, between.after), lines: [] };
