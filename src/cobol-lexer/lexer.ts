@@ -3,7 +3,7 @@
 // jetons contigus qui recouvrent toute la ligne, avec l'état suivant. Rien d'autre n'entre en compte.
 
 import type { Token, TokenKind } from './tokens';
-import { RESERVED_WORDS } from './words';
+import { CONTEXT_SENSITIVE_WORDS, RESERVED_WORDS, STATEMENT_OPENERS } from './words';
 
 /** Le délimiteur d'un littéral alphanumérique ou national. */
 export type Quote = "'" | '"';
@@ -31,6 +31,13 @@ export interface LexState {
   readonly picture: boolean;
   /** Un pseudo-texte `==…==` est ouvert (LR, COPY et REPLACE statements) : il peut s'étendre sur plusieurs lignes. */
   readonly pseudoText: boolean;
+  /**
+   * Le verbe de l'instruction en cours, ou le paragraphe ou la clause qui l'ouvre, en majuscules : il décide
+   * si un mot dépendant du contexte est réservé. Effacé par un point séparateur.
+   */
+  readonly statement: string | null;
+  /** Une entrée de commentaire est en cours (LR, IDENTIFICATION DIVISION, Optional paragraphs) : elle occupe la zone B des lignes suivantes. */
+  readonly commentEntry: boolean;
 }
 
 export const INITIAL_STATE: LexState = Object.freeze({
@@ -42,6 +49,8 @@ export const INITIAL_STATE: LexState = Object.freeze({
   sentenceStart: true,
   picture: false,
   pseudoText: false,
+  statement: null,
+  commentEntry: false,
 });
 
 const STATE_KEYS = Object.keys(INITIAL_STATE) as (keyof LexState)[];
@@ -74,6 +83,21 @@ const DIVISIONS: ReadonlyMap<string, Division> = new Map([
   ['PROCEDURE', 'procedure'],
 ]);
 
+/** `*CONTROL` ou `*CBL` (LR, *CONTROL (*CBL) statement), suivi d'un espace ou d'une virgule, dès la colonne 7. */
+const CONTROL_STATEMENT = /^\*(?:CONTROL|CBL)(?:[ ,]|$)/i;
+
+/** `CBL` ou `PROCESS` (LR, PROCESS (CBL) statement), qui peut commencer dès la colonne 1 sans numéro de séquence. */
+const OPTIONS_STATEMENT = /^( *)(?:CBL|PROCESS)(?=[ ,]|$)/i;
+
+/** Les instructions de mise en page du listing (LR, EJECT ; SKIP1, SKIP2, SKIP3 ; TITLE), seules sur leur ligne. */
+const LISTING_STATEMENTS: ReadonlySet<string> = new Set(['EJECT', 'SKIP1', 'SKIP2', 'SKIP3', 'TITLE']);
+
+/** Les verbes suivis d'un second verbe qui leur appartient : EXIT PERFORM, JSON GENERATE, XML PARSE… */
+const COMPOUND_VERBS: ReadonlySet<string> = new Set(['EXIT', 'JSON', 'XML']);
+
+/** Les paragraphes de l'IDENTIFICATION DIVISION suivis d'une entrée de commentaire. */
+const COMMENT_ENTRY_PARAGRAPHS: ReadonlySet<string> = new Set(['AUTHOR', 'INSTALLATION', 'DATE-WRITTEN', 'DATE-COMPILED', 'SECURITY']);
+
 /** Largeur de la zone A, colonnes 8 à 11. */
 const AREA_A_WIDTH = 4;
 
@@ -101,6 +125,8 @@ class LineLexer {
   firstToken = true;
   /** Le dernier mot lu sur la ligne, en majuscules. */
   previousWord = '';
+  /** Un paragraphe à entrée de commentaire vient d'être lu : après son point, le reste de la ligne est un commentaire. */
+  commentEntryParagraph = false;
 
   constructor(line: string, state: LexState) {
     this.line = line;
@@ -118,7 +144,10 @@ class LineLexer {
     this.push(this.sequenceEnd, 'sequence');
     const indicator = this.line[this.sequenceEnd];
     const debugging = indicator === 'D' || indicator === 'd';
-    if (indicator === '*' || indicator === '/' || (debugging && !this.input.debuggingMode)) {
+    if (this.optionsLine()) {
+      this.push(this.indicatorEnd, indicator === ' ' ? 'indicator' : 'directive');
+      this.directive();
+    } else if (indicator === '*' || indicator === '/' || (debugging && !this.input.debuggingMode)) {
       this.commentLine();
     } else if ((indicator === ' ' || indicator === undefined || debugging) && this.isBlank()) {
       // Ligne blanche (LR, Reference format), ligne `D` blanche comprise (LR, Debugging lines) : elle peut
@@ -126,7 +155,14 @@ class LineLexer {
       this.passThrough();
       this.push(this.indicatorEnd, debugging ? 'debug-indicator' : 'indicator');
       this.push(this.textEnd, 'whitespace');
+    } else if (this.input.commentEntry && this.areaAIsBlank()) {
+      // La suite d'une entrée de commentaire, en zone B.
+      this.passThrough();
+      this.push(this.indicatorEnd, 'indicator');
+      this.push(skipSpaces(this.line, this.pos, this.textEnd), 'whitespace');
+      this.push(this.textEnd, 'comment');
     } else {
+      this.state.commentEntry = false;
       this.push(this.indicatorEnd, debugging ? 'debug-indicator' : 'indicator');
       if (indicator === '-') this.continuation();
       this.code();
@@ -148,6 +184,13 @@ class LineLexer {
     this.passThrough();
     this.push(this.indicatorEnd, 'comment');
     this.push(this.textEnd, 'comment');
+  }
+
+  /** Les colonnes 8 à 11 sont blanches. */
+  areaAIsBlank(): boolean {
+    const end = Math.min(this.indicatorEnd + AREA_A_WIDTH, this.textEnd);
+    for (let i = this.indicatorEnd; i < end; i++) if (this.line.charCodeAt(i) !== SPACE) return false;
+    return true;
   }
 
   /** Les colonnes 8 à 72 sont blanches. */
@@ -178,13 +221,61 @@ class LineLexer {
     }
   }
 
+  /**
+   * Une ligne d'options qui empiète sur la colonne 7 : `*CBL` ou `*CONTROL` en colonne 7, ou `CBL` ou
+   * `PROCESS` qui commence avant la colonne 8, avant tout en-tête de division.
+   */
+  optionsLine(): boolean {
+    const { line } = this;
+    if (CONTROL_STATEMENT.test(line.slice(this.sequenceEnd, this.textEnd))) return true;
+    const options = this.state.division === null ? OPTIONS_STATEMENT.exec(line) : null;
+    return options !== null && options[1]!.length <= SEQUENCE_END;
+  }
+
+  /** Le premier mot de la ligne commence une directive de compilation. */
+  startsDirective(start: number): boolean {
+    const { line, textEnd } = this;
+    if (line.charCodeAt(start) === GREATER && line.charCodeAt(start + 1) === GREATER) return true;
+    if (CONTROL_STATEMENT.test(line.slice(start, textEnd))) return true;
+    const word = line.slice(start, wordEnd(line, start, textEnd)).toUpperCase();
+    return LISTING_STATEMENTS.has(word) || (this.state.division === null && (word === 'CBL' || word === 'PROCESS'));
+  }
+
+  /**
+   * Le reste d'une ligne de directive : la directive et ses options, ses littéraux (TITLE), son point final
+   * facultatif. Elle se tient hors des phrases : une entrée de données peut la suivre.
+   */
+  directive(): void {
+    const { line, textEnd } = this;
+    const sentenceStart = this.state.sentenceStart;
+    while (this.pos < textEnd) {
+      const start = this.pos;
+      const c = line.charCodeAt(start);
+      if (c === SPACE) {
+        this.push(skipSpaces(line, start, textEnd), 'whitespace');
+      } else if (c === STAR && line.charCodeAt(start + 1) === GREATER && line.charCodeAt(start - 1) === SPACE) {
+        this.push(textEnd, 'comment');
+      } else if (c === QUOTE || c === APOSTROPHE) {
+        this.literal(start);
+      } else {
+        let end = start;
+        while (end < textEnd && line.charCodeAt(end) !== SPACE && line.charCodeAt(end) !== QUOTE && line.charCodeAt(end) !== APOSTROPHE) end++;
+        if (line.charCodeAt(end - 1) === PERIOD && end - start > 1) end--;
+        this.push(end, c === PERIOD && end === start + 1 ? 'punctuation' : 'directive');
+      }
+    }
+    this.state.sentenceStart = sentenceStart;
+  }
+
   /** Les colonnes 8 à 72. */
   code(): void {
     const { line, textEnd } = this;
     while (this.pos < textEnd) {
       const start = this.pos;
       const c = line.charCodeAt(start);
-      if (c === SPACE) {
+      if (c !== SPACE && this.firstToken && this.startsDirective(start)) {
+        this.directive();
+      } else if (c === SPACE) {
         this.push(skipSpaces(line, start, textEnd), 'whitespace');
       } else if (c === STAR && line.charCodeAt(start + 1) === GREATER && line.charCodeAt(start - 1) === SPACE) {
         // Commentaire flottant (LR, Comment lines) : précédé d'un espace séparateur, jusqu'à la fin de la ligne.
@@ -266,21 +357,38 @@ class LineLexer {
       this.literal(end);
       return;
     }
-    if (RESERVED_WORDS.has(word)) {
+    if (LISTING_STATEMENTS.has(word)) {
+      this.push(end, 'directive');
+      return;
+    }
+    if (RESERVED_WORDS.has(word) || this.isContextKeyword(word)) {
       this.keyword(end, word);
       return;
     }
     this.push(end, this.procedureName(start, end) ?? 'word');
+    if (STATEMENT_OPENERS.has(word)) this.state.statement = word;
+  }
+
+  /** Un mot dépendant du contexte, dans la construction où il est réservé. */
+  isContextKeyword(word: string): boolean {
+    const statement = this.state.statement;
+    return statement !== null && CONTEXT_SENSITIVE_WORDS.get(word)?.includes(statement) === true;
   }
 
   /** Un mot réservé. */
   keyword(end: number, word: string): void {
-    const division = DIVISIONS.get(this.previousWord);
+    const previous = this.previousWord;
+    const division = DIVISIONS.get(previous);
     if (word === 'DIVISION' && division) this.state.division = division;
-    else if (word === 'PROGRAM' && this.previousWord === 'END') this.state.division = null;
+    else if (word === 'PROGRAM' && previous === 'END') this.state.division = null;
+    if (this.state.division === 'identification' && this.firstToken && COMMENT_ENTRY_PARAGRAPHS.has(word)) {
+      this.commentEntryParagraph = true;
+    }
     this.push(end, 'keyword');
     this.previousWord = word;
     if (word === 'PIC' || word === 'PICTURE') this.state.picture = true;
+    // EXIT PERFORM, JSON GENERATE, XML PARSE… : le second verbe appartient à l'instruction du premier.
+    if (STATEMENT_OPENERS.has(word) && !COMPOUND_VERBS.has(previous)) this.state.statement = word;
   }
 
   /**
@@ -413,6 +521,14 @@ class LineLexer {
     if (SILENT.has(kind)) return;
     // Un point séparateur termine la phrase, ou l'entrée de données ; tout autre jeton la poursuit.
     this.state.sentenceStart = kind === 'punctuation' && this.line.charCodeAt(start) === PERIOD;
+    if (this.state.sentenceStart) this.state.statement = null;
+    if (this.state.sentenceStart && this.commentEntryParagraph) {
+      // AUTHOR. et la suite : une entrée de commentaire, jusqu'à la prochaine ligne écrite en zone A.
+      this.commentEntryParagraph = false;
+      this.state.commentEntry = true;
+      this.push(skipSpaces(this.line, this.pos, this.textEnd), 'whitespace');
+      this.push(this.textEnd, 'comment');
+    }
     this.firstToken = false;
     if (kind !== 'keyword') this.previousWord = '';
   }

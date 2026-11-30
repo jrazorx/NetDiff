@@ -605,3 +605,106 @@ describe('COPY … REPLACING, pseudo-texte et marqueurs :XXXXXX: (LR, COPY state
     ]);
   });
 });
+
+describe('directives de compilation (LR, Compiler-directing statements ; Compiler directives)', () => {
+  test('une directive `>>` occupe toute la ligne', () => {
+    expect(words('       >>CALLINTERFACE DYNAMIC').slice(2)).toEqual([
+      ['directive', '>>CALLINTERFACE'],
+      ['directive', 'DYNAMIC'],
+    ]);
+  });
+
+  test('CBL ou PROCESS avant l’IDENTIFICATION DIVISION : la ligne d’options, dès la colonne 8 ou dès la colonne 1', () => {
+    expect(sourceWords(['       PROCESS NODYNAM,APOST', '       cbl xref', 'CBL XREF,MAP', '       IDENTIFICATION DIVISION.']).slice(0, 3)).toEqual([
+      [['sequence', '      '], ['indicator', ' '], ['directive', 'PROCESS'], ['directive', 'NODYNAM,APOST']],
+      [['sequence', '      '], ['indicator', ' '], ['directive', 'cbl'], ['directive', 'xref']],
+      [['sequence', 'CBL XR'], ['directive', 'E'], ['directive', 'F,MAP']],
+    ]);
+  });
+
+  test('PROCESS n’est pas un mot réservé : après l’en-tête de division, c’est un nom', () => {
+    expect(codeWords(['       IDENTIFICATION DIVISION.', '       PROCEDURE DIVISION.', '       PROCESS.'], 2)).toEqual([
+      ['indicator', ' '],
+      ['paragraph-name', 'PROCESS'],
+      ['punctuation', '.'],
+    ]);
+  });
+
+  test('*CBL ou *CONTROL, dès la colonne 7, est une directive et non un commentaire', () => {
+    expect(words('      *CBL NOSOURCE')).toEqual([['sequence', '      '], ['directive', '*'], ['directive', 'CBL'], ['directive', 'NOSOURCE']]);
+    expect(words('           *control nolist.').slice(2)).toEqual([['directive', '*control'], ['directive', 'nolist'], ['punctuation', '.']]);
+    expect(words('      *CBLX')).toEqual([['sequence', '      '], ['comment', '*'], ['comment', 'CBLX']]);
+  });
+
+  test('EJECT, SKIP1 à SKIP3 et TITLE sont des directives, seules sur leur ligne', () => {
+    expect(words('           EJECT').slice(2)).toEqual([['directive', 'EJECT']]);
+    expect(words('       skip2.').slice(2)).toEqual([['directive', 'skip2'], ['punctuation', '.']]);
+    expect(words("           TITLE 'Etat des comptes'.").slice(2)).toEqual([
+      ['directive', 'TITLE'],
+      ['string', "'Etat des comptes'"],
+      ['punctuation', '.'],
+    ]);
+  });
+
+  test('une directive entre deux entrées de données ne les empêche pas de commencer par un niveau', () => {
+    const lines = ['       01  WS-A VALUE 1.', '           EJECT', "           TITLE 'Suite'", '       >>DATA 31', '       01  WS-B VALUE 2.'];
+
+    expect(codeWords(lines, 4)[1]).toEqual(['level', '01']);
+  });
+});
+
+describe('mots dépendant du contexte (LR, Context-sensitive words)', () => {
+  test('ils sont réservés dans leur construction', () => {
+    const lines = [
+      '       PROCEDURE DIVISION.',
+      '           EXIT PARAGRAPH',
+      '           EXIT PERFORM CYCLE',
+      '           ACCEPT WS-DATE FROM DATE YYYYMMDD',
+      '           ACCEPT WS-JOUR FROM DAY',
+      '               YYYYDDD',
+      "           JSON GENERATE WS-DOC FROM WS-REC NAME OF WS-A IS 'id'.",
+    ];
+
+    expect([codeWords(lines, 1).at(-1), codeWords(lines, 2).at(-1), codeWords(lines, 3).at(-1), codeWords(lines, 5).at(-1)]).toEqual([
+      ['keyword', 'PARAGRAPH'],
+      ['keyword', 'CYCLE'],
+      ['keyword', 'YYYYMMDD'],
+      ['keyword', 'YYYYDDD'],
+    ]);
+    expect(codeWords(lines, 6)[6]).toEqual(['keyword', 'NAME']);
+  });
+
+  test('ailleurs, ce sont des noms, comme les mots qu’IBM pourrait réserver un jour', () => {
+    const lines = [
+      '       PROCEDURE DIVISION.',
+      '           ACCEPT WS-DATE FROM DATE',
+      '           MOVE YYYYMMDD TO NAME.',
+      '           MOVE CURSOR TO CONSTANT.',
+    ];
+
+    expect([codeWords(lines, 2), codeWords(lines, 3)]).toEqual([
+      [['indicator', ' '], ['keyword', 'MOVE'], ['word', 'YYYYMMDD'], ['keyword', 'TO'], ['word', 'NAME'], ['punctuation', '.']],
+      [['indicator', ' '], ['keyword', 'MOVE'], ['word', 'CURSOR'], ['keyword', 'TO'], ['word', 'CONSTANT'], ['punctuation', '.']],
+    ]);
+  });
+});
+
+describe('entrées de commentaire (LR, IDENTIFICATION DIVISION, Optional paragraphs)', () => {
+  test('après AUTHOR., INSTALLATION., DATE-WRITTEN., DATE-COMPILED. ou SECURITY., la zone B est un commentaire, jusqu’à la prochaine ligne écrite en zone A', () => {
+    const lines = [
+      '       IDENTIFICATION DIVISION.',
+      '       PROGRAM-ID. PGMAUT.',
+      `       AUTHOR. J. D'ARC, equipe "facturation".`,
+      '                 suite du commentaire 01 MOVE.',
+      '       DATE-WRITTEN. 01/02/26.',
+      '       ENVIRONMENT DIVISION.',
+    ];
+
+    expect(lines.slice(2).map((_, index) => codeWords(lines, index + 2).slice(1))).toEqual([
+      [['keyword', 'AUTHOR'], ['punctuation', '.'], ['comment', `J. D'ARC, equipe "facturation".`]],
+      [['comment', 'suite du commentaire 01 MOVE.']],
+      [['keyword', 'DATE-WRITTEN'], ['punctuation', '.'], ['comment', '01/02/26.']],
+      [['keyword', 'ENVIRONMENT'], ['keyword', 'DIVISION'], ['punctuation', '.']],
+    ]);
+  });
+});

@@ -75,3 +75,16 @@ export const CONTEXT_SENSITIVE_WORDS: ReadonlyMap<string, readonly string[]> = n
   ['YYYYDDD', ['ACCEPT']], // ACCEPT statement
   ['YYYYMMDD', ['ACCEPT']], // ACCEPT statement
 ]);
+
+/**
+ * Les mots qui ouvrent une instruction ou une construction : les verbes de la PROCEDURE DIVISION (LR,
+ * Procedure division statements), et les paragraphes et clauses qui portent des mots dépendant du contexte.
+ * Chacun remplace le précédent comme contexte des mots dépendant du contexte.
+ */
+export const STATEMENT_OPENERS: ReadonlySet<string> = list(`
+  ACCEPT ADD ALLOCATE ALTER CALL CANCEL CLOSE COMPUTE CONTINUE DELETE DISPLAY DIVIDE ENTRY EVALUATE EXIT FREE
+  GENERATE GO GOBACK IF INITIALIZE INITIATE INSPECT INVOKE JSON MERGE MOVE MULTIPLY OPEN PERFORM PURGE READ
+  RECEIVE RELEASE RETURN REWRITE SEARCH SEND SET SORT START STOP STRING SUBTRACT TERMINATE UNSTRING USE WRITE
+  XML
+  FUNCTION-ID PROGRAM-ID REPOSITORY PIC PICTURE TYPEDEF
+`);
