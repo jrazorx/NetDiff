@@ -32,6 +32,33 @@ test('le calcul tourne dans un Web Worker, et l’interface reste réactive pend
   await expect(app.status).toHaveText('');
 });
 
+test('un calcul qui échoue dans le Worker est signalé, sans rester « en cours » : le suivant repart', async ({ app, page }) => {
+  const created = page.waitForEvent('worker');
+  await app.open();
+  const worker = await created;
+  await app.pasteChangeSet(PGM0, AFTER);
+  await expect(app.line("MOVE 'E010' TO WS-ERR")).toBeVisible();
+
+  // La prochaine allocation d'un tableau typé échoue dans le Worker, comme quand la mémoire manque près de 100 Mo.
+  await worker.evaluate(() => {
+    const original = Int32Array;
+    globalThis.Int32Array = class extends original {
+      constructor(...args: ConstructorParameters<Int32ArrayConstructor>) {
+        globalThis.Int32Array = original;
+        throw new RangeError('Array buffer allocation failed');
+        super(...args);
+      }
+    } as Int32ArrayConstructor;
+  });
+  await app.ignoreCase.click();
+
+  await expect(app.status).toHaveText(/^Le calcul du diff net a échoué/);
+  // Rien ne bloque : un toggle relance le calcul, qui aboutit.
+  await app.ignoreCase.click();
+  await expect(app.status).toHaveText('');
+  await expect(app.line("MOVE 'E010' TO WS-ERR")).toBeVisible();
+});
+
 /** « occupé » si le Worker ne répond pas en 100 ms. */
 async function state(worker: Worker): Promise<'libre' | 'occupé'> {
   const timeout = new Promise<'occupé'>((resolve) => setTimeout(() => resolve('occupé'), 100));

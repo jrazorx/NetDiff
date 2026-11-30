@@ -5,6 +5,9 @@
 // Un seul calcul à la fois : une demande faite pendant un calcul attend la fin de celui-ci, et seule
 // la dernière attend. Dix collages rapides ne font que deux calculs, pas dix à la suite, et le résultat
 // d'un calcul déjà dépassé n'est jamais lu (ni donc recopié dans la page).
+//
+// Un calcul qui échoue (la mémoire manque près de 100 Mo, par exemple) ne répond pas : le Worker est
+// remplacé par un neuf, et la page en est prévenue, sauf si une demande plus récente attendait déjà.
 
 import type { Chain, ComparisonOptions, NetDiff, ThirdPartyGapLines } from '../engine';
 import EngineWorker from './engine.worker.ts?worker&inline';
@@ -16,18 +19,31 @@ export interface EngineClient {
   dispose(): void;
 }
 
+export interface EngineCallbacks {
+  /** Le diff net de la dernière chaîne demandée, avec cette chaîne : les plages de lignes renvoient à ses textes. */
+  readonly onResult: (netDiff: NetDiff, chain: Chain) => void;
+  /** Le calcul de la dernière chaîne demandée a échoué. */
+  readonly onFailure: () => void;
+}
+
 interface Demand {
   readonly chain: Chain;
   readonly options: ComparisonOptions;
 }
 
-/** Le diff net de la dernière chaîne demandée, avec cette chaîne : les plages de lignes renvoient à ses textes. */
-export function createEngineClient(onResult: (netDiff: NetDiff, chain: Chain) => void): EngineClient {
-  const worker = new EngineWorker();
+export function createEngineClient({ onResult, onFailure }: EngineCallbacks): EngineClient {
+  let worker = start();
   let latest = 0;
   let latestChain: Chain = { changeSets: [] };
   let busy = false;
   let waiting: Demand | null = null;
+
+  function start(): Worker {
+    const started = new EngineWorker();
+    started.onmessage = received;
+    started.onerror = failed;
+    return started;
+  }
 
   const send = ({ chain, options }: Demand) => {
     busy = true;
@@ -36,28 +52,30 @@ export function createEngineClient(onResult: (netDiff: NetDiff, chain: Chain) =>
     worker.postMessage(request);
   };
 
-  worker.onmessage = (event: MessageEvent<EngineResponse>) => {
-    if (waiting) {
-      // Une demande plus récente attend : ce résultat est dépassé.
-      const next = waiting;
-      waiting = null;
-      send(next);
-      return;
-    }
-    if (event.data.kind !== 'net-diff') return;
+  /** Une demande plus récente attend : le calcul qui vient de finir est dépassé. Vrai si elle part. */
+  const sendWaiting = () => {
+    const next = waiting;
+    waiting = null;
+    if (next) send(next);
+    return next !== null;
+  };
+
+  function received(event: MessageEvent<EngineResponse>) {
+    if (sendWaiting() || event.data.kind !== 'net-diff') return;
     const { id, netDiff } = event.data;
     if (id !== latest) return;
     busy = false;
     onResult(netDiff, latestChain);
-  };
+  }
 
-  // Un calcul qui échoue ne répond pas : le suivant ne doit pas l'attendre indéfiniment.
-  worker.onerror = () => {
+  function failed(event: ErrorEvent) {
+    // L'erreur est signalée à la page : inutile de la répéter dans la console.
+    event.preventDefault();
+    worker.terminate();
+    worker = start();
     busy = false;
-    const next = waiting;
-    waiting = null;
-    if (next) send(next);
-  };
+    if (!sendWaiting()) onFailure();
+  }
 
   return {
     compute(chain, options) {

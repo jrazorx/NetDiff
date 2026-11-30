@@ -22,6 +22,8 @@
     /** Les plages de lignes des écarts tiers, et les noms détectés, renvoient aux textes de cette chaîne. */
     readonly chain: Chain;
     readonly computing: boolean;
+    /** Le dernier calcul a échoué : le diff net affiché, s'il y en a un, est celui du calcul précédent. */
+    readonly failed: boolean;
   }
 
   /** Ce que la page tire du dernier calcul d'une source : son nom, et ses alertes. */
@@ -37,6 +39,8 @@
   let computed = $state.raw<ReadonlyMap<number, Computed>>(new Map());
   const NOTHING: Selection = { difference: null, overlap: null };
   const NO_CHAIN: Chain = { changeSets: [] };
+  const COMPUTE_FAILED =
+    'Le calcul du diff net a échoué, sans doute faute de mémoire. Les textes collés restent en place : un nouveau collage ou un toggle le relance.';
   /** La sélection dans le diff net de chaque source, retrouvée quand on revient sur elle. */
   let selections = $state.raw<ReadonlyMap<number, Selection>>(new Map());
   let expanded = $state(false);
@@ -60,6 +64,7 @@
   const current = $derived(computed.get(source.id));
   const netDiff = $derived(current?.netDiff ?? null);
   const computing = $derived(current?.computing ?? false);
+  const failed = $derived(current?.failed ?? false);
   const selection = $derived(selections.get(source.id) ?? NOTHING);
   const pasted = $derived(session.sources.some(hasText));
   const selectionText = $derived(netDiff ? describeSelection(netDiff, selection) : '');
@@ -98,13 +103,20 @@
 
   function computeStarted(id: number) {
     const previous = computed.get(id);
-    computed = new Map(computed).set(id, { netDiff: previous?.netDiff ?? null, chain: previous?.chain ?? NO_CHAIN, computing: true });
+    computed = new Map(computed).set(id, { netDiff: previous?.netDiff ?? null, chain: previous?.chain ?? NO_CHAIN, computing: true, failed: false });
+  }
+
+  /** Le calcul a échoué : le précédent reste affiché, et la ligne de statut le dit jusqu'au calcul suivant. */
+  function computeFailed(id: number) {
+    const previous = computed.get(id);
+    if (!previous) return;
+    computed = new Map(computed).set(id, { ...previous, computing: false, failed: true });
   }
 
   // Le nouveau diff net est affiché par une nouvelle vue : les zones dépliées à la main s'y referment.
   function computeEnded(id: number, netDiff: NetDiff, chain: Chain) {
     if (!session.sources.some((input) => input.id === id)) return;
-    computed = new Map(computed).set(id, { netDiff, chain, computing: false });
+    computed = new Map(computed).set(id, { netDiff, chain, computing: false, failed: false });
     if (selections.has(id)) {
       const next = new Map(selections);
       next.delete(id);
@@ -222,6 +234,7 @@
     {ignoreCase}
     onCompute={() => computeStarted(input.id)}
     onResult={(result, chain) => computeEnded(input.id, result, chain)}
+    onFailure={() => computeFailed(input.id)}
   />
 {/each}
 
@@ -240,7 +253,7 @@
 
   <!-- La dernière étape de l'assistant. -->
   <section class="diff" aria-label="Diff net" aria-busy={computing} hidden={source.step !== 'net'}>
-    <p class="status" role="status">{computing ? 'Calcul en cours…' : notice}</p>
+    <p class="status" role="status">{computing ? 'Calcul en cours…' : failed ? COMPUTE_FAILED : notice}</p>
     {#if netDiff && hasText(source)}
       {#if netDiff.incomplete}
         <p class="note">{netDiff.incomplete.message}</p>

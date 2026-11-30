@@ -16,11 +16,13 @@
     onCompute: () => void;
     /** Le diff net de la dernière chaîne demandée, avec cette chaîne. */
     onResult: (netDiff: NetDiff, chain: Chain) => void;
+    /** Le calcul de la dernière chaîne demandée a échoué. */
+    onFailure: () => void;
   }
 
-  let { changeSets, ignoreWhitespace, ignoreCase, onCompute, onResult }: Props = $props();
+  let { changeSets, ignoreWhitespace, ignoreCase, onCompute, onResult, onFailure }: Props = $props();
 
-  const engine = createEngineClient((netDiff, chain) => onResult(netDiff, chain));
+  const engine = createEngineClient({ onResult: (netDiff, chain) => onResult(netDiff, chain), onFailure: () => onFailure() });
   // Changer d'étape ou de nom ne relance pas le calcul : seul un changement de la chaîne le fait.
   const chain = $derived(changeSets);
 
