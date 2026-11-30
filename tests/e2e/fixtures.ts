@@ -207,6 +207,16 @@ export class NetDiffPage {
     return this.diff.getByRole('button', { name: 'Tout déplier' });
   }
 
+  /** Le bouton de la vue côte à côte, la vue par défaut. */
+  get sideBySide(): Locator {
+    return this.diff.getByRole('button', { name: 'Côte à côte' });
+  }
+
+  /** Le bouton de la vue unifiée. */
+  get unified(): Locator {
+    return this.diff.getByRole('button', { name: 'Unifiée' });
+  }
+
   /**
    * Ce que fait le navigateur quand Ctrl+F trouve `text` dans une zone `hidden="until-found"` (HTML,
    * « ancestor revealing algorithm ») : il envoie `beforematch` à la zone, lui retire l'attribut `hidden`,

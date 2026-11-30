@@ -1,6 +1,6 @@
 // Ce que l'affichage montre du diff net, sans DOM : la suite des zones inchangées (visibles ou repliées)
 // et des différences, avec leurs rangées. Toutes les rangées font la même hauteur : la position de
-// chaque élément se déduit de cette suite, sans lire le DOM.
+// chaque élément se déduit de cette suite, sans lire le DOM, dans l'une ou l'autre vue.
 
 import type { Difference, NetDiff } from '../engine';
 
@@ -13,7 +13,17 @@ export const CONTEXT_LINES = 5;
  */
 export const MIN_FOLDED_LINES = 3;
 
-/** Une rangée : une ligne de chaque côté, ou une ligne de remplissage (`null`). Indices à partir de 0. */
+/**
+ * Les deux vues du diff net. Côte à côte : la base reconstituée à gauche, l'Après à droite, sur des
+ * rangées alignées. Unifiée : une seule colonne, chaque différence montrant ses lignes de la base, puis
+ * ses lignes de l'Après.
+ */
+export type Layout = 'side-by-side' | 'unified';
+
+/**
+ * Une rangée, indices à partir de 0. Côte à côte : une ligne de chaque côté, ou une ligne de remplissage
+ * (`null`). En vue unifiée, une ligne inchangée a ses deux numéros ; une ligne d'une différence n'en a qu'un.
+ */
 export interface Row {
   readonly base: number | null;
   readonly after: number | null;
@@ -33,13 +43,15 @@ export interface DifferenceItem {
   /** Le rang de la différence dans le diff net, à partir de 0. */
   readonly index: number;
   readonly difference: Difference;
+  /** Ses rangées dans la vue affichée : leur nombre est la hauteur de la différence. */
   readonly rows: readonly Row[];
 }
 
 export type DisplayItem = UnchangedItem | DifferenceItem;
 
-/** Les éléments affichés, dans l'ordre du document. */
-export function displayItems({ reconstructedBase, differences }: NetDiff): DisplayItem[] {
+/** Les éléments affichés dans une vue, dans l'ordre du document. Les zones inchangées sont les mêmes dans les deux vues. */
+export function displayItems({ reconstructedBase, differences }: NetDiff, layout: Layout = 'side-by-side'): DisplayItem[] {
+  const rowsOf = layout === 'unified' ? stackedRows : alignedRows;
   const items: DisplayItem[] = [];
   let base = 0;
   let after = 0;
@@ -48,7 +60,7 @@ export function displayItems({ reconstructedBase, differences }: NetDiff): Displ
     const end = difference ? difference.base.start : reconstructedBase.length;
     pushUnchanged(items, base, after, end - base, index > 0, difference !== undefined);
     if (!difference) return items;
-    items.push({ kind: 'difference', index, difference, rows: alignedRows(difference) });
+    items.push({ kind: 'difference', index, difference, rows: rowsOf(difference) });
     base = difference.base.end;
     after = difference.after.end;
   }
@@ -85,4 +97,12 @@ function alignedRows({ base, after }: Difference): Row[] {
     base: base.start + k < base.end ? base.start + k : null,
     after: after.start + k < after.end ? after.start + k : null,
   }));
+}
+
+/** Les rangées d'une différence en vue unifiée : ses lignes de la base, puis ses lignes de l'Après, comme dans un diff unifié. */
+function stackedRows({ base, after }: Difference): Row[] {
+  const rows: Row[] = [];
+  for (let line = base.start; line < base.end; line++) rows.push({ base: line, after: null });
+  for (let line = after.start; line < after.end; line++) rows.push({ base: null, after: line });
+  return rows;
 }

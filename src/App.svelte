@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
-  import { mountDiffView, type DiffView } from './diff-view/diff-view';
+  import { mountDiffView, type DiffView, type Layout } from './diff-view/diff-view';
   import { describeSelection } from './diff-view/texts';
   import type { NetDiff } from './engine';
   import { createEngineClient } from './worker/engine-client';
@@ -13,6 +13,7 @@
   let computing = $state(false);
   let selection = $state<number | null>(null);
   let expanded = $state(false);
+  let layout = $state<Layout>('side-by-side');
   let view: DiffView | undefined;
 
   const engine = createEngineClient((result) => {
@@ -41,6 +42,7 @@
   function diffView(result: NetDiff): Attachment<HTMLElement> {
     return (container) => {
       const mounted = mountDiffView(container, result, {
+        layout: untrack(() => layout),
         expanded: untrack(() => expanded),
         onSelect: (index) => (selection = index),
       });
@@ -52,6 +54,11 @@
   function toggleExpanded() {
     expanded = !expanded;
     view?.setExpanded(expanded);
+  }
+
+  function showLayout(next: Layout) {
+    layout = next;
+    view?.setLayout(next);
   }
 </script>
 
@@ -78,14 +85,22 @@
     <p class="status" role="status">{computing ? 'Calcul en cours…' : ''}</p>
     {#if netDiff && (netDiff.reconstructedBase.length > 0 || netDiff.after.length > 0)}
       <div class="toolbar">
+        <div class="segmented" role="group" aria-label="Vue">
+          <button type="button" aria-pressed={layout === 'side-by-side'} onclick={() => showLayout('side-by-side')}>
+            Côte à côte
+          </button>
+          <button type="button" aria-pressed={layout === 'unified'} onclick={() => showLayout('unified')}>Unifiée</button>
+        </div>
         <button type="button" aria-pressed={expanded} onclick={toggleExpanded}>Tout déplier</button>
       </div>
       <!-- Hauteur fixe : la décrire ne fait jamais bouger l'écran. -->
       <p class="selection" aria-live="polite" title={selectionText}>{selectionText}</p>
-      <div class="columns" aria-hidden="true">
-        <span>Base reconstituée</span>
-        <span>Après</span>
-      </div>
+      {#if layout === 'side-by-side'}
+        <div class="columns" aria-hidden="true">
+          <span>Base reconstituée</span>
+          <span>Après</span>
+        </div>
+      {/if}
       <div class="scroller" {@attach diffView(netDiff)}></div>
     {/if}
   </section>
@@ -176,6 +191,22 @@
     background: var(--panel-2);
     border: 1px solid var(--border);
     border-radius: 6px;
+  }
+
+  /* Les deux boutons de vue, accolés : un seul est enfoncé. */
+  .segmented {
+    display: flex;
+  }
+
+  .segmented button:first-child {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+  }
+
+  .segmented button + button {
+    margin-left: -1px;
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
   }
 
   .toolbar button[aria-pressed='true'] {

@@ -13,6 +13,9 @@
 //       div.diff-slice > div.diff-row…   ses rangées, avec des lignes de remplissage du côté le plus court
 //       i.diff-link                      la liaison, dans la gouttière
 // Les cadres d'une différence sont ses pseudo-éléments ::before (base) et ::after (Après).
+//
+// La vue unifiée (unified.ts) construit son document avec la même charpente : renderDocument, les
+// tranches, les zones repliées, et fill pour chaque ligne.
 
 import type { NetDiff } from '../engine';
 import type { DifferenceItem, DisplayItem, Row, UnchangedItem } from './display-items';
@@ -39,44 +42,67 @@ export interface RenderedDiff {
 }
 
 export function renderSideBySide(netDiff: NetDiff, items: readonly DisplayItem[]): RenderedDiff {
-  const root = element('div', 'diff-doc');
+  const rows = new RowBuilder(netDiff);
+  return renderDocument(netDiff, items, {
+    className: 'diff-doc',
+    codeColumns: 2,
+    unchanged: (item, k) => rows.unchanged(item, k),
+    row: (row) => rows.aligned(row),
+    decorate: (difference) => difference.append(element('i', 'diff-link')),
+  });
+}
+
+/** Ce qui distingue une vue d'une autre : son document, ses rangées, et ce qu'elle ajoute à une différence. */
+export interface Presentation {
+  readonly className: string;
+  /** Le nombre de colonnes de code, qui portent chacune les repères des colonnes 8, 12 et 72. */
+  readonly codeColumns: number;
+  /** La rangée `k` d'une zone inchangée. */
+  unchanged(item: UnchangedItem, k: number): HTMLElement;
+  /** Une rangée d'une différence. */
+  row(row: Row): HTMLElement;
+  decorate?(difference: HTMLElement): void;
+}
+
+/** Le document d'une vue : ses zones inchangées, visibles ou repliées, et ses différences, dans l'ordre. */
+export function renderDocument(netDiff: NetDiff, items: readonly DisplayItem[], presentation: Presentation): RenderedDiff {
+  const root = element('div', presentation.className);
   const differences: HTMLElement[] = [];
   const folds: Fold[] = [];
-  const rows = new RowBuilder(netDiff);
 
-  root.append(guides());
+  root.append(guides(presentation.codeColumns));
   for (const item of items) {
     if (item.kind === 'difference') {
-      const difference = differenceElement(netDiff, item, rows);
+      const difference = differenceElement(netDiff, item, presentation);
       differences.push(difference);
       root.append(difference);
     } else if (item.folded) {
-      const fold = foldElements(item, rows);
+      const fold = foldElements(item, presentation);
       folds.push(fold);
       root.append(fold.bar, fold.body);
     } else {
-      appendSlices(root, item.length, (k) => rows.unchanged(item, k));
+      appendSlices(root, item.length, (k) => presentation.unchanged(item, k));
     }
   }
   return { root, differences, folds };
 }
 
-function differenceElement(netDiff: NetDiff, item: DifferenceItem, rows: RowBuilder): HTMLElement {
+function differenceElement(netDiff: NetDiff, item: DifferenceItem, presentation: Presentation): HTMLElement {
   const difference = element('div', `diff-difference ${item.difference.kind}`);
   difference.setAttribute('role', 'group');
   difference.setAttribute('aria-label', describeDifference(netDiff.differences, item.index));
-  appendSlices(difference, item.rows.length, (k) => rows.aligned(item.rows[k]!));
-  difference.append(element('i', 'diff-link'));
+  appendSlices(difference, item.rows.length, (k) => presentation.row(item.rows[k]!));
+  presentation.decorate?.(difference);
   return difference;
 }
 
-function foldElements(item: UnchangedItem, rows: RowBuilder): Fold {
+function foldElements(item: UnchangedItem, presentation: Presentation): Fold {
   const bar = element('button', 'diff-fold');
   bar.type = 'button';
   bar.textContent = foldLabel(item);
   const body = element('div', 'diff-fold-body');
   body.hidden = 'until-found';
-  appendSlices(body, item.length, (k) => rows.unchanged(item, k));
+  appendSlices(body, item.length, (k) => presentation.unchanged(item, k));
   return { bar, body };
 }
 
@@ -92,11 +118,11 @@ function appendSlices(parent: HTMLElement, count: number, row: (k: number) => HT
   }
 }
 
-/** Les repères des colonnes 8, 12 et 72, des deux côtés. */
-function guides(): HTMLElement {
+/** Les repères des colonnes 8, 12 et 72, sur chaque colonne de code. */
+function guides(codeColumns: number): HTMLElement {
   const guides = element('div', 'diff-guides');
   guides.setAttribute('aria-hidden', 'true');
-  for (let i = 0; i < 6; i++) guides.append(element('i', ''));
+  for (let i = 0; i < 3 * codeColumns; i++) guides.append(element('i', ''));
   return guides;
 }
 
@@ -135,7 +161,7 @@ class RowBuilder {
 }
 
 /** Le numéro et le code d'une ligne, ou une ligne de remplissage. */
-function fill(number: Element, code: Element, lines: readonly string[], index: number | null): void {
+export function fill(number: Element, code: Element, lines: readonly string[], index: number | null): void {
   if (index === null) {
     code.classList.add('filler');
     return;
@@ -152,7 +178,7 @@ export function visibleColumns(line: string): string {
   return /[\uD800-\uDFFF]/.test(line) ? Array.from(line).slice(6, 72).join('') : line.slice(6, 72);
 }
 
-function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] {
+export function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] {
   const created = document.createElement(tag);
   if (className) created.className = className;
   return created;
