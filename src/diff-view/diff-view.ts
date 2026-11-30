@@ -58,10 +58,10 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
 
   root.addEventListener('click', (event) => {
     const target = event.target as Element;
-    const fold = foldOf.get(target.closest('.diff-fold')!);
-    if (fold) return unfold(fold);
-    const rank = rankOf.get(target.closest('.diff-difference')!);
-    if (rank !== undefined) view.select(rank);
+    const bar = target.closest('.diff-fold');
+    if (bar) return unfold(foldOf.get(bar)!);
+    const difference = target.closest('.diff-difference');
+    if (difference) view.select(rankOf.get(difference)!);
   });
   // Ctrl+F a trouvé du texte dans une zone repliée : le navigateur la montre, la barre disparaît.
   root.addEventListener('beforematch', (event) => {

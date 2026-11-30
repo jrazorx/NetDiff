@@ -30,14 +30,15 @@ export interface Fold {
   readonly body: HTMLElement;
 }
 
-export interface SideBySide {
+/** Le document construit, et ce que le contrôleur doit en connaître. Une autre présentation (la vue unifiée) rendra la même chose. */
+export interface RenderedDiff {
   readonly root: HTMLElement;
   /** L'élément de chaque différence, par rang. */
   readonly differences: readonly HTMLElement[];
   readonly folds: readonly Fold[];
 }
 
-export function renderSideBySide(netDiff: NetDiff, items: readonly DisplayItem[]): SideBySide {
+export function renderSideBySide(netDiff: NetDiff, items: readonly DisplayItem[]): RenderedDiff {
   const root = element('div', 'diff-doc');
   const differences: HTMLElement[] = [];
   const folds: Fold[] = [];

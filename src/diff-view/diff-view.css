@@ -98,31 +98,24 @@
 
 .diff-difference.addition {
   --kind: var(--addition);
-}
-
-.diff-difference.deletion {
-  --kind: var(--deletion);
-}
-
-.diff-difference.modification {
-  --kind: var(--modification);
-}
-
-.diff-difference.addition .code.after,
-.diff-difference.deletion .code.base {
-  background-color: var(--kind-bg);
-}
-
-.diff-difference.addition {
   --kind-bg: var(--addition-bg);
 }
 
 .diff-difference.deletion {
+  --kind: var(--deletion);
   --kind-bg: var(--deletion-bg);
 }
 
+.diff-difference.modification {
+  --kind: var(--modification);
+  --kind-bg: var(--modification-bg);
+}
+
+/* Le fond du type : la ligne ajoutée, la ligne supprimée, les deux côtés d'une modification. */
+.diff-difference.addition .code.after,
+.diff-difference.deletion .code.base,
 .diff-difference.modification .code:not(.filler) {
-  background-color: var(--modification-bg);
+  background-color: var(--kind-bg);
 }
 
 /* Les cadres sont des pseudo-éléments au-dessus des cellules : une outline serait masquée par elles. */
