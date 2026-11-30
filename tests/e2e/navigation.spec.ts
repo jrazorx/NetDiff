@@ -197,4 +197,34 @@ test.describe('ruban de repères', () => {
       "Différence 3 / 3 — ajout · ligne 22 de l'Après, insérée après la ligne 22 de la base · Cliquer pour la sélectionner",
     );
   });
+
+  test('les repères se recalent quand on déplie une zone, avec « Tout déplier » et son relâchement, et après un Ctrl+F', async ({
+    app,
+    page,
+  }) => {
+    const changeSet = syntheticChangeSet(3000, 10);
+    await app.open();
+    await app.pasteChangeSet(changeSet.before, changeSet.after);
+    await expect.poll(() => ribbonMismatches(page)).toEqual([]);
+    const markerTop = async () => (await app.marker(2).boundingBox())!.y;
+    const folded = await markerTop();
+
+    await app.folds.first().click();
+    await expect.poll(() => ribbonMismatches(page)).toEqual([]);
+    expect(await markerTop()).not.toBe(folded);
+
+    await app.expandAll.click();
+    await expect(app.folds).toHaveCount(0);
+    await expect.poll(() => ribbonMismatches(page)).toEqual([]);
+
+    await app.expandAll.click();
+    await expect.poll(() => ribbonMismatches(page)).toEqual([]);
+    expect(await markerTop()).toBe(folded);
+
+    // Le paragraphe P00255 est au milieu d'une zone repliée, entre les différences des paragraphes 250 et 260.
+    await app.findInPage('* FIN DU PARAGRAPHE P00255');
+    await expect.poll(() => ribbonMismatches(page)).toEqual([]);
+    // Le document a grandi : toute l'échelle du ruban a changé.
+    expect(await markerTop()).not.toBe(folded);
+  });
 });
