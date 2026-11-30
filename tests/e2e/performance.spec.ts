@@ -1,5 +1,5 @@
 // Performance de l'affichage (spec, « Volumes et performance ») : une source de 45 000 lignes,
-// repliée puis tout dépliée, s'affiche et défile sans à-coups notables.
+// repliée puis tout dépliée, s'affiche et défile sans à-coups notables, dans l'une et l'autre vue.
 //
 // Tout se mesure dans la page : sur un DOM de cette taille, chaque sélecteur de Playwright (getByRole,
 // getByText) parcourt les 230 000 éléments et coûte lui-même plusieurs secondes.
@@ -29,7 +29,7 @@ test('une source de 45 000 lignes s’affiche puis défile sans à-coups, repli�
 
   const display = await pasteAndWait(app.after, changeSet.after);
   const folded = await scroll(page);
-  const expand = await clickExpandAll(page);
+  const expand = await clickAndPaint(page, 'Tout déplier');
   const expanded = await scroll(page);
 
   const measures = { display, folded, expand, expanded };
@@ -38,6 +38,36 @@ test('une source de 45 000 lignes s’affiche puis défile sans à-coups, repli�
 
   // Affichage : collage, calcul dans le Worker, construction du DOM et première peinture.
   expect(display.ms).toBeLessThan(3000);
+  expect(expand.ms).toBeLessThan(500);
+  for (const frames of [folded, expanded]) {
+    expect(frames.count).toBe(FRAMES);
+    expect(frames.median).toBeLessThan(25);
+    expect(frames.janks).toBeLessThanOrEqual(FRAMES * 0.02);
+    expect(frames.max).toBeLessThan(250);
+  }
+});
+
+test('en vue unifiée, la même source s’affiche puis défile sans à-coups, repliée puis tout dépliée', async ({
+  app,
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const changeSet = syntheticChangeSet(45_000, 37);
+  await app.open();
+  await app.pasteChangeSet(changeSet.before, changeSet.after);
+  await expect(app.difference(changeSet.differences)).toBeAttached({ timeout: 30_000 });
+
+  const display = await clickAndPaint(page, 'Unifiée');
+  const folded = await scroll(page);
+  const expand = await clickAndPaint(page, 'Tout déplier');
+  const expanded = await scroll(page);
+
+  const measures = { display, folded, expand, expanded };
+  console.log(`Performance de la vue unifiée (${test.info().project.name}) : ${JSON.stringify(measures)}`);
+  test.info().annotations.push({ type: 'performance', description: JSON.stringify(measures) });
+
+  // La bascule construit tout le document de la vue unifiée.
+  expect(display.ms).toBeLessThan(1500);
   expect(expand.ms).toBeLessThan(500);
   for (const frames of [folded, expanded]) {
     expect(frames.count).toBe(FRAMES);
@@ -68,21 +98,21 @@ async function pasteAndWait(zone: Locator, text: string): Promise<{ ms: number; 
   }, text);
 }
 
-/** Clique sur « Tout déplier » et mesure le temps jusqu'à la peinture suivante. */
-async function clickExpandAll(page: Page): Promise<{ ms: number }> {
-  return page.evaluate(async () => {
-    const button = [...document.querySelectorAll('button')].find((element) => element.textContent === 'Tout déplier')!;
+/** Clique sur un bouton de la barre d'outils et mesure le temps jusqu'à la peinture suivante. */
+async function clickAndPaint(page: Page, label: string): Promise<{ ms: number }> {
+  return page.evaluate(async (label) => {
+    const button = [...document.querySelectorAll('button')].find((element) => element.textContent?.trim() === label)!;
     const start = performance.now();
     button.click();
     await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
     return { ms: Math.round(performance.now() - start) };
-  });
+  }, label);
 }
 
 /** Fait défiler le diff d'un écran par frame, en allant et retour, et mesure la durée de chaque frame. */
 async function scroll(page: Page): Promise<Frames> {
   return page.evaluate(async (frames) => {
-    let scroller = document.querySelector('[role=group]')!.parentElement!;
+    let scroller = document.querySelector('[role=group][aria-label^="Différence"]')!.parentElement!;
     while (getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement!;
     scroller.scrollTop = 0;
     await new Promise(requestAnimationFrame);
