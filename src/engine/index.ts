@@ -30,10 +30,17 @@ export interface Difference {
 }
 
 export interface NetDiff {
-  /** Les lignes de la base reconstituée, sans fin de ligne. */
+  /**
+   * Les lignes de la base reconstituée, telles que collées (colonnes 1-6 et 73-80 comprises), sans fin
+   * de ligne : la ligne d'indice i est la ligne i + 1 du texte, son vrai numéro.
+   */
   readonly reconstructedBase: readonly string[];
-  /** Les lignes de l'Après du dernier change set, sans fin de ligne. */
+  /** Les lignes de l'Après du dernier change set, telles que collées, sans fin de ligne. */
   readonly after: readonly string[];
+  /**
+   * Les différences du diff ligne à ligne (histogram, compaction), calculé sur la clé de chaque ligne :
+   * ses colonnes 7 à 72, sans blancs de fin. Hors des différences, les lignes se correspondent une à une.
+   */
   readonly differences: readonly Difference[];
 }
 

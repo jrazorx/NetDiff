@@ -157,6 +157,69 @@ describe('placement des différences sur des lignes répétitives', () => {
     expect(differences(before, after)).toEqual([addition(13, 13, 20)]);
   });
 
+  test('l’indentation se mesure depuis la colonne 7 : des numéros de séquence ne changent pas le placement', () => {
+    // Mesurée sur la ligne brute, l'indentation de toutes les lignes numérotées vaudrait 0.
+    const number = (lines: readonly string[], step: number) =>
+      lines.map((line, index) => String((index + 1) * step).padStart(6, '0') + line.slice(6));
+    const before = [...SEPARATED_HEAD, ...separatedParagraph('2000-A', 'SPACES'), ...separatedParagraph('3000-B', 'ZERO')];
+    const after = [
+      ...SEPARATED_HEAD,
+      ...separatedParagraph('2000-A', 'SPACES'),
+      ...separatedParagraph('2500-C', 'LOW-VALUE'),
+      ...separatedParagraph('3000-B', 'ZERO'),
+    ];
+
+    expect(differences(number(before, 100), number(after, 10))).toEqual([addition(13, 13, 20)]);
+  });
+
+  test('e8 : un paragraphe inséré entre deux paragraphes séparés par `*` est placé comme git le place', () => {
+    const read = (name: string, file: string) => [`       ${name}.`, `           READ ${file}`, PERIOD, STAR];
+    const before = ['       PROCEDURE DIVISION.', STAR, ...read('2100-LIRE-A', 'FA'), ...read('2200-LIRE-B', 'FB')];
+    const after = ['       PROCEDURE DIVISION.', STAR, ...read('2100-LIRE-A', 'FA'), ...read('2150-LIRE-C', 'FC'), ...read('2200-LIRE-B', 'FB')];
+
+    // `*` est un commentaire, pas une ligne blanche : le bloc va de `*` au point final, comme dans git.
+    expect(differences(before, after)).toEqual([addition(5, 5, 9)]);
+  });
+
+  test('G3 : parmi six paires `MOVE SPACES TO WS-LIB` / `.`, seule la 4ᵉ, modifiée, est marquée', () => {
+    const pair = (value: string) => [`           MOVE ${value} TO WS-LIB`, PERIOD];
+    const before = ['       1000-INIT.', ...[1, 2, 3, 4, 5, 6].flatMap(() => pair('SPACES'))];
+    const after = ['       1000-INIT.', ...[1, 2, 3, 4, 5, 6].flatMap((n) => pair(n === 4 ? 'LOW-VALUE' : 'SPACES'))];
+
+    expect(differences(before, after)).toEqual([
+      { kind: 'modification', base: { start: 7, end: 8 }, after: { start: 7, end: 8 } },
+    ]);
+  });
+
+  test('H1 : un paragraphe déplacé en fin de source, c’est le plus petit bloc qui change de place', () => {
+    // Le Work Item déplace 2000-TRAITER (8 lignes avec son `*`) après 9000-ERREUR (4 lignes).
+    const after = [...PGM0_LINES.slice(0, 12), ...PGM0_LINES.slice(20), PGM0_LINES[19], ...PGM0_LINES.slice(12, 19)];
+
+    expect(differences(PGM0_LINES, after)).toEqual([
+      addition(11, 11, 15),
+      { kind: 'deletion', base: { start: 19, end: 23 }, after: { start: 23, end: 23 } },
+    ]);
+  });
+
+  test('I1 : une réécriture complète ne garde en contexte que des lignes de structure, sans entrelacer `.` et `*`', () => {
+    const after = [
+      '       PROCEDURE DIVISION.',
+      '       0000-PRINCIPAL.',
+      '           PERFORM 1500-NOUVEAU',
+      '           GOBACK',
+      PERIOD,
+      STAR,
+      '       1500-NOUVEAU.',
+      '           INITIALIZE WS-ZONES',
+      PERIOD,
+    ];
+
+    expect(differences(PGM0_LINES, after)).toEqual([
+      { kind: 'modification', base: { start: 2, end: 4 }, after: { start: 2, end: 3 } },
+      { kind: 'modification', base: { start: 7, end: 22 }, after: { start: 6, end: 8 } },
+    ]);
+  });
+
   test('G4 : dans le motif `* . * * * . * * *`, remplacer un `*` ne change qu’une ligne de chaque côté', () => {
     // Histogram s'ancre sur `* . * * *` et marque 4 lignes de chaque côté ; le glissement fusionne ces
     // groupes, qu'on re-diffe alors (git e417277, dans git 2.54).
