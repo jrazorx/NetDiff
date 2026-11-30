@@ -90,6 +90,7 @@ test('un état identique au précédent ne passe qu’une fois au Worker, et un 
   let mark = await messages();
   await app.paste(app.zone, before);
   await idle();
+  expect(await messages()).toBeGreaterThan(mark);
   expect(await sentSince(mark)).toBeLessThan(1_000);
   await app.paste(app.zone, after);
   await app.showNetDiff();
