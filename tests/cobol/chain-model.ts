@@ -14,12 +14,15 @@
 //   les deux mêmes lignes qui survivent, une ligne du Work Item ;
 // - une ligne qu'un écart tiers supprime et dont il réinsère le texte garde son origine si ce texte
 //   n'apparaît qu'une fois dans la source, avant comme après l'écart ;
-// - la base reconstituée suit l'ADR-0003 et R10, les derniers change sets connectés comptant comme le dernier.
+// - la base reconstituée suit l'ADR-0003 et R10, les derniers change sets connectés comptant comme le dernier ;
+// - une transition fait chevauchement là où, entre deux mêmes lignes qui survivent, elle supprime des
+//   lignes de l'autre acteur (des lignes du Work Item pour un écart tiers, des lignes tierces pour un
+//   change set), sauf les lignes du Work Item qu'un tiers déplace et qui gardent leur origine.
 //
 // COBOL synthétique uniquement (ADR-0002), pondéré vers le répétitif comme le COBOL réel.
 
 import fc from 'fast-check';
-import type { Chain } from '../../src/engine/index.ts';
+import type { Chain, OverlapEventKind } from '../../src/engine/index.ts';
 
 export interface RawOp {
   readonly kind: number;
@@ -63,6 +66,19 @@ export interface ModelChain {
   readonly thirdPartyLines: readonly string[];
   /** Les lignes de la base que le Work Item a supprimées : les `-` attendus. */
   readonly removedByWorkItem: readonly string[];
+  /** Les modifications qui font chevauchement, dans l'ordre de la chaîne. */
+  readonly overlaps: readonly TrueOverlap[];
+}
+
+/** Une modification qui fait chevauchement, telle que le moteur la décrit (`OverlapEvent`), sans sa nature. */
+export interface TrueOverlap {
+  readonly kind: OverlapEventKind;
+  /** Le change set du Work Item ; pour un écart tiers, le change set qui le précède. */
+  readonly changeSet: number;
+  /** Les lignes de l'autre acteur que la modification supprime. */
+  readonly lines: readonly string[];
+  /** Les lignes qu'elle écrit à leur place. */
+  readonly replacement: readonly string[];
 }
 
 const rawOp: fc.Arbitrary<RawOp> = fc.record({ kind: fc.nat(99), target: fc.nat(), choice: fc.nat(), size: fc.nat(3) });
@@ -146,6 +162,7 @@ class Model {
   /** Les lignes de l'état courant. */
   #alive: number[] = [];
   readonly #states: string[][] = [];
+  readonly #overlaps: TrueOverlap[] = [];
   #unique = 0;
   #paragraphs = 0;
 
@@ -277,6 +294,7 @@ class Model {
       }
       return segments;
     };
+    this.#recordOverlaps(transition, segmentOf(current), segmentOf(next), movedAway, bornNow);
     if (!isWorkItem(transition)) {
       const overWorkItem = new Set<number>();
       for (const [id, segment] of segmentOf(current)) {
@@ -324,6 +342,36 @@ class Model {
     this.#order = [...this.#order.flatMap((id) => [...(before.get(id) ?? []), id]), ...atEnd];
   }
 
+  /** Les segments où la transition supprime des lignes de l'autre acteur, avec les lignes qu'elle y écrit. */
+  #recordOverlaps(
+    transition: number,
+    killedIn: ReadonlyMap<number, number>,
+    bornIn: ReadonlyMap<number, number>,
+    movedAway: ReadonlySet<number>,
+    bornNow: ReadonlySet<number>,
+  ): void {
+    const lines = this.#lines;
+    const gap = !isWorkItem(transition);
+    const touched = new Map<number, string[]>();
+    for (const [id, segment] of killedIn) {
+      const origin = lines[id]!.origin;
+      const others = gap ? isWorkItem(origin) && !movedAway.has(id) : origin !== 0 && !isWorkItem(origin);
+      if (others) touched.set(segment, [...(touched.get(segment) ?? []), lines[id]!.text]);
+    }
+    for (const [segment, texts] of [...touched].sort(([a], [b]) => a - b)) {
+      const replacement = [...bornIn].filter(([id, s]) => s === segment && bornNow.has(id)).map(([id]) => lines[id]!.text);
+      const modification = replacement.length > 0;
+      const kind: OverlapEventKind = gap
+        ? modification
+          ? 'third-party-modification'
+          : 'third-party-deletion'
+        : modification
+          ? 'work-item-modification'
+          : 'work-item-deletion';
+      this.#overlaps.push({ kind, changeSet: gap ? transition / 2 : (transition + 1) / 2, lines: texts, replacement });
+    }
+  }
+
   #snapshot(): void {
     this.#states.push(this.#alive.map((id) => this.#lines[id]!.text));
   }
@@ -354,6 +402,7 @@ class Model {
         .filter((line) => line.origin !== 0 && !isWorkItem(line.origin))
         .map((line) => line.text),
       removedByWorkItem: baseLines.filter((line) => line.killer !== 0).map((line) => line.text),
+      overlaps: this.#overlaps,
     };
   }
 }

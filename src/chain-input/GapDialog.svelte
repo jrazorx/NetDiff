@@ -6,7 +6,7 @@
 <script lang="ts">
   import type { Attachment } from 'svelte/attachments';
   import { lexSource } from '../cobol-lexer';
-  import { mountDiffView, type SideNames } from '../diff-view/diff-view';
+  import { mountDiffView, type Selection, type SideNames } from '../diff-view/diff-view';
   import { describeSelection } from '../diff-view/texts';
   import { splitLines, type Chain, type NetDiff, type ThirdPartyGap } from '../engine';
   import Dialog from './Dialog.svelte';
@@ -19,7 +19,7 @@
   }
 
   let { gap, chain, onClose }: Props = $props();
-  let selection = $state<number | null>(null);
+  let selection = $state.raw<Selection>({ difference: null, overlap: null });
 
   const changeSet = $derived(gap.afterChangeSet);
   const names: SideNames = $derived({
@@ -40,11 +40,13 @@
       tokens: { reconstructedBase: lexSource(reconstructedBase), after: lexSource(after) },
       // Les lignes d'un écart tiers ne sont pas appariées : une modification y est montrée entière.
       pairs: gap.differences.map(() => []),
+      // Les chevauchements sont ceux du diff net, pas d'un écart tiers.
+      overlaps: [],
     };
   });
 
   const diffView: Attachment<HTMLElement> = (container) => {
-    const view = mountDiffView(container, shown, { sideNames: names, onSelect: (index) => (selection = index) });
+    const view = mountDiffView(container, shown, { sideNames: names, onSelect: (next) => (selection = next) });
     return () => view.destroy();
   };
 </script>

@@ -152,6 +152,7 @@
 
   /* Une alerte sur l'état : un point orange, et son texte au survol (title) et dans l'étape. */
   .alert .dot {
+    color: var(--alert-ink);
     background: var(--alert);
     border-color: var(--alert);
   }

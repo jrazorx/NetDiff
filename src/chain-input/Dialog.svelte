@@ -47,7 +47,7 @@
   }
 
   dialog::backdrop {
-    background: rgba(0, 0, 0, 0.6);
+    background: var(--backdrop);
   }
 
   header {

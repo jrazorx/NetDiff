@@ -276,9 +276,9 @@ export class NetDiffPage {
     return this.lineNumberLeftOf(box.x, box.y + box.height / 2);
   }
 
-  /** La ligne d'état, qui décrit la différence sélectionnée. */
+  /** La ligne d'état, qui décrit la différence ou le chevauchement sélectionnés. */
   get selection(): Locator {
-    return this.diff.getByText(/^(Aucune (sélection|différence)|Différence \d+ \/ \d+ — )/);
+    return this.diff.getByText(/^(Aucune (sélection|différence)|(Différence|Chevauchement) \d+ \/ \d+ — )/);
   }
 
   /** La ligne de statut, au-dessus du diff : calcul en cours, ou un avis passager. */

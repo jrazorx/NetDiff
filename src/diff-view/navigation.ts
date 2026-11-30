@@ -1,5 +1,5 @@
-// La navigation d'une cible à l'autre (les différences ; plus tard, aussi les chevauchements), sans DOM :
-// les cibles sont rangées dans l'ordre du document, connues par leur première rangée.
+// La navigation d'une cible à l'autre (les différences, ou les chevauchements), sans DOM : les cibles
+// sont rangées dans l'ordre du document, connues par leur première rangée.
 
 /** Un pas de navigation : la cible atteinte, et si l'on a fait le tour pour l'atteindre. */
 export interface Step {

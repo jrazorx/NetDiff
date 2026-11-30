@@ -3,7 +3,7 @@
   import type { Attachment } from 'svelte/attachments';
   import ChainWizard from './chain-input/ChainWizard.svelte';
   import { chainOf, hasText, newSource } from './chain-input/source-input';
-  import { mountDiffView, type DiffView, type ViewKind } from './diff-view/diff-view';
+  import { mountDiffView, type DiffView, type Selection, type ViewKind } from './diff-view/diff-view';
   import { describeSelection } from './diff-view/texts';
   import { unifiedDiff } from './diff-view/unified-diff';
   import type { Chain, NetDiff } from './engine';
@@ -16,7 +16,8 @@
   /** La chaîne dont `netDiff` a été calculé : les plages de lignes de ses écarts tiers renvoient à ses textes. */
   let computedChain = $state.raw<Chain>({ changeSets: [] });
   let computing = $state(false);
-  let selection = $state<number | null>(null);
+  const NOTHING: Selection = { difference: null, overlap: null };
+  let selection = $state.raw<Selection>(NOTHING);
   let expanded = $state(false);
   let viewKind = $state<ViewKind>('side-by-side');
   // Les toggles de comparaison : désactivés à chaque ouverture, jamais mémorisés (ADR-0002, ADR-0003).
@@ -29,7 +30,7 @@
   const engine = createEngineClient((result, chain) => {
     netDiff = result;
     computedChain = chain;
-    selection = null;
+    selection = NOTHING;
     computing = false;
   });
 
@@ -58,12 +59,14 @@
       const mounted = mountDiffView(container, result, {
         viewKind: untrack(() => viewKind),
         expanded: untrack(() => expanded),
-        onSelect: (index) => (selection = index),
+        onSelect: (next) => (selection = next),
         onNotice: showNotice,
       });
       view = mounted;
       // De retour à l'étape « Diff net », la différence sélectionnée l'est toujours.
-      mounted.select(untrack(() => selection));
+      const kept = untrack(() => selection);
+      if (kept.overlap !== null) mounted.selectOverlap(kept.overlap);
+      else mounted.select(kept.difference);
       return () => {
         mounted.destroy();
         view = undefined;

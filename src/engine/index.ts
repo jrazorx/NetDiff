@@ -72,6 +72,11 @@ export interface NetDiff {
    * l'Avant suivant n'est pas encore collé vaut null.
    */
   readonly thirdPartyGaps: readonly (ThirdPartyGap | null)[];
+  /**
+   * Les chevauchements, dans l'ordre du document : les endroits du diff net où le Work Item et un écart
+   * tiers ont touché les mêmes lignes. Leur nombre est celui de la source.
+   */
+  readonly overlaps: readonly Overlap[];
   /** Les alertes sur la chaîne, dans l'ordre de la chaîne. */
   readonly alerts: readonly Alert[];
   /** La note de chaîne incomplète, null si la chaîne est complète. */
@@ -140,6 +145,80 @@ export interface ThirdPartyGap {
    * `after`), ces textes étant découpés par `splitLines`.
    */
   readonly differences: readonly Difference[];
+}
+
+/**
+ * La nature d'un chevauchement, qui donne la lettre de son marqueur : écrasement probable (`É`),
+ * réintroduction (`R`), chevauchement ambigu (`?`) ou autre chevauchement (`!`).
+ */
+export type OverlapNature = 'probable-overwrite' | 'reintroduction' | 'ambiguous' | 'other';
+
+/**
+ * Un chevauchement : un endroit du diff net où le Work Item et un écart tiers ont touché les mêmes
+ * lignes. Ce qui s'y est passé le long de la chaîne y est regroupé, en une ou plusieurs modifications.
+ */
+export interface Overlap {
+  /** La nature la plus forte de ses modifications : ambigu, puis écrasement probable, puis réintroduction. */
+  readonly nature: OverlapNature;
+  readonly place: OverlapPlace;
+  /** La différence où il se trouve, par rang, ou null pour une ligne de contexte ou un bandeau. */
+  readonly difference: number | null;
+  /** Ce qui s'est passé à cet endroit, dans l'ordre de la chaîne. */
+  readonly events: readonly OverlapEvent[];
+}
+
+export type OverlapPlace = OverlapOnLines | OverlapBanner;
+
+/**
+ * Des lignes affichées d'un côté du diff net : `base` pour la base reconstituée (lignes de contexte
+ * comprises), `after` pour les lignes de l'Après qui sont dans une différence. Le marqueur se pose sur
+ * la première.
+ */
+export interface OverlapOnLines {
+  readonly kind: 'lines';
+  readonly side: 'base' | 'after';
+  readonly lines: LineRange;
+}
+
+/**
+ * Un bandeau, pour des lignes absentes de la base comme de l'Après, le plus souvent des lignes du Work
+ * Item supprimées par un tiers. Il se place entre deux rangées du diff net, jamais dans une différence :
+ * juste avant la ligne `base` de la base reconstituée et la ligne `after` de l'Après (indices à partir de 0,
+ * qui valent la longueur de chaque côté en fin de document).
+ */
+export interface OverlapBanner {
+  readonly kind: 'banner';
+  readonly base: number;
+  readonly after: number;
+  /** Les lignes du bandeau, telles que collées. */
+  readonly lines: readonly string[];
+}
+
+/**
+ * Les cas de chevauchement : un tiers modifie une ligne apportée par le Work Item, un tiers en supprime
+ * une, le Work Item modifie ou supprime une ligne apportée par un tiers. Et la réintroduction : le Work
+ * Item rajoute une ligne que l'écart tiers précédent venait de supprimer au même endroit.
+ */
+export type OverlapEventKind =
+  | 'third-party-modification'
+  | 'third-party-deletion'
+  | 'work-item-modification'
+  | 'work-item-deletion'
+  | 'reintroduction';
+
+/** Une modification d'une transition de la chaîne (un change set, ou un écart tiers) qui fait chevauchement. */
+export interface OverlapEvent {
+  readonly kind: OverlapEventKind;
+  readonly nature: OverlapNature;
+  /** Le change set du Work Item, à partir de 1 ; pour un écart tiers, le change set qui le précède. */
+  readonly changeSet: number;
+  /**
+   * Les lignes de l'autre que la modification touche, telles que collées : celles du Work Item pour un
+   * tiers, celles d'un tiers pour le Work Item ; pour une réintroduction, les lignes rajoutées.
+   */
+  readonly lines: readonly string[];
+  /** Les lignes que la même modification écrit à leur place, telles que collées. */
+  readonly replacement: readonly string[];
 }
 
 /** Une alerte non bloquante sur la chaîne d'une source. */

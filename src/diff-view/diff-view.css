@@ -413,6 +413,113 @@
   --kind: var(--modification);
 }
 
+/* Le repère d'un chevauchement : un losange orange, dans la colonne de droite du ruban, de taille fixe. */
+.diff-marker.overlap {
+  --kind: var(--overlap);
+  left: 12px;
+  width: 5px;
+  height: 5px;
+  margin: 1px;
+  transform: rotate(45deg);
+}
+
+/* Marqueur de chevauchement, dans la marge de sa rangée : la lettre de sa nature (attr(), hors du texte). */
+.diff-overlap-marker {
+  position: relative;
+  z-index: 4;
+  grid-row: 1;
+  grid-column: 1;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  margin: 3px 1px;
+  font: normal 700 10px/14px var(--sans);
+  color: var(--overlap-ink);
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+  background: var(--overlap);
+  border-radius: 3px;
+}
+
+.diff-overlap-marker::before {
+  content: attr(data-letter);
+}
+
+.diff-overlap-marker:hover,
+.diff-overlap-marker.selected {
+  outline: 2px solid var(--selection);
+  outline-offset: 1px;
+}
+
+/* Les lignes d'un chevauchement sélectionné s'encadrent d'orange. */
+.diff-row > .code.overlap-selected {
+  box-shadow: inset 0 0 0 2px var(--overlap);
+}
+
+/* Bandeau de chevauchement : une barre orangée de 20 px, et, ouvert, ses lignes barrées côté base. */
+.diff-banner-bar {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 20px;
+  padding: 0 12px 0 1px;
+  overflow: hidden;
+  font: 12px/20px var(--sans);
+  color: var(--overlap-text);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  background: var(--overlap-bg);
+  border: 0;
+  box-shadow:
+    inset 0 1px 0 var(--overlap),
+    inset 0 -1px 0 var(--overlap);
+}
+
+.diff-banner-bar:hover {
+  color: var(--text);
+  background: var(--overlap-bg-hover);
+}
+
+
+.diff-banner-bar:has(.selected) {
+  box-shadow: inset 0 0 0 2px var(--overlap);
+}
+
+.diff-banner-bar > .diff-overlap-marker {
+  flex: none;
+}
+
+.diff-banner-label::before {
+  margin-right: 6px;
+  content: '▸';
+}
+
+.diff-banner-bar[aria-expanded='true'] > .diff-banner-label::before {
+  content: '▾';
+}
+
+.diff-row > .code.struck {
+  position: relative;
+  text-decoration: line-through;
+  text-decoration-color: var(--overlap);
+  background-color: var(--overlap-bg);
+}
+
+/* Le signe d'une ligne barrée, dans les 2ch qui précèdent le code, hors du texte. */
+.diff-row > .code.struck::before {
+  position: absolute;
+  left: 0.5ch;
+  font-weight: 700;
+  color: var(--overlap);
+  text-decoration: none;
+  content: '×';
+}
+
 /* Coloration COBOL (syntax.ts) : une classe par catégorie de jeton, sur la cellule de code quand toute la
    ligne est d'une seule couleur, sur un <span> sinon. Les noms de données gardent la couleur du code. */
 .syn-keyword {

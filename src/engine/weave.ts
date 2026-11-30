@@ -89,6 +89,9 @@ export class Weave {
   readonly #movedFrom = new Column();
   /** Le texte de la ligne, tel que collé, dans le dernier état où on l'a suivie. */
   readonly #raw: string[] = [];
+  /** Pour chaque modification, la première des lignes qu'elle ajoute (consécutives dans le weave) et leur nombre. */
+  readonly #hunkBornStart = new Column();
+  readonly #hunkBornCount = new Column();
   #hunkCount = 0;
 
   /** Les lignes du weave, dans son ordre. */
@@ -154,6 +157,12 @@ export class Weave {
     return this.#raw[line]!;
   }
 
+  /** Les lignes ajoutées par la modification `hunk` : de `start` à `end` (exclue), dans la numérotation des lignes du weave. */
+  bornInHunk(hunk: number): { readonly start: number; readonly end: number } {
+    const start = this.#hunkBornStart.data[hunk]!;
+    return { start, end: start + this.#hunkBornCount.data[hunk]! };
+  }
+
   /**
    * Fait passer le weave de l'état courant à l'état suivant, par la transition `transition`.
    * `changes` est le diff de l'état courant vers l'état suivant, dont les clés viennent de `keys`.
@@ -207,6 +216,8 @@ export class Weave {
             : this.#addLine(next.ids[j]!, this.originOf(from), hunk, this.#overWorkItem.data[from]!, from, next.lines[j]!);
       }
       const count = this.#key.length - first;
+      this.#hunkBornStart.push(first);
+      this.#hunkBornCount.push(count);
       if (count > 0) insertions.push(a1 < current.length ? current[a1]! : -1, first, count);
     }
 

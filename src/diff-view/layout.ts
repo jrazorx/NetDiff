@@ -1,6 +1,7 @@
 // Les positions verticales de ce qui est affiché, en rangées, sans lire le DOM : toutes les rangées font
-// la même hauteur, et une zone repliée fermée n'en occupe qu'une (sa barre). Le ruban de repères et la
-// navigation s'en servent ; seuls le repli et le dépliage les changent. Le passage à l'autre vue s'en sert
+// la même hauteur, une zone repliée fermée n'en occupe qu'une (sa barre), un bandeau de chevauchement
+// aussi, plus ses lignes quand il est ouvert. Le ruban de repères et la navigation s'en servent ; seuls le
+// repli, le dépliage et l'ouverture des bandeaux les changent. Le passage à l'autre vue s'en sert
 // aussi, pour garder en haut de l'écran la ligne qui y était.
 
 import type { DifferenceItem, DisplayItem } from './display-items';
@@ -16,6 +17,8 @@ export class Layout {
   readonly #rowsOf: (item: DifferenceItem) => number;
   /** Pour chaque zone repliable, dans l'ordre du document : vrai tant qu'elle est repliée. */
   readonly #folded: boolean[];
+  /** Pour chaque bandeau, dans l'ordre du document : vrai quand il est ouvert. */
+  readonly #open: boolean[];
   /** La première rangée et le nombre de rangées de chaque différence, par rang. */
   readonly #tops: number[] = [];
   readonly #rows: number[] = [];
@@ -29,6 +32,14 @@ export class Layout {
     this.#items = items;
     this.#rowsOf = rowsOf;
     this.#folded = items.filter((item) => item.kind === 'unchanged' && item.folded).map(() => true);
+    this.#open = items.filter((item) => item.kind === 'banner').map(() => false);
+  }
+
+  /** Ouvre ou ferme le bandeau de rang `banner`, dans l'ordre du document. */
+  setOpen(banner: number, open: boolean): void {
+    if (this.#open[banner] === open) return;
+    this.#open[banner] = open;
+    this.#stale = true;
   }
 
   /** Replie ou déplie la zone repliable de rang `fold`, dans l'ordre du document. */
@@ -84,9 +95,12 @@ export class Layout {
     this.#itemTops.length = 0;
     let row = 0;
     let fold = 0;
+    let banner = 0;
     for (const item of this.#items) {
       this.#itemTops.push(row);
-      if (item.kind === 'difference') {
+      if (item.kind === 'banner') {
+        row += 1 + (this.#open[banner++] ? item.lines.length : 0);
+      } else if (item.kind === 'difference') {
         const rows = this.#rowsOf(item);
         this.#tops.push(row);
         this.#rows.push(rows);
