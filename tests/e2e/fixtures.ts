@@ -1,9 +1,10 @@
 // Fixtures Playwright de l'application construite.
 //
 // `guard` surveille chaque test, sur tout le contexte (popups comprises), avec les signaux de la spec,
-// parce que l'événement `request` ne voit pas tout (un fetch bloqué par connect-src n'y apparaît pas) :
-// requêtes hors de la liste blanche (URL du document, blob:, data:), WebSocket, service workers,
-// violations de CSP, messages de CSP ou de Trusted Types dans la console et erreurs non rattrapées.
+// parce que l'événement `request` ne voit pas tout (ni un fetch bloqué par connect-src, ni un
+// téléchargement) : requêtes hors de la liste blanche (URL du document, blob:, data:), téléchargements,
+// WebSocket, service workers, violations de CSP, messages de CSP ou de Trusted Types dans la console
+// et erreurs non rattrapées.
 // À la fin du test, tout doit être vide. Un test qui provoque exprès un signal le relève avec `drain()`.
 
 import { test as base, expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
@@ -12,6 +13,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 /** Le fichier construit, ouvert comme par un double-clic. */
 export const FILE_URL = pathToFileURL(fileURLToPath(new URL('../../dist/index.html', import.meta.url))).href;
 
+/**
+ * Les pages internes du navigateur, servies par le navigateur lui-même et jamais par le réseau, que
+ * Playwright rattache pourtant au contexte : le panneau de téléchargements qu'Edge ouvre à chaque
+ * téléchargement charge ainsi des dizaines de ressources edge://downloads-hub/.
+ */
+const BROWSER_PAGE = /^(?:edge|chrome):\/\//;
+
 export interface CspViolation {
   readonly directive: string;
   readonly blockedURI: string;
@@ -19,6 +27,7 @@ export interface CspViolation {
 
 export interface Signals {
   requests: string[];
+  downloads: string[];
   webSockets: string[];
   serviceWorkers: string[];
   cspViolations: CspViolation[];
@@ -28,6 +37,7 @@ export interface Signals {
 
 export const noSignals = (): Signals => ({
   requests: [],
+  downloads: [],
   webSockets: [],
   serviceWorkers: [],
   cspViolations: [],
@@ -50,7 +60,12 @@ export class Guard {
     const context = this.#context;
     context.on('request', (request) => {
       const url = request.url();
-      if (!url.startsWith('blob:') && !url.startsWith('data:') && !this.#documentUrls.includes(url)) {
+      if (
+        !url.startsWith('blob:') &&
+        !url.startsWith('data:') &&
+        !BROWSER_PAGE.test(url) &&
+        !this.#documentUrls.includes(url)
+      ) {
         signals().requests.push(url);
       }
     });
@@ -90,6 +105,7 @@ export class Guard {
 
   #watch(page: Page): void {
     page.on('websocket', (webSocket) => this.#signals.webSockets.push(webSocket.url()));
+    page.on('download', (download) => this.#signals.downloads.push(download.url()));
   }
 }
 
@@ -221,9 +237,10 @@ export const test = base.extend<{ guard: Guard; app: NetDiffPage }>({
       const guard = new Guard(context, [new URL('/', baseURL).href, FILE_URL]);
       await guard.install();
       await use(guard);
-      expect(guard.drain(), 'aucune requête, aucun WebSocket, aucune violation de CSP, aucune erreur').toEqual(
-        noSignals(),
-      );
+      expect(
+        guard.drain(),
+        'aucune requête, aucun téléchargement, aucun WebSocket, aucune violation de CSP, aucune erreur',
+      ).toEqual(noSignals());
     },
     { auto: true },
   ],

@@ -10,11 +10,12 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "vite build && node scripts/inject-csp.ts dist/index.html",
+    "build": "vite build && node scripts/inject-csp.ts dist/index.html && node scripts/offline-version.ts dist",
     "preview": "vite preview --strictPort",
     "check": "svelte-check --tsconfig ./tsconfig.app.json --fail-on-warnings && tsc -p tsconfig.node.json",
     "test": "vitest run --project unit",
     "test:build": "vitest run --project build",
+    "test:oracle": "vitest run --project oracle",
     "test:e2e": "playwright test"
   },
   "dependencies": {

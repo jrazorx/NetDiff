@@ -57,6 +57,9 @@
 
 <header>
   <h1>NetDiff</h1>
+  <!-- Le fichier publié à côté de la page, jamais une copie de la page affichée, qui contiendrait le
+       code collé (ADR-0002). Seule requête permise, sur clic explicite. -->
+  <a href="./netdiff.html" download title="Télécharger NetDiff pour l'ouvrir en local, sans réseau">Version hors-ligne</a>
 </header>
 
 <main>
@@ -96,6 +99,9 @@
   }
 
   header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
     padding: 0.5rem 1rem;
     border-bottom: 1px solid var(--border);
   }
@@ -103,6 +109,10 @@
   h1 {
     margin: 0;
     font-size: 1.1rem;
+  }
+
+  header a {
+    color: var(--muted);
   }
 
   main {
