@@ -490,7 +490,7 @@ Sources : Enterprise COBOL for z/OS 6.5, *Language Reference* (« LR », [PDF](h
   - Minuscules et majuscules sont équivalentes.
 - **`REPLACING`** (LR p. 704-708).
   - Il accepte du pseudo-texte, et des mots partiels avec `LEADING` et `TRAILING`.
-  - `:XXXXXX:` est une **convention** de nos copys, pas une construction du langage. L'analyseur doit la reconnaître comme un jeton à part.
+  - `:XXXXXX:` est la forme que documente IBM pour remplacer une partie de mot (exemple officiel : `02 :TAG:-WEEK` avec `COPY PAYLIB REPLACING ==:TAG:== BY ==Payroll==`, [Comparison and replacement examples](https://www.ibm.com/docs/en/SS6SG3_6.4.0/lr/ref/rlcdscopb.html)). Les deux-points et les parenthèses sont les seuls délimiteurs admis. L'analyseur doit reconnaître ce marqueur comme un jeton à part. *Corrigé le 2026-11-29 : la première version y voyait une simple convention maison.*
 - **`DECIMAL-POINT IS COMMA`** échange le rôle du point et de la virgule (LR p. 133).
 - **`EXEC SQL` et `END-EXEC`.**
   - Chacun doit tenir sur une seule ligne, et aucune instruction COBOL ne peut figurer entre les deux (PG p. 546).

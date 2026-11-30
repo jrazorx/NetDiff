@@ -40,8 +40,12 @@ _Avoid_: livraisons connectées
 L'Avant du dernier change set, privé de tout ce que les change sets précédents du Work Item y avaient apporté. N'a jamais existé sur le stream.
 
 **Diff net** (Net diff):
-La différence entre la base reconstituée et l'Après du dernier change set : le travail du Work Item comme s'il avait été livré en une seule fois, après acceptation de tout le travail tiers.
+La comparaison de la base reconstituée avec l'Après du dernier change set : le travail du Work Item comme s'il avait été livré en une seule fois, après acceptation de tout le travail tiers.
 _Avoid_: diff consolidé, diff cumulé
+
+**Différence** (Difference):
+Un bloc du diff net : des lignes consécutives de la base reconstituée remplacées par des lignes consécutives de l'Après. C'est un ajout, une suppression ou une modification. Dans une modification, les lignes qui se correspondent d'un côté à l'autre forment des paires, mais la différence reste une seule unité de relecture.
+_Avoid_: bloc, hunk, changement
 
 **Chevauchement** (Overlap):
 Un endroit où le Work Item et un écart tiers ont touché les mêmes lignes : un tiers modifie ou supprime une ligne apportée par le Work Item, ou le Work Item modifie ou supprime une ligne apportée par un tiers.
