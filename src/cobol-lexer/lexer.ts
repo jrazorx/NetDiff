@@ -8,6 +8,8 @@ import { RESERVED_WORDS } from './words';
 /** Le délimiteur d'un littéral alphanumérique ou national. */
 export type Quote = "'" | '"';
 
+export type Division = 'identification' | 'environment' | 'data' | 'procedure';
+
 /** L'état transmis d'une ligne à la suivante : petit, immuable. */
 export interface LexState {
   /** Le délimiteur d'un littéral resté ouvert en fin de ligne : une ligne de suite `-` le poursuit. */
@@ -21,6 +23,14 @@ export interface LexState {
   readonly decimalPointIsComma: boolean;
   /** Clause `WITH DEBUGGING MODE` (LR, SOURCE-COMPUTER) : les lignes `D` sont du code, et non des commentaires. */
   readonly debuggingMode: boolean;
+  /** La division en cours, d'après son en-tête ; `null` avant le premier, et dans une copy. */
+  readonly division: Division | null;
+  /** Le prochain mot commence une phrase ou une entrée : début de source, ou point séparateur juste avant. */
+  readonly sentenceStart: boolean;
+  /** `PIC` ou `PICTURE` vient d'être lu : le motif est attendu, après un `IS` facultatif. */
+  readonly picture: boolean;
+  /** Un pseudo-texte `==…==` est ouvert (LR, COPY et REPLACE statements) : il peut s'étendre sur plusieurs lignes. */
+  readonly pseudoText: boolean;
 }
 
 export const INITIAL_STATE: LexState = Object.freeze({
@@ -28,6 +38,10 @@ export const INITIAL_STATE: LexState = Object.freeze({
   quoteInColumn72: null,
   decimalPointIsComma: false,
   debuggingMode: false,
+  division: null,
+  sentenceStart: true,
+  picture: false,
+  pseudoText: false,
 });
 
 const STATE_KEYS = Object.keys(INITIAL_STATE) as (keyof LexState)[];
@@ -51,6 +65,18 @@ const SURROGATE = /[\uD800-\uDFFF]/;
  */
 const LITERAL_PREFIXES: ReadonlySet<string> = new Set(['X', 'Z', 'G', 'N', 'NX', 'U', 'UX']);
 
+/** Les en-têtes de division : le mot qui précède `DIVISION`. */
+const DIVISIONS: ReadonlyMap<string, Division> = new Map([
+  ['IDENTIFICATION', 'identification'],
+  ['ID', 'identification'],
+  ['ENVIRONMENT', 'environment'],
+  ['DATA', 'data'],
+  ['PROCEDURE', 'procedure'],
+]);
+
+/** Largeur de la zone A, colonnes 8 à 11. */
+const AREA_A_WIDTH = 4;
+
 export function lexLine(line: string, state: LexState): LexResult {
   const lexer = new LineLexer(line, state);
   lexer.run();
@@ -71,6 +97,10 @@ class LineLexer {
   readonly input: LexState;
   /** L'état laissé à la ligne suivante, construit au fil de la ligne. */
   readonly state: Mutable<LexState>;
+  /** Aucun jeton du code n'a encore été lu sur la ligne. */
+  firstToken = true;
+  /** Le dernier mot lu sur la ligne, en majuscules. */
+  previousWord = '';
 
   constructor(line: string, state: LexState) {
     this.line = line;
@@ -159,11 +189,19 @@ class LineLexer {
       } else if (c === STAR && line.charCodeAt(start + 1) === GREATER && line.charCodeAt(start - 1) === SPACE) {
         // Commentaire flottant (LR, Comment lines) : précédé d'un espace séparateur, jusqu'à la fin de la ligne.
         this.push(textEnd, 'comment');
+      } else if (c === EQUALS && line.charCodeAt(start + 1) === EQUALS) {
+        // Délimiteur de pseudo-texte : ses deux caractères sont sur la même ligne (LR, Continuation lines).
+        this.push(start + 2, 'pseudo-text');
+        this.state.pseudoText = !this.state.pseudoText;
+      } else if (this.state.pseudoText) {
+        this.pseudoText(start);
+      } else if (this.state.picture) {
+        this.picture(start);
       } else if (c === QUOTE || c === APOSTROPHE) {
         this.literal(start);
       } else if (this.startsNumber(start)) {
-        this.push(this.numberEnd(start), 'number');
-      } else if (isWordStart(c)) {
+        this.number(start);
+      } else if (isWordStart(c) || copyTagEnd(line, start, textEnd) > 0) {
         this.word(start);
       } else {
         this.push(start + 1, 'punctuation');
@@ -171,17 +209,130 @@ class LineLexer {
     }
   }
 
-  /** Un mot, ou le préfixe d'un littéral. */
+  /**
+   * Le contenu d'un pseudo-texte : des mots de texte, colorés comme pseudo-texte, sauf les littéraux et les
+   * marqueurs :XXXXXX:, qui gardent leur catégorie.
+   */
+  pseudoText(start: number): void {
+    const { line, textEnd } = this;
+    const c = line.charCodeAt(start);
+    if (c === QUOTE || c === APOSTROPHE) {
+      this.literal(start);
+      return;
+    }
+    const tag = copyTagEnd(line, start, textEnd);
+    if (tag > 0) {
+      this.push(tag, 'copy-tag');
+      return;
+    }
+    let end = start + 1;
+    for (; end < textEnd; end++) {
+      const d = line.charCodeAt(end);
+      if (d === SPACE || d === QUOTE || d === APOSTROPHE || (d === EQUALS && line.charCodeAt(end + 1) === EQUALS)) break;
+      if (d === COLON && copyTagEnd(line, end, textEnd) > 0) break;
+    }
+    this.push(end, 'pseudo-text');
+  }
+
+  /**
+   * Un mot, ou le préfixe d'un littéral. Un mot peut porter des marqueurs :XXXXXX: (LR, COPY statement,
+   * remplacement d'une partie de mot) : chaque marqueur est un jeton à part, et les morceaux du mot qui les
+   * entourent sont des noms.
+   */
   word(start: number): void {
-    const { line } = this;
-    const end = wordEnd(line, start, this.textEnd);
+    const { line, textEnd } = this;
+    const parts: { end: number; tag: boolean }[] = [];
+    let end = start;
+    for (;;) {
+      const tag = copyTagEnd(line, end, textEnd);
+      if (tag > 0) {
+        parts.push({ end: tag, tag: true });
+        end = tag;
+      } else if (end < textEnd && (parts.length > 0 ? isWordChar : isWordStart)(line.charCodeAt(end))) {
+        end = wordEnd(line, end, textEnd);
+        parts.push({ end, tag: false });
+      } else {
+        break;
+      }
+    }
+    if (parts.length > 1 || parts[0]!.tag) {
+      const kind = this.procedureName(start, end) ?? 'word';
+      for (const part of parts) this.push(part.end, part.tag ? 'copy-tag' : kind);
+      return;
+    }
     const word = line.slice(start, end).toUpperCase();
     const next = line.charCodeAt(end);
     if ((next === QUOTE || next === APOSTROPHE) && LITERAL_PREFIXES.has(word)) {
       this.literal(end);
       return;
     }
-    this.push(end, RESERVED_WORDS.has(word) ? 'keyword' : 'word');
+    if (RESERVED_WORDS.has(word)) {
+      this.keyword(end, word);
+      return;
+    }
+    this.push(end, this.procedureName(start, end) ?? 'word');
+  }
+
+  /** Un mot réservé. */
+  keyword(end: number, word: string): void {
+    const division = DIVISIONS.get(this.previousWord);
+    if (word === 'DIVISION' && division) this.state.division = division;
+    else if (word === 'PROGRAM' && this.previousWord === 'END') this.state.division = null;
+    this.push(end, 'keyword');
+    this.previousWord = word;
+    if (word === 'PIC' || word === 'PICTURE') this.state.picture = true;
+  }
+
+  /**
+   * Le motif d'une clause PICTURE (LR, PICTURE character-strings) : tout jusqu'au prochain espace, sauf
+   * le point, la virgule ou le point-virgule final, séparateur de la clause. `DECIMAL-POINT IS COMMA`
+   * échange le point et la virgule dans le motif, sans changer où il finit.
+   */
+  picture(start: number): void {
+    const { line } = this;
+    let end = start;
+    while (end < this.textEnd && line.charCodeAt(end) !== SPACE) end++;
+    const word = line.slice(start, end).toUpperCase();
+    if (word === 'IS') {
+      this.push(end, 'keyword');
+      return;
+    }
+    const last = line[end - 1];
+    if (end - start > 1 && (last === '.' || last === ',' || last === ';')) end--;
+    this.push(end, 'picture');
+    this.state.picture = false;
+  }
+
+  /**
+   * Un nom de paragraphe ou de section, là où il est défini (LR, Sections and paragraphs) : premier mot de la
+   * ligne, en zone A, suivi d'un point, ou de `SECTION`. Il peut être tout en chiffres.
+   */
+  procedureName(start: number, end: number): 'paragraph-name' | 'section-name' | null {
+    const { line } = this;
+    if (!this.firstToken || start >= this.indicatorEnd + AREA_A_WIDTH) return null;
+    if (line[end] === '.') return 'paragraph-name';
+    const next = skipSpaces(line, end, this.textEnd);
+    const nextEnd = wordEnd(line, next, this.textEnd);
+    return next > end && line.slice(next, nextEnd).toUpperCase() === 'SECTION' ? 'section-name' : null;
+  }
+
+  /** Un littéral numérique, ou un numéro de niveau, ou un nom de paragraphe tout en chiffres. */
+  number(start: number): void {
+    const end = this.numberEnd(start);
+    const text = this.line.slice(start, end);
+    if (this.isLevel(text)) this.push(end, 'level');
+    else if (/^\d+$/.test(text)) this.push(end, this.procedureName(start, end) ?? 'number');
+    else this.push(end, 'number');
+  }
+
+  /**
+   * Un numéro de niveau (LR, Level-numbers) : 01 à 49, 66, 77 ou 88, sur un ou deux chiffres, en tête d'une
+   * entrée de données. Hors de la PROCEDURE DIVISION seulement : une copy n'a pas d'en-tête de division.
+   */
+  isLevel(text: string): boolean {
+    if (!this.state.sentenceStart || this.state.division === 'procedure' || text.length > 2 || !/^\d+$/.test(text)) return false;
+    const level = Number(text);
+    return (level >= 1 && level <= 49) || level === 66 || level === 77 || level === 88;
   }
 
   /**
@@ -255,13 +406,25 @@ class LineLexer {
 
   /** Ajoute le jeton qui va de la position courante à `end`, s'il n'est pas vide. */
   push(end: number, kind: TokenKind): void {
-    if (end <= this.pos) return;
-    this.tokens.push({ start: this.pos, end, kind });
+    const start = this.pos;
+    if (end <= start) return;
+    this.tokens.push({ start, end, kind });
     this.pos = end;
+    if (SILENT.has(kind)) return;
+    // Un point séparateur termine la phrase, ou l'entrée de données ; tout autre jeton la poursuit.
+    this.state.sentenceStart = kind === 'punctuation' && this.line.charCodeAt(start) === PERIOD;
+    this.firstToken = false;
+    if (kind !== 'keyword') this.previousWord = '';
   }
 }
 
+/** Les jetons qui ne comptent pas dans la suite des mots : zones, blancs, commentaires. */
+const SILENT: ReadonlySet<TokenKind> = new Set(['sequence', 'indicator', 'debug-indicator', 'identification', 'whitespace', 'comment']);
+
 const SPACE = 0x20;
+const PERIOD = 0x2e;
+const COLON = 0x3a;
+const EQUALS = 0x3d;
 const QUOTE = 0x22;
 const APOSTROPHE = 0x27;
 const STAR = 0x2a;
@@ -319,6 +482,17 @@ function isWordChar(c: number): boolean {
 /** Un mot ne commence ni par `-` ni par `_` (LR, User-defined words). */
 function isWordStart(c: number): boolean {
   return c !== MINUS && c !== 0x5f && isWordChar(c);
+}
+
+/**
+ * La fin du marqueur :XXXXXX: qui commence en `from` (deux-points, caractères d'un mot, deux-points), ou -1.
+ * Les deux-points d'une référence partielle, `WS-A(1:5)`, ne sont jamais suivis d'un mot et de deux-points.
+ */
+function copyTagEnd(line: string, from: number, end: number): number {
+  if (line.charCodeAt(from) !== COLON) return -1;
+  let i = from + 1;
+  while (i < end && isWordChar(line.charCodeAt(i))) i++;
+  return i > from + 1 && i < end && line.charCodeAt(i) === COLON ? i + 1 : -1;
 }
 
 function wordEnd(line: string, from: number, end: number): number {

@@ -2,7 +2,7 @@
 // (Language Reference, « LR » ; Programming Guide, « PG »). COBOL synthétique uniquement (ADR-0002).
 
 import { describe, expect, test } from 'vitest';
-import { lexemes, sourceWords, words } from './lex.ts';
+import { codeWords, lexemes, sourceWords, words } from './lex.ts';
 
 describe('format fixe (LR, Reference format)', () => {
   test('colonnes 1-6 : séquence ; colonne 7 : indicateur ; 8-72 : le code ; 73 et suivantes : identification', () => {
@@ -327,6 +327,281 @@ describe('lignes de débogage (LR, Debugging lines ; SOURCE-COMPUTER, WITH DEBUG
     expect(sourceWords([...program(['       SOURCE-COMPUTER. IBM-3090 WITH DEBUGGING MODE.']), '      D    ', '      D']).slice(-2)).toEqual([
       [['sequence', '      '], ['debug-indicator', 'D']],
       [['sequence', '      '], ['debug-indicator', 'D']],
+    ]);
+  });
+});
+
+describe('niveaux (LR, Level-numbers)', () => {
+  /** Le premier jeton du code de chaque ligne. */
+  const firstWords = (lines: string[]) => lines.map((_, index) => codeWords(lines, index)[1]);
+
+  test('01 à 49, 66, 77 et 88, en tête d’une entrée, en zone A ou en zone B', () => {
+    const lines = [
+      '       DATA DIVISION.',
+      '       WORKING-STORAGE SECTION.',
+      '       01  WS-REC.',
+      '           05  WS-CODE        VALUE SPACES.',
+      '           5   ws-montant     value 10.',
+      '               49  WS-FIN     VALUE ZERO.',
+      '           88  WS-OK          VALUE 1 2',
+      '               3 4.',
+      '       77  WS-CPT             VALUE 0.',
+      '       66  WS-ALIAS RENAMES WS-CODE.',
+      '           50  WS-NON         VALUE 0.',
+    ];
+
+    expect(firstWords(lines).slice(2)).toEqual([
+      ['level', '01'],
+      ['level', '05'],
+      ['level', '5'],
+      ['level', '49'],
+      ['level', '88'],
+      ['number', '3'],
+      ['level', '77'],
+      ['level', '66'],
+      ['number', '50'],
+    ]);
+  });
+
+  test('une entrée qui suit une autre entrée sur la même ligne commence aussi par un niveau', () => {
+    expect(codeWords(['       01  WS-A VALUE 1. 01 WS-B VALUE 2.'], 0)).toEqual([
+      ['indicator', ' '],
+      ['level', '01'],
+      ['word', 'WS-A'],
+      ['keyword', 'VALUE'],
+      ['number', '1'],
+      ['punctuation', '.'],
+      ['level', '01'],
+      ['word', 'WS-B'],
+      ['keyword', 'VALUE'],
+      ['number', '2'],
+      ['punctuation', '.'],
+    ]);
+  });
+
+  test('une copy sans DATA DIVISION a ses niveaux', () => {
+    expect(firstWords(['       01  :PFX:-REC.', '           05  :PFX:-CODE VALUE 1.'])).toEqual([
+      ['level', '01'],
+      ['level', '05'],
+    ]);
+  });
+});
+
+describe('noms de paragraphes et de sections (LR, Sections and paragraphs)', () => {
+  test('un nom en zone A suivi d’un point est un nom de paragraphe, en minuscules, avec `_`, ou tout en chiffres', () => {
+    const lines = [
+      '       PROCEDURE DIVISION.',
+      '       0000-PRINCIPAL.',
+      '       2000-traiter.',
+      '       p_fin.',
+      '       1000.',
+      '       10.',
+      '        P2. move 1 to ws-a.',
+    ];
+
+    expect(lines.slice(1).map((_, index) => codeWords(lines, index + 1)[1])).toEqual([
+      ['paragraph-name', '0000-PRINCIPAL'],
+      ['paragraph-name', '2000-traiter'],
+      ['paragraph-name', 'p_fin'],
+      ['paragraph-name', '1000'],
+      ['paragraph-name', '10'],
+      ['paragraph-name', 'P2'],
+    ]);
+  });
+
+  test('un nom suivi de SECTION est un nom de section, même tout en chiffres et avec un numéro de priorité', () => {
+    const lines = ['       PROCEDURE DIVISION.', '       1000-INIT SECTION.', '       9000 section 50.'];
+
+    expect([codeWords(lines, 1), codeWords(lines, 2)]).toEqual([
+      [['indicator', ' '], ['section-name', '1000-INIT'], ['keyword', 'SECTION'], ['punctuation', '.']],
+      [['indicator', ' '], ['section-name', '9000'], ['keyword', 'section'], ['number', '50'], ['punctuation', '.']],
+    ]);
+  });
+
+  test('un nom cité dans une instruction, ou un mot réservé en zone A, n’est pas un nom de paragraphe', () => {
+    const lines = [
+      '       IDENTIFICATION DIVISION.',
+      '       PROGRAM-ID. PGMPARA.',
+      '       DATA DIVISION.',
+      '       WORKING-STORAGE SECTION.',
+      '       PROCEDURE DIVISION.',
+      '           PERFORM 1000-INIT THRU 1000-EXIT',
+      '           MOVE WS-A TO WS-B.',
+    ];
+
+    expect(lines.map((_, index) => codeWords(lines, index).slice(1))).toEqual([
+      [['keyword', 'IDENTIFICATION'], ['keyword', 'DIVISION'], ['punctuation', '.']],
+      [['keyword', 'PROGRAM-ID'], ['punctuation', '.'], ['word', 'PGMPARA'], ['punctuation', '.']],
+      [['keyword', 'DATA'], ['keyword', 'DIVISION'], ['punctuation', '.']],
+      [['keyword', 'WORKING-STORAGE'], ['keyword', 'SECTION'], ['punctuation', '.']],
+      [['keyword', 'PROCEDURE'], ['keyword', 'DIVISION'], ['punctuation', '.']],
+      [['keyword', 'PERFORM'], ['word', '1000-INIT'], ['keyword', 'THRU'], ['word', '1000-EXIT']],
+      [['keyword', 'MOVE'], ['word', 'WS-A'], ['keyword', 'TO'], ['word', 'WS-B'], ['punctuation', '.']],
+    ]);
+  });
+
+  test('une copy de procédure, sans PROCEDURE DIVISION, a ses noms de paragraphes', () => {
+    expect(codeWords(['       9100-CONTROLER.', '           CONTINUE.'], 0)).toEqual([
+      ['indicator', ' '],
+      ['paragraph-name', '9100-CONTROLER'],
+      ['punctuation', '.'],
+    ]);
+  });
+});
+
+describe('clause PICTURE (LR, PICTURE clause ; PICTURE character-strings)', () => {
+  const clause = (line: string) => words(line).slice(4);
+
+  test('le motif suit PIC ou PICTURE [IS] ; le point final de la clause, suivi d’un espace, n’en fait pas partie', () => {
+    expect(clause('           05  WS-MONTANT PIC S9(7)V99 COMP-3.')).toEqual([
+      ['keyword', 'PIC'],
+      ['picture', 'S9(7)V99'],
+      ['keyword', 'COMP-3'],
+      ['punctuation', '.'],
+    ]);
+    expect(clause('           05  ws-lib     pic x(10).')).toEqual([['keyword', 'pic'], ['picture', 'x(10)'], ['punctuation', '.']]);
+    expect(clause('           05  WS-TAUX    PICTURE IS 9.99.')).toEqual([
+      ['keyword', 'PICTURE'],
+      ['keyword', 'IS'],
+      ['picture', '9.99'],
+      ['punctuation', '.'],
+    ]);
+    expect(clause('           05  WS-ED      PIC $$$,$$9.99- VALUE ZERO.')).toEqual([
+      ['keyword', 'PIC'],
+      ['picture', '$$$,$$9.99-'],
+      ['keyword', 'VALUE'],
+      ['keyword', 'ZERO'],
+      ['punctuation', '.'],
+    ]);
+    expect(clause('           05  WS-C       PIC X(5), VALUE "A".')).toEqual([
+      ['keyword', 'PIC'],
+      ['picture', 'X(5)'],
+      ['punctuation', ','],
+      ['keyword', 'VALUE'],
+      ['string', '"A"'],
+      ['punctuation', '.'],
+    ]);
+  });
+
+  test('avec DECIMAL-POINT IS COMMA, la virgule décimale et le point d’insertion restent dans le motif', () => {
+    const lines = [
+      '       ENVIRONMENT DIVISION.',
+      '       CONFIGURATION SECTION.',
+      '       SPECIAL-NAMES. DECIMAL-POINT IS COMMA.',
+      '       DATA DIVISION.',
+      '       01  WS-MONTANT PIC ZZ.ZZ9,99 VALUE 1,5.',
+    ];
+
+    expect(codeWords(lines, 4).slice(3)).toEqual([
+      ['keyword', 'PIC'],
+      ['picture', 'ZZ.ZZ9,99'],
+      ['keyword', 'VALUE'],
+      ['number', '1,5'],
+      ['punctuation', '.'],
+    ]);
+  });
+
+  test('le motif peut être sur la ligne suivante', () => {
+    expect(sourceWords(['           05  WS-A PIC', '               X(5).'])[1]).toEqual([
+      ['sequence', '      '],
+      ['indicator', ' '],
+      ['picture', 'X(5)'],
+      ['punctuation', '.'],
+    ]);
+  });
+});
+
+describe('COPY … REPLACING, pseudo-texte et marqueurs :XXXXXX: (LR, COPY statement ; REPLACE statement)', () => {
+  test('le marqueur :XXXXXX: d’une partie de mot est un jeton à part, collé au reste du mot', () => {
+    const tagged = (line: string) => codeWords([line], 0).slice(1);
+
+    expect(tagged('       01  :TAG:-REC.')).toEqual([['level', '01'], ['copy-tag', ':TAG:'], ['word', '-REC'], ['punctuation', '.']]);
+    expect(tagged('           05  A:BCDEFG: PIC X.')).toEqual([
+      ['level', '05'],
+      ['word', 'A'],
+      ['copy-tag', ':BCDEFG:'],
+      ['keyword', 'PIC'],
+      ['picture', 'X'],
+      ['punctuation', '.'],
+    ]);
+    expect(tagged('           move ws-:suf: to :pfx:-cpt')).toEqual([
+      ['keyword', 'move'],
+      ['word', 'ws-'],
+      ['copy-tag', ':suf:'],
+      ['keyword', 'to'],
+      ['copy-tag', ':pfx:'],
+      ['word', '-cpt'],
+    ]);
+  });
+
+  test('un nom de paragraphe qui porte un marqueur reste un nom de paragraphe', () => {
+    expect(codeWords(['       :PFX:-INIT.'], 0).slice(1)).toEqual([
+      ['copy-tag', ':PFX:'],
+      ['paragraph-name', '-INIT'],
+      ['punctuation', '.'],
+    ]);
+  });
+
+  test('les deux-points d’une référence partielle ne forment pas un marqueur', () => {
+    expect(words('           move ws-a(1:5) to ws-b(ws-i:ws-l)').slice(2)).toEqual([
+      ['keyword', 'move'],
+      ['word', 'ws-a'],
+      ['punctuation', '('],
+      ['number', '1'],
+      ['punctuation', ':'],
+      ['number', '5'],
+      ['punctuation', ')'],
+      ['keyword', 'to'],
+      ['word', 'ws-b'],
+      ['punctuation', '('],
+      ['word', 'ws-i'],
+      ['punctuation', ':'],
+      ['word', 'ws-l'],
+      ['punctuation', ')'],
+    ]);
+  });
+
+  test('le pseudo-texte va d’un `==` au suivant ; les littéraux et les marqueurs qu’il contient gardent leur catégorie', () => {
+    expect(words('           COPY PAYLIB REPLACING ==:TAG:== BY ==Payroll==.').slice(2)).toEqual([
+      ['keyword', 'COPY'],
+      ['word', 'PAYLIB'],
+      ['keyword', 'REPLACING'],
+      ['pseudo-text', '=='],
+      ['copy-tag', ':TAG:'],
+      ['pseudo-text', '=='],
+      ['keyword', 'BY'],
+      ['pseudo-text', '=='],
+      ['pseudo-text', 'Payroll'],
+      ['pseudo-text', '=='],
+      ['punctuation', '.'],
+    ]);
+  });
+
+  test('le pseudo-texte peut s’étendre sur plusieurs lignes, et le pseudo-texte vide ==== est permis', () => {
+    const lines = ["           REPLACE ==MOVE 'A'", '               TO WS-B== BY ====.', '           MOVE 1 TO WS-C.'];
+
+    expect(lines.map((_, index) => codeWords(lines, index).slice(1))).toEqual([
+      [['keyword', 'REPLACE'], ['pseudo-text', '=='], ['pseudo-text', 'MOVE'], ['string', "'A'"]],
+      [['pseudo-text', 'TO'], ['pseudo-text', 'WS-B'], ['pseudo-text', '=='], ['keyword', 'BY'], ['pseudo-text', '=='], ['pseudo-text', '=='], ['punctuation', '.']],
+      [['keyword', 'MOVE'], ['number', '1'], ['keyword', 'TO'], ['word', 'WS-C'], ['punctuation', '.']],
+    ]);
+  });
+
+  test('LEADING et TRAILING remplacent une partie de mot', () => {
+    expect(words('           COPY CPYCLI REPLACING LEADING ==WS-== BY ==LK-==').slice(4)).toEqual([
+      ['keyword', 'REPLACING'],
+      ['keyword', 'LEADING'],
+      ['pseudo-text', '=='],
+      ['pseudo-text', 'WS-'],
+      ['pseudo-text', '=='],
+      ['keyword', 'BY'],
+      ['pseudo-text', '=='],
+      ['pseudo-text', 'LK-'],
+      ['pseudo-text', '=='],
+    ]);
+    expect(words('               TRAILING ==-IN== BY ==-OUT==.').slice(2, 4)).toEqual([
+      ['keyword', 'TRAILING'],
+      ['pseudo-text', '=='],
     ]);
   });
 });
