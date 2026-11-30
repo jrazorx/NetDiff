@@ -18,7 +18,8 @@ import type { Place } from './layout';
 import { step, type Screen } from './navigation';
 import { Ribbon } from './ribbon';
 import { shortcut, type Target } from './shortcuts';
-import { ROW_HEIGHT, renderSideBySide, type RenderedDiff } from './side-by-side';
+import { element, ROW_HEIGHT, type RenderedDiff } from './document';
+import { renderSideBySide } from './side-by-side';
 import { markerTitle, NET_DIFF_SIDE_NAMES, overlapMarkerTitle, type Selection, type SideNames } from './texts';
 import { renderUnified } from './unified';
 
@@ -370,10 +371,4 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
   if (options.expanded) view.setExpanded(true);
   container.replaceChildren(frame);
   return view;
-}
-
-function element(tag: 'div', className: string): HTMLDivElement {
-  const created = document.createElement(tag);
-  created.className = className;
-  return created;
 }
