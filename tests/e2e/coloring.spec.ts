@@ -151,6 +151,7 @@ test.describe('coloration COBOL', () => {
     const sideBySide = {
       keyword: await styleOf(app.line('move ws-montant to ws-lib').first(), 'move'),
       removed: await styleOf(app.line('goback.'), 'goback'),
+      added: await styleOf(app.line('stop run.'), 'stop'),
     };
 
     await app.unified.click();
@@ -158,7 +159,7 @@ test.describe('coloration COBOL', () => {
     await expect(app.line('move ws-montant to ws-lib')).toHaveCount(1);
     expect(await styleOf(app.line('move ws-montant to ws-lib'), 'move')).toEqual(sideBySide.keyword);
     expect(await styleOf(app.line('goback.'), 'goback')).toEqual(sideBySide.removed);
-    expect(await styleOf(app.line('stop run.'), 'stop')).toEqual(sideBySide.keyword);
+    expect(await styleOf(app.line('stop run.'), 'stop')).toEqual(sideBySide.added);
   });
 
   test('contraste AA : chaque couleur du code atteint 4,5:1 sur le panneau et sur les fonds des différences, survolés et sélectionnés', async ({
@@ -221,7 +222,8 @@ test.describe('coloration des blocs EXEC SQL et EXEC CICS', () => {
   });
 
   test('mots SQL et CICS comme les mots réservés, arguments et littéraux comme dans le COBOL, commentaires -- comme les commentaires', async ({ app }) => {
-    const keyword = await styleOf(app.line('goback.').first(), 'goback');
+    // Un mot réservé d'une ligne inchangée : ceux de la ligne modifiée sont des mots changés, surlignés.
+    const keyword = await styleOf(app.line('PROCEDURE DIVISION.').first(), 'PROCEDURE');
     const string = await styleOf(app.line("EXEC CICS SEND MAP('MAP1') MAPSET('SET1') ERASE").first(), "'MAP1'");
     const select = app.line('SELECT ADRESSE INTO :WS-ADR:WS-ADR-IND').first();
     const send = app.line("EXEC CICS SEND MAP('MAP1') MAPSET('SET1') ERASE").first();

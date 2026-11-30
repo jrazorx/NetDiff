@@ -32,23 +32,23 @@ const KIND: Record<DifferenceKind, string> = {
   modification: 'modification',
 };
 
-/** « Différence 3 / 8 — modification : ligne 177 de la base → lignes 181 à 183 de l'Après ». */
-export function describeDifference(differences: readonly Difference[], index: number, names = NET_DIFF_SIDE_NAMES): string {
-  return `${heading(differences, index)} : ${where(differences[index]!, names)}`;
+/** « Différence 3 / 8 — modification (2 lignes modifiées, 1 ajoutée) : ligne 177 de la base → lignes 181 à 183 de l'Après ». */
+export function describeDifference(netDiff: NetDiff, index: number, names = NET_DIFF_SIDE_NAMES): string {
+  return `${heading(netDiff, index)} : ${where(netDiff.differences[index]!, names)}`;
 }
 
 /**
  * L'infobulle d'un repère du ruban, qui lui sert aussi de nom : « Différence 5 / 10 — modification ·
  * ligne 177 de la base → lignes 181 à 183 de l'Après · Cliquer pour la sélectionner ».
  */
-export function markerTitle(differences: readonly Difference[], index: number, names = NET_DIFF_SIDE_NAMES): string {
-  return `${heading(differences, index)} · ${where(differences[index]!, names)} · Cliquer pour la sélectionner`;
+export function markerTitle(netDiff: NetDiff, index: number, names = NET_DIFF_SIDE_NAMES): string {
+  return `${heading(netDiff, index)} · ${where(netDiff.differences[index]!, names)} · Cliquer pour la sélectionner`;
 }
 
 /** La ligne d'état : la différence sélectionnée, ou l'absence de sélection. */
 export function describeSelection(netDiff: NetDiff, selection: number | null, names = NET_DIFF_SIDE_NAMES): string {
   if (netDiff.differences.length === 0) return 'Aucune différence';
-  return selection === null ? 'Aucune sélection' : describeDifference(netDiff.differences, selection, names);
+  return selection === null ? 'Aucune sélection' : describeDifference(netDiff, selection, names);
 }
 
 /** « ⋯ 9 lignes inchangées · base 1–9 · Après 1–9 — cliquer pour déplier ». */
@@ -59,9 +59,25 @@ export function foldLabel({ base, after, length }: UnchangedItem, names = NET_DI
   );
 }
 
-/** « Différence 3 / 8 — modification ». */
-function heading(differences: readonly Difference[], index: number): string {
-  return `Différence ${index + 1} / ${differences.length} — ${KIND[differences[index]!.kind]}`;
+/** « Différence 3 / 8 — modification (2 lignes modifiées, 1 ajoutée) ». */
+function heading({ differences, pairs }: NetDiff, index: number): string {
+  const difference = differences[index]!;
+  return `Différence ${index + 1} / ${differences.length} — ${KIND[difference.kind]}${composition(difference, pairs[index]!.length)}`;
+}
+
+/**
+ * La composition d'une modification dont une partie des lignes seulement est appariée : « (2 lignes
+ * modifiées, 1 ajoutée) ». Rien pour une modification toute en paires, ni pour une modification montrée
+ * entière, sans paire.
+ */
+function composition({ kind, base, after }: Difference, paired: number): string {
+  const removed = base.end - base.start - paired;
+  const added = after.end - after.start - paired;
+  if (kind !== 'modification' || paired === 0 || (removed === 0 && added === 0)) return '';
+  const parts = [paired > 1 ? `${paired} lignes modifiées` : '1 ligne modifiée'];
+  if (added > 0) parts.push(`${added} ${added > 1 ? 'ajoutées' : 'ajoutée'}`);
+  if (removed > 0) parts.push(`${removed} ${removed > 1 ? 'supprimées' : 'supprimée'}`);
+  return ` (${parts.join(', ')})`;
 }
 
 function where({ kind, base, after }: Difference, names: SideNames): string {

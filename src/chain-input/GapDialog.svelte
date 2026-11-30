@@ -38,6 +38,8 @@
       alerts: [],
       incomplete: null,
       tokens: { reconstructedBase: lexSource(reconstructedBase), after: lexSource(after) },
+      // Les lignes d'un écart tiers ne sont pas appariées : une modification y est montrée entière.
+      pairs: gap.differences.map(() => []),
     };
   });
 

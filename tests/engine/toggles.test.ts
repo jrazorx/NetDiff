@@ -5,7 +5,7 @@
 
 import { fc, test as propertyTest } from '@fast-check/vitest';
 import { describe, expect, test } from 'vitest';
-import { computeNetDiff, type ComparisonOptions } from '../../src/engine/index.ts';
+import { computeNetDiff, type ComparisonOptions, type NetDiff } from '../../src/engine/index.ts';
 import { chainScript, runModel } from '../cobol/chain-model.ts';
 import { PGM0_LINES, text } from '../cobol/pgm0.ts';
 import { chainOf, changes, inserted, nested, replaced, zoneB } from './chain-notation.ts';
@@ -132,7 +132,12 @@ describe('sur toute chaîne', () => {
       const folded = new Set([...keys].map((key) => key.replaceAll(' ', '').toLowerCase()));
       fc.pre(folded.size === keys.size);
 
-      expect(computeNetDiff(model.chain, BOTH)).toEqual(computeNetDiff(model.chain));
+      // Les mots surlignés dans une paire suivent les toggles : seules les paires de lignes restent les mêmes.
+      const pairedLines = ({ pairs, ...netDiff }: NetDiff) => ({
+        ...netDiff,
+        pairs: pairs.map((linePairs) => linePairs.map(({ base, after }) => ({ base, after }))),
+      });
+      expect(pairedLines(computeNetDiff(model.chain, BOTH))).toEqual(pairedLines(computeNetDiff(model.chain)));
     },
   );
 });

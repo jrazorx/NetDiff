@@ -2,7 +2,7 @@
 // et des différences, avec leurs rangées. Toutes les rangées font la même hauteur : la position de
 // chaque élément se déduit de cette suite, sans lire le DOM, dans l'une ou l'autre vue.
 
-import type { Difference, NetDiff } from '../engine';
+import type { Difference, LinePair, NetDiff } from '../engine';
 
 /** Les lignes inchangées gardées visibles de part et d'autre d'une différence. */
 export const CONTEXT_LINES = 5;
@@ -27,6 +27,12 @@ export type ViewKind = 'side-by-side' | 'unified';
 export interface Row {
   readonly base: number | null;
   readonly after: number | null;
+  /** La paire de lignes que la rangée montre, avec ses mots changés : côte à côte, ses deux lignes ; en vue unifiée, l'une d'elles. */
+  readonly pair?: LinePair;
+  /** Côte à côte, une ligne sans vis-à-vis dans une modification appariée : elle garde la couleur de l'ajout ou de la suppression. */
+  readonly unpaired?: boolean;
+  /** Côte à côte, la rangée ouvre une suite de nature différente de la précédente (paires, suppressions, ajouts). */
+  readonly cut?: boolean;
 }
 
 /** Des lignes inchangées consécutives : `length` lignes à partir de `base` dans la base reconstituée, et de `after` dans l'Après. */
@@ -50,8 +56,11 @@ export interface DifferenceItem {
 export type DisplayItem = UnchangedItem | DifferenceItem;
 
 /** Les éléments affichés dans une vue, dans l'ordre du document. Les zones inchangées sont les mêmes dans les deux vues. */
-export function displayItems({ reconstructedBase, differences }: NetDiff, viewKind: ViewKind = 'side-by-side'): DisplayItem[] {
-  const rowsOf = viewKind === 'unified' ? stackedRows : alignedRows;
+export function displayItems(
+  { reconstructedBase, differences, pairs }: NetDiff,
+  viewKind: ViewKind = 'side-by-side',
+): DisplayItem[] {
+  const rowsOf = viewKind === 'unified' ? stackedRows : pairedRows;
   const items: DisplayItem[] = [];
   let base = 0;
   let after = 0;
@@ -60,7 +69,7 @@ export function displayItems({ reconstructedBase, differences }: NetDiff, viewKi
     const end = difference ? difference.base.start : reconstructedBase.length;
     pushUnchanged(items, base, after, end - base, index > 0, difference !== undefined);
     if (!difference) return items;
-    items.push({ kind: 'difference', index, difference, rows: rowsOf(difference) });
+    items.push({ kind: 'difference', index, difference, rows: rowsOf(difference, pairs[index]!) });
     base = difference.base.end;
     after = difference.after.end;
   }
@@ -90,19 +99,50 @@ function pushUnchanged(
   push(head + folded, tail, false);
 }
 
-/** Les rangées d'une différence, alignées par position : le côté le plus court est complété par des lignes de remplissage. */
-function alignedRows({ base, after }: Difference): Row[] {
-  const height = Math.max(base.end - base.start, after.end - after.start);
-  return Array.from({ length: height }, (_, k) => ({
-    base: base.start + k < base.end ? base.start + k : null,
-    after: after.start + k < after.end ? after.start + k : null,
-  }));
+/**
+ * Les rangées d'une différence côte à côte (ADR-0005) : une rangée par paire de lignes, et une par ligne sans
+ * vis-à-vis, face à une ligne de remplissage ; entre deux paires, les lignes supprimées passent avant les
+ * lignes ajoutées. Sans paire (ajout, suppression, modification montrée entière), les lignes sont alignées
+ * par position, et le côté le plus court est complété par des lignes de remplissage.
+ */
+function pairedRows({ base, after }: Difference, pairs: readonly LinePair[]): Row[] {
+  if (pairs.length === 0) {
+    const height = Math.max(base.end - base.start, after.end - after.start);
+    return Array.from({ length: height }, (_, k) => ({
+      base: base.start + k < base.end ? base.start + k : null,
+      after: after.start + k < after.end ? after.start + k : null,
+    }));
+  }
+  const rows: Row[] = [];
+  let nature = '';
+  const push = (row: Row, rowNature: string) => {
+    rows.push(rows.length > 0 && rowNature !== nature ? { ...row, cut: true } : row);
+    nature = rowNature;
+  };
+  let baseLine = base.start;
+  let afterLine = after.start;
+  for (const pair of [...pairs, null]) {
+    const baseStop = pair?.base ?? base.end;
+    const afterStop = pair?.after ?? after.end;
+    while (baseLine < baseStop) push({ base: baseLine++, after: null, unpaired: true }, 'removed');
+    while (afterLine < afterStop) push({ base: null, after: afterLine++, unpaired: true }, 'added');
+    if (pair) push({ base: baseLine++, after: afterLine++, pair }, 'pair');
+  }
+  return rows;
 }
 
-/** Les rangées d'une différence en vue unifiée : ses lignes de la base, puis ses lignes de l'Après, comme dans un diff unifié. */
-function stackedRows({ base, after }: Difference): Row[] {
-  const rows: Row[] = [];
-  for (let line = base.start; line < base.end; line++) rows.push({ base: line, after: null });
-  for (let line = after.start; line < after.end; line++) rows.push({ base: null, after: line });
-  return rows;
+/**
+ * Les rangées d'une différence en vue unifiée : ses lignes de la base, puis ses lignes de l'Après, comme dans
+ * un diff unifié. Une ligne appariée porte sa paire, pour ses mots changés.
+ */
+function stackedRows({ base, after }: Difference, pairs: readonly LinePair[]): Row[] {
+  const baseRows: Row[] = [];
+  const afterRows: Row[] = [];
+  for (let line = base.start; line < base.end; line++) baseRows.push({ base: line, after: null });
+  for (let line = after.start; line < after.end; line++) afterRows.push({ base: null, after: line });
+  for (const pair of pairs) {
+    baseRows[pair.base - base.start] = { base: pair.base, after: null, pair };
+    afterRows[pair.after - after.start] = { base: null, after: pair.after, pair };
+  }
+  return [...baseRows, ...afterRows];
 }

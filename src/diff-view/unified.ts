@@ -1,6 +1,7 @@
 // La vue unifiée : la base reconstituée et l'Après dans une seule colonne de code. Une ligne inchangée
 // y apparaît une fois, avec ses deux numéros ; une différence montre ses lignes de la base, puis ses
-// lignes de l'Après, chacune avec son seul numéro, dans un seul cadre et sans liaison.
+// lignes de l'Après, chacune avec son seul numéro, dans un seul cadre et sans liaison. Les lignes
+// appariées y ont leurs mots changés surlignés, comme côte à côte.
 //
 // Même charpente que la vue côte à côte (renderDocument : tranches, zones repliées, différences) :
 //   div.diff-doc.unified
@@ -10,7 +11,7 @@
 
 import type { NetDiff } from '../engine';
 import type { DisplayItem, Row } from './display-items';
-import { element, fill, renderDocument, sides, type RenderedDiff, type Side } from './side-by-side';
+import { addedWords, element, fill, removedWords, renderDocument, sides, type RenderedDiff, type Side } from './side-by-side';
 import { NET_DIFF_SIDE_NAMES } from './texts';
 import './unified.css';
 
@@ -44,15 +45,15 @@ class RowBuilder {
     return row;
   }
 
-  /** Une ligne d'une différence : une ligne de la base, ou une ligne de l'Après. */
-  changed({ base, after }: Row): HTMLElement {
+  /** Une ligne d'une différence : une ligne de la base, ou une ligne de l'Après, avec ses mots changés si elle est appariée. */
+  changed({ base, after, pair }: Row): HTMLElement {
     const [row, baseNumber, afterNumber, code] = this.#clone();
     if (after === null) {
       code.classList.add('base');
-      fill(baseNumber, code, this.#base, base!);
+      fill(baseNumber, code, this.#base, base!, pair && removedWords(pair));
     } else {
       code.classList.add('after');
-      fill(afterNumber, code, this.#after, after);
+      fill(afterNumber, code, this.#after, after, pair && addedWords(pair));
     }
     return row;
   }
