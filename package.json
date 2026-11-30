@@ -16,7 +16,7 @@
     "test": "vitest run --project unit",
     "test:build": "vitest run --project build",
     "test:oracle": "vitest run --project oracle",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test --grep-invert @perf && playwright test --grep @perf --workers=1"
   },
   "dependencies": {
     "svelte": "5.59.2"

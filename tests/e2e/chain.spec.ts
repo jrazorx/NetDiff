@@ -1,10 +1,16 @@
 // La chaîne de change sets dans l'application construite : saisie minimale par paires, résumé des
 // écarts tiers, diff net et chaîne incomplète. Le calcul tourne dans le Worker.
 
+import type { Locator } from '@playwright/test';
 import { PGM0, PGM0_LINES, text } from '../cobol/pgm0.ts';
-import { expect, test } from './fixtures.ts';
+import { expect, test, type NetDiffPage } from './fixtures.ts';
 
 const B = '           ';
+
+/** Les différences du diff net, chacune un seul élément. */
+function differences(app: NetDiffPage): Locator {
+  return app.diff.getByRole('group', { name: /^Différence / });
+}
 
 /** PGM0 dont `ADD 1 TO WS-CPT` (ligne 18) devient `ADD 2 TO WS-CPT`. */
 const ADD_2 = PGM0_LINES.map((line, i) => (i === 17 ? `${B}ADD 2 TO WS-CPT` : line));
@@ -25,12 +31,12 @@ test('le diff net d’une chaîne ne montre que le travail du Work Item, le para
   await app.paste(app.changeSet(2).after, text(AFTER_2));
 
   await expect(app.gap(1)).toHaveText('+4 / −0');
-  await expect(app.diff.getByRole('group')).toHaveCount(2);
+  await expect(differences(app)).toHaveCount(2);
   await expect(app.difference(1)).toContainText('MOVE ZERO TO WS-TOTAL');
   await expect(app.difference(2)).toContainText('ADD 2 TO WS-CPT');
   // La ligne du tiers est des deux côtés, hors de toute différence.
   await expect(app.line(`DISPLAY 'TRACE' WS-CPT`)).toHaveCount(2);
-  await expect(app.diff.getByRole('group').filter({ hasText: 'TRACE' })).toHaveCount(0);
+  await expect(differences(app).filter({ hasText: 'TRACE' })).toHaveCount(0);
 });
 
 test('un Après et un Avant suivant identiques font deux change sets connectés', async ({ app }) => {
@@ -42,7 +48,7 @@ test('un Après et un Avant suivant identiques font deux change sets connectés'
   await app.paste(app.changeSet(2).after, text(ADD_2.map((line) => line.replace('GOBACK', 'STOP RUN'))));
 
   await expect(app.gap(1)).toHaveText('connectés');
-  await expect(app.diff.getByRole('group')).toHaveCount(2);
+  await expect(differences(app)).toHaveCount(2);
 });
 
 test('une chaîne incomplète s’arrête au dernier change set complet, avec une note', async ({ app, page }) => {
@@ -54,7 +60,7 @@ test('une chaîne incomplète s’arrête au dernier change set complet, avec un
 
   await expect(page.getByText("Change set 2 incomplet : ce diff net s'arrête à l'Après 1")).toBeVisible();
   await expect(app.gap(1)).toHaveText('+4 / −0');
-  await expect(app.diff.getByRole('group')).toHaveCount(1);
+  await expect(differences(app)).toHaveCount(1);
   await expect(app.difference(1)).toContainText('ADD 2 TO WS-CPT');
 });
 

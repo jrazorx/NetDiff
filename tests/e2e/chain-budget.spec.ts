@@ -1,10 +1,11 @@
 // Budget du diff net dans le Worker de l'application construite (spec, story 110) : 10 change sets sur
 // 50 000 lignes en moins de 2 s. La chaîne est fabriquée dans le Worker lui-même, puis confiée à son
 // gestionnaire de messages, comme le ferait la page : la mesure comprend le calcul et l'envoi du résultat.
+// Comme les autres mesures (@perf), elle tourne dans une passe à un seul worker Playwright.
 
 import { expect, test } from './fixtures.ts';
 
-test('10 change sets sur 50 000 lignes : le diff net se calcule en moins de 2 s dans le Worker', async ({ app, page }) => {
+test('10 change sets sur 50 000 lignes : le diff net se calcule en moins de 2 s dans le Worker', { tag: '@perf' }, async ({ app, page }) => {
   const created = page.waitForEvent('worker');
   await app.open();
   const worker = await created;
@@ -58,6 +59,7 @@ test('10 change sets sur 50 000 lignes : le diff net se calcule en moins de 2 s 
     return { ms: performance.now() - start, changeSets: chain.changeSets.length };
   });
 
+  console.log(`Budget du diff net dans le Worker (${test.info().project.name}) : ${Math.round(ms)} ms`);
   expect(changeSets).toBe(10);
   expect(ms).toBeLessThan(2_000);
 });

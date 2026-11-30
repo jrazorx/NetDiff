@@ -221,8 +221,50 @@ export class NetDiffPage {
     return this.diff.getByText(/^(Aucune (sélection|différence)|Différence \d+ \/ \d+ — )/);
   }
 
+  /** La ligne de statut, au-dessus du diff : calcul en cours, ou un avis passager. */
+  get status(): Locator {
+    return this.diff.getByRole('status');
+  }
+
   get expandAll(): Locator {
     return this.diff.getByRole('button', { name: 'Tout déplier' });
+  }
+
+  /** Le ruban de repères, le long de l'ascenseur du diff. */
+  get ribbon(): Locator {
+    return this.diff.getByRole('navigation', { name: 'Ruban de repères' });
+  }
+
+  /** Les repères des différences, dans l'ordre du document. */
+  get markers(): Locator {
+    return this.ribbon.getByRole('button', { name: /^Différence \d+ \/ / });
+  }
+
+  /** Le repère de la différence de rang `n` (à partir de 1). */
+  marker(n: number): Locator {
+    return this.ribbon.getByRole('button', { name: new RegExp(`^Différence ${n} / `) });
+  }
+
+  /** Le bouton de la vue côte à côte, la vue par défaut. */
+  get sideBySide(): Locator {
+    return this.diff.getByRole('button', { name: 'Côte à côte' });
+  }
+
+  /** Le bouton de la vue unifiée. */
+  get unified(): Locator {
+    return this.diff.getByRole('button', { name: 'Unifiée' });
+  }
+
+  get copyUnified(): Locator {
+    return this.diff.getByRole('button', { name: 'Copier en diff unifié' });
+  }
+
+  /**
+   * Le texte du presse-papiers, fins de ligne LF (Windows les rend en CRLF). Le contexte doit avoir la
+   * permission `clipboard-read` ; celui de chaque instance du navigateur sans écran lui est propre.
+   */
+  async clipboard(): Promise<string> {
+    return (await this.page.evaluate(() => navigator.clipboard.readText())).replaceAll('\r\n', '\n');
   }
 
   /**

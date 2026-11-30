@@ -245,3 +245,106 @@
   left: calc(var(--margin) + var(--side) + var(--gutter) + var(--number) + 68ch - 1px);
   background: var(--guide-72);
 }
+
+/* Le cadre de la vue : la zone qui défile, puis le ruban de repères juste à droite de son ascenseur.
+   La zone qui défile ne s'étire pas au-delà du document : le ruban reste contre le code. */
+.diff-view {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  background: var(--panel);
+}
+
+.diff-view::after {
+  flex: 1 1 0;
+  min-width: 0;
+  content: '';
+}
+
+.diff-scroller {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: auto;
+}
+
+/* Un ascenseur toujours visible (Edge et Chrome masquent sinon le leur sous Windows 11), sans flèches :
+   sa piste a exactement la hauteur de la zone visible, comme le ruban qui la longe. */
+.diff-scroller::-webkit-scrollbar {
+  width: 13px;
+  height: 13px;
+}
+
+.diff-scroller::-webkit-scrollbar-track,
+.diff-scroller::-webkit-scrollbar-corner {
+  background: var(--panel-2);
+}
+
+.diff-scroller::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb) padding-box;
+  border: 3px solid transparent;
+  border-radius: 8px;
+}
+
+.diff-scroller::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+/* Ruban de repères : un repère par différence, tous de la même largeur, de la couleur de leur type. */
+.diff-ribbon {
+  position: relative;
+  flex: none;
+  align-self: flex-start;
+  width: 19px;
+  cursor: pointer;
+  background: var(--panel-2);
+  border-left: 1px solid var(--border);
+}
+
+.diff-marker {
+  position: absolute;
+  left: 2px;
+  display: block;
+  width: 10px;
+  height: 4px;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  background: var(--kind);
+  border: 0;
+  border-radius: 1px;
+}
+
+/* Le repère d'une différence survolée dans le document s'encadre finement. */
+.diff-marker.hovered {
+  z-index: 2;
+  outline: 1px solid var(--selection);
+  outline-offset: 1px;
+}
+
+/* Le repère sélectionné est encadré comme sa différence ; un repère survolé en prend l'aspect, pour
+   savoir sur lequel on va cliquer. */
+.diff-marker:hover,
+.diff-marker.selected {
+  z-index: 3;
+  outline: 2px solid var(--selection);
+  outline-offset: 1px;
+}
+
+/* La zone cliquable déborde de 3 px : un repère de 4 px se vise sans peine. */
+.diff-marker::before {
+  position: absolute;
+  inset: -3px;
+  content: '';
+}
+
+.diff-marker.addition {
+  --kind: var(--addition);
+}
+
+.diff-marker.deletion {
+  --kind: var(--deletion);
+}
+
+.diff-marker.modification {
+  --kind: var(--modification);
+}
