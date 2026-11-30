@@ -74,6 +74,13 @@
   --backdrop: rgba(0, 0, 0, 0.6);
 }
 
+/* Thème clair, choisi par l'icône de l'en-tête : jamais d'après le réglage du système (pas de
+   prefers-color-scheme), jamais mémorisé. */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #eef0f3;
+}
+
 body {
   margin: 0;
   font-family: var(--sans);

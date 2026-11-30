@@ -26,6 +26,14 @@
   let notice = $state('');
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
   let view: DiffView | undefined;
+  // Le thème : sombre à chaque ouverture, comme RDz ; ni le réglage du système ni un choix mémorisé
+  // (ADR-0002) n'y changent rien.
+  let light = $state(false);
+
+  // Les couleurs des deux thèmes sont dans app.css, sous :root et :root[data-theme='light'].
+  $effect(() => {
+    document.documentElement.dataset.theme = light ? 'light' : 'dark';
+  });
 
   const engine = createEngineClient((result, chain) => {
     netDiff = result;
@@ -105,9 +113,19 @@
 
 <header>
   <h1>NetDiff</h1>
-  <!-- Le fichier publié à côté de la page, jamais une copie de la page affichée, qui contiendrait le
-       code collé (ADR-0002). Seule requête permise, sur clic explicite. -->
-  <a href="./netdiff.html" download title="Télécharger NetDiff pour l'ouvrir en local, sans réseau">Version hors-ligne</a>
+  <div class="tools">
+    <!-- Le fichier publié à côté de la page, jamais une copie de la page affichée, qui contiendrait le
+         code collé (ADR-0002). Seule requête permise, sur clic explicite. -->
+    <a href="./netdiff.html" download title="Télécharger NetDiff pour l'ouvrir en local, sans réseau">Version hors-ligne</a>
+    <button
+      type="button"
+      class="theme"
+      aria-label="Thème clair"
+      aria-pressed={light}
+      title={light ? 'Passer en thème sombre' : 'Passer en thème clair'}
+      onclick={() => (light = !light)}>{light ? '☾' : '☀'}</button
+    >
+  </div>
 </header>
 
 <main>
@@ -180,6 +198,25 @@
 
   header a {
     color: var(--muted);
+  }
+
+  .tools {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+  }
+
+  /* La petite icône du thème : ☀ pour passer en clair, ☾ pour revenir en sombre. */
+  .theme {
+    width: 28px;
+    height: 26px;
+    padding: 0;
+    font: 15px/1 var(--sans);
+    color: var(--text);
+    cursor: pointer;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
   }
 
   main {
