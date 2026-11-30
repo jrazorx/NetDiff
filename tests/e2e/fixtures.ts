@@ -217,6 +217,18 @@ export class NetDiffPage {
     return this.diff.getByRole('button', { name: 'Unifiée' });
   }
 
+  get copyUnified(): Locator {
+    return this.diff.getByRole('button', { name: 'Copier en diff unifié' });
+  }
+
+  /**
+   * Le texte du presse-papiers, fins de ligne LF (Windows les rend en CRLF). Le contexte doit avoir la
+   * permission `clipboard-read` ; celui de chaque instance du navigateur sans écran lui est propre.
+   */
+  async clipboard(): Promise<string> {
+    return (await this.page.evaluate(() => navigator.clipboard.readText())).replaceAll('\r\n', '\n');
+  }
+
   /**
    * Ce que fait le navigateur quand Ctrl+F trouve `text` dans une zone `hidden="until-found"` (HTML,
    * « ancestor revealing algorithm ») : il envoie `beforematch` à la zone, lui retire l'attribut `hidden`,

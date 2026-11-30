@@ -3,6 +3,7 @@
   import type { Attachment } from 'svelte/attachments';
   import { mountDiffView, type DiffView, type Layout } from './diff-view/diff-view';
   import { describeSelection } from './diff-view/texts';
+  import { unifiedDiff } from './diff-view/unified-diff';
   import type { NetDiff } from './engine';
   import { createEngineClient } from './worker/engine-client';
 
@@ -14,6 +15,8 @@
   let selection = $state<number | null>(null);
   let expanded = $state(false);
   let layout = $state<Layout>('side-by-side');
+  let notice = $state('');
+  let noticeTimer: ReturnType<typeof setTimeout> | undefined;
   let view: DiffView | undefined;
 
   const engine = createEngineClient((result) => {
@@ -60,6 +63,23 @@
     layout = next;
     view?.setLayout(next);
   }
+
+  // Le presse-papiers est le seul endroit où le code quitte la page, et seulement sur ce clic.
+  async function copyUnified() {
+    if (!netDiff) return;
+    try {
+      await navigator.clipboard.writeText(unifiedDiff(netDiff));
+      notify('Diff net copié en diff unifié (texte brut).');
+    } catch {
+      notify('Copie impossible dans ce navigateur.');
+    }
+  }
+
+  function notify(message: string) {
+    notice = message;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => (notice = ''), 4000);
+  }
 </script>
 
 <header>
@@ -92,6 +112,8 @@
           <button type="button" aria-pressed={layout === 'unified'} onclick={() => showLayout('unified')}>Unifiée</button>
         </div>
         <button type="button" aria-pressed={expanded} onclick={toggleExpanded}>Tout déplier</button>
+        <button type="button" disabled={netDiff.differences.length === 0} onclick={copyUnified}>Copier en diff unifié</button>
+        <span class="notice" role="status">{notice}</span>
       </div>
       <!-- Hauteur fixe : la décrire ne fait jamais bouger l'écran. -->
       <p class="selection" aria-live="polite" title={selectionText}>{selectionText}</p>
@@ -210,6 +232,17 @@
     margin-left: -1px;
     border-start-start-radius: 0;
     border-end-start-radius: 0;
+  }
+
+  .toolbar button:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+
+  .notice {
+    align-self: center;
+    font-size: 12.5px;
+    color: var(--muted);
   }
 
   .toolbar button[aria-pressed='true'] {

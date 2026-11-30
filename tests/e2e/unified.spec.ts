@@ -1,5 +1,5 @@
 // La vue unifiée du diff net : les lignes de la base reconstituée et de l'Après dans une seule colonne,
-// chaque différence montrant ses lignes `−` puis ses lignes `+`.
+// chaque différence montrant ses lignes `−` puis ses lignes `+`. Et la copie du diff net en diff unifié.
 
 import type { Locator } from '@playwright/test';
 import { PGM0, PGM0_LINES, insertBefore, replaceLine, text } from '../cobol/pgm0.ts';
@@ -195,5 +195,151 @@ test.describe('différences', () => {
     await app.unified.click();
 
     expect((await app.frames(app.difference(1))).base).toMatchObject({ style: 'solid', color: cssColor('#4cc276') });
+  });
+});
+
+test.describe('copie en diff unifié', () => {
+  // Les textes attendus sont ceux de `git diff -U3` sur les mêmes Avant et Après, aux en-têtes près.
+  test.beforeEach(async ({ context }) => {
+    // Lire le presse-papiers demande une permission. L'écriture, sur un clic, n'en demande pas dans
+    // Chrome et Edge ; mais accorder une permission à Playwright refuse toutes les autres.
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  });
+
+  test('« Copier en diff unifié » copie le texte brut du diff net : lignes − puis +, avec 3 lignes de contexte', async ({
+    app,
+  }) => {
+    await app.open();
+    await app.pasteChangeSet(PGM0, TWO_TO_TWO);
+
+    await app.copyUnified.click();
+
+    await expect(app.diff.getByRole('status').filter({ hasText: 'copié' })).toHaveText(
+      'Diff net copié en diff unifié (texte brut).',
+    );
+    expect(await app.clipboard()).toBe(
+      text([
+        '--- base reconstituée',
+        '+++ Après',
+        '@@ -12,8 +12,8 @@',
+        '       *',
+        '        2000-TRAITER.',
+        '            IF WS-CODE = SPACES',
+        "-              MOVE 'E001' TO WS-ERR",
+        '-              PERFORM 9000-ERREUR',
+        "+              MOVE 'E010' TO WS-ERR",
+        '+              PERFORM 9100-ERREUR',
+        '            END-IF',
+        '            ADD 1 TO WS-CPT',
+        '            .',
+      ]),
+    );
+  });
+
+  test('des différences séparées par 6 lignes inchangées au plus partagent un bloc, les autres ont chacune le leur', async ({
+    app,
+  }) => {
+    const after: string[] = [...PGM0_LINES];
+    after[2] = '           PERFORM 1000-INITIALISER';
+    after[9] = '           MOVE ZERO TO WS-TOTAL';
+    after[17] = '           ADD 2 TO WS-CPT';
+    await app.open();
+    // Lignes 3 et 10 modifiées : 6 lignes entre elles. Ligne 18 : 7 lignes après la ligne 10.
+    await app.pasteChangeSet(PGM0, text(after));
+
+    await app.copyUnified.click();
+
+    await expect(app.diff.getByText('Diff net copié en diff unifié (texte brut).')).toBeVisible();
+    expect(await app.clipboard()).toBe(
+      text([
+        '--- base reconstituée',
+        '+++ Après',
+        '@@ -1,13 +1,13 @@',
+        '        PROCEDURE DIVISION.',
+        '        0000-PRINCIPAL.',
+        '-           PERFORM 1000-INIT',
+        '+           PERFORM 1000-INITIALISER',
+        '            PERFORM 2000-TRAITER',
+        '            GOBACK',
+        '            .',
+        '       *',
+        '        1000-INIT.',
+        '            MOVE SPACES TO WS-LIB',
+        '-           MOVE ZERO TO WS-CPT',
+        '+           MOVE ZERO TO WS-TOTAL',
+        '            .',
+        '       *',
+        '        2000-TRAITER.',
+        '@@ -15,7 +15,7 @@',
+        "               MOVE 'E001' TO WS-ERR",
+        '               PERFORM 9000-ERREUR',
+        '            END-IF',
+        '-           ADD 1 TO WS-CPT',
+        '+           ADD 2 TO WS-CPT',
+        '            .',
+        '       *',
+        '        9000-ERREUR.',
+      ]),
+    );
+  });
+
+  test('une source créée par le Work Item, d’Avant vide : la base n’a aucune ligne', async ({ app }) => {
+    await app.open();
+    await app.paste(app.after, text([PGM0_LINES[0]]));
+    await expect(app.difference(1)).toBeVisible();
+
+    await app.copyUnified.click();
+
+    await expect(app.diff.getByText('Diff net copié en diff unifié (texte brut).')).toBeVisible();
+    expect(await app.clipboard()).toBe(
+      text(['--- base reconstituée', '+++ Après', '@@ -0,0 +1 @@', '+       PROCEDURE DIVISION.']),
+    );
+  });
+
+  test('ni la zone de séquence, ni la zone 73-80, ni les blancs de fin ne sont copiés, comme à l’écran', async ({ app }) => {
+    const numbered = (line: string, n: number) => `${String(n * 100).padStart(6, '0')}${line.slice(6).padEnd(66)}PGM0    `;
+    await app.open();
+    await app.pasteChangeSet(
+      text(PGM0_LINES.map(numbered)),
+      text(replaceLine(14, "              MOVE 'E010' TO WS-ERR").map(numbered)),
+    );
+
+    await app.copyUnified.click();
+
+    await expect(app.diff.getByText('Diff net copié en diff unifié (texte brut).')).toBeVisible();
+    expect(await app.clipboard()).toBe(
+      text([
+        '--- base reconstituée',
+        '+++ Après',
+        '@@ -12,7 +12,7 @@',
+        '       *',
+        '        2000-TRAITER.',
+        '            IF WS-CODE = SPACES',
+        "-              MOVE 'E001' TO WS-ERR",
+        "+              MOVE 'E010' TO WS-ERR",
+        '               PERFORM 9000-ERREUR',
+        '            END-IF',
+        '            ADD 1 TO WS-CPT',
+      ]),
+    );
+  });
+
+  test('si le navigateur refuse l’écriture dans le presse-papiers, un message le dit', async ({ app, context }) => {
+    await context.clearPermissions();
+    await context.grantPermissions(['clipboard-read']);
+    await app.open();
+    await app.pasteChangeSet(PGM0, E010);
+
+    await app.copyUnified.click();
+
+    await expect(app.diff.getByText('Copie impossible dans ce navigateur.')).toBeVisible();
+  });
+
+  test('sans différence, il n’y a rien à copier', async ({ app }) => {
+    await app.open();
+    await app.pasteChangeSet(PGM0, PGM0);
+    await expect(app.selection).toHaveText('Aucune différence');
+
+    await expect(app.copyUnified).toBeDisabled();
   });
 });
