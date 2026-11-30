@@ -203,6 +203,11 @@ export class NetDiffPage {
     return this.diff.getByText(/^(Aucune (sélection|différence)|Différence \d+ \/ \d+ — )/);
   }
 
+  /** La ligne de statut, au-dessus du diff : calcul en cours, ou un avis passager. */
+  get status(): Locator {
+    return this.diff.getByRole('status');
+  }
+
   get expandAll(): Locator {
     return this.diff.getByRole('button', { name: 'Tout déplier' });
   }

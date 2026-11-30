@@ -13,6 +13,8 @@
   let computing = $state(false);
   let selection = $state<number | null>(null);
   let expanded = $state(false);
+  let notice = $state('');
+  let noticeTimer: ReturnType<typeof setTimeout> | undefined;
   let view: DiffView | undefined;
 
   const engine = createEngineClient((result) => {
@@ -43,10 +45,18 @@
       const mounted = mountDiffView(container, result, {
         expanded: untrack(() => expanded),
         onSelect: (index) => (selection = index),
+        onNotice: showNotice,
       });
       view = mounted;
       return () => mounted.destroy();
     };
+  }
+
+  /** Un avis passager, dans la ligne de statut. */
+  function showNotice(message: string) {
+    notice = message;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => (notice = ''), 2400);
   }
 
   function toggleExpanded() {
@@ -75,7 +85,7 @@
   </div>
 
   <section class="diff" aria-label="Diff net" aria-busy={computing}>
-    <p class="status" role="status">{computing ? 'Calcul en cours…' : ''}</p>
+    <p class="status" role="status">{computing ? 'Calcul en cours…' : notice}</p>
     {#if netDiff && (netDiff.reconstructedBase.length > 0 || netDiff.after.length > 0)}
       <div class="toolbar">
         <button type="button" aria-pressed={expanded} onclick={toggleExpanded}>Tout déplier</button>

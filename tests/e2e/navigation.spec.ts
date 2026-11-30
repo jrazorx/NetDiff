@@ -228,3 +228,87 @@ test.describe('ruban de repères', () => {
     expect(await markerTop()).not.toBe(folded);
   });
 });
+
+test.describe('clavier', () => {
+  test('N et P passent à la différence suivante ou précédente et la font défiler à l’écran, en faisant le tour', async ({
+    app,
+    page,
+  }) => {
+    const changeSet = syntheticChangeSet(3000, 10);
+    const last = changeSet.differences;
+    await app.open();
+    await app.pasteChangeSet(changeSet.before, changeSet.after);
+    await expect(app.difference(last)).toBeAttached();
+
+    await page.keyboard.press('n');
+    await expect(app.difference(1)).toHaveAttribute('aria-current', 'true');
+    await page.keyboard.press('n');
+    await expect(app.selection).toHaveText(new RegExp(`^Différence 2 / ${last} — `));
+    await page.keyboard.press('p');
+    await expect(app.selection).toHaveText(new RegExp(`^Différence 1 / ${last} — `));
+
+    await page.keyboard.press('p');
+    await expect(app.difference(last)).toHaveAttribute('aria-current', 'true');
+    await expect(app.difference(last)).toBeInViewport({ ratio: 1 });
+    await expect(app.status).toHaveText('Retour à la dernière différence.');
+
+    await page.keyboard.press('n');
+    await expect(app.difference(1)).toHaveAttribute('aria-current', 'true');
+    await expect(app.difference(1)).toBeInViewport({ ratio: 1 });
+    await expect(app.status).toHaveText('Retour à la première différence.');
+  });
+
+  test('Ctrl+. et Ctrl+, passent aussi à la différence suivante ou précédente', async ({ app, page }) => {
+    await app.open();
+    await app.pasteChangeSet(text(PGM0_LINES), THREE_KINDS);
+    await expect(app.difference(3)).toBeAttached();
+
+    await page.keyboard.press('Control+.');
+    await page.keyboard.press('Control+.');
+    await expect(app.difference(2)).toHaveAttribute('aria-current', 'true');
+    await page.keyboard.press('Control+,');
+    await expect(app.difference(1)).toHaveAttribute('aria-current', 'true');
+  });
+
+  test('Échap désélectionne', async ({ app, page }) => {
+    await app.open();
+    await app.pasteChangeSet(text(PGM0_LINES), THREE_KINDS);
+    await app.line('DISPLAY WS-RC').click();
+    await expect(app.marker(3)).toHaveAttribute('aria-current', 'true');
+
+    await page.keyboard.press('Escape');
+
+    await expect(app.selection).toHaveText('Aucune sélection');
+    await expect(app.difference(3)).not.toHaveAttribute('aria-current');
+    await expect(app.marker(3)).not.toHaveAttribute('aria-current');
+  });
+
+  test('sans sélection, « suivante » part du haut de l’écran', async ({ app, page }) => {
+    const changeSet = syntheticChangeSet(3000, 10);
+    await app.open();
+    await app.pasteChangeSet(changeSet.before, changeSet.after);
+    // La différence 20 commence trois rangées sous le haut de l'écran ; la 19 est plus haut, hors de l'écran.
+    await app.difference(20).evaluate((difference) => {
+      difference.scrollIntoView({ block: 'start' });
+      let scroller = difference.parentElement!;
+      while (getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement!;
+      scroller.scrollTop -= 60;
+    });
+
+    await page.keyboard.press('n');
+
+    await expect(app.difference(20)).toHaveAttribute('aria-current', 'true');
+  });
+
+  test('les raccourcis ne s’appliquent pas pendant la saisie de l’Avant ou de l’Après', async ({ app, page }) => {
+    await app.open();
+    await app.pasteChangeSet(text(PGM0_LINES), THREE_KINDS);
+    await app.line('DISPLAY WS-RC').click();
+    await app.before.focus();
+
+    await page.keyboard.press('Control+.');
+    await page.keyboard.press('Escape');
+
+    await expect(app.difference(3)).toHaveAttribute('aria-current', 'true');
+  });
+});

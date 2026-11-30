@@ -2,7 +2,8 @@
 // conteneur, par {@attach}, et lui transmettre les commandes de la barre d'outils.
 //
 // mountDiffView construit tout le document d'un coup, zones repliées comprises (elles restent dans le
-// DOM pour que Ctrl+F les trouve), puis gère la sélection et le repli. Dans le conteneur :
+// DOM pour que Ctrl+F les trouve), puis gère la sélection, le repli et la navigation, au clavier ou
+// par le ruban de repères. Dans le conteneur :
 //   div.diff-view
 //     div.diff-scroller        la zone qui défile, avec le document
 //     nav.diff-ribbon          le ruban de repères, juste à droite de l'ascenseur
@@ -10,7 +11,9 @@
 import type { NetDiff } from '../engine';
 import './diff-view.css';
 import { displayItems } from './display-items';
+import { step } from './navigation';
 import { Ribbon } from './ribbon';
+import { shortcut } from './shortcuts';
 import { ROW_HEIGHT, renderSideBySide } from './side-by-side';
 import { markerTitle } from './texts';
 
@@ -19,6 +22,8 @@ export interface DiffViewOptions {
   readonly expanded?: boolean;
   /** Appelé à chaque changement de sélection, avec le rang de la différence sélectionnée (à partir de 0) ou null. */
   readonly onSelect?: (selection: number | null) => void;
+  /** Un avis passager à montrer au relecteur, par exemple quand la navigation fait le tour. */
+  readonly onNotice?: (message: string) => void;
 }
 
 export interface DiffView {
@@ -34,10 +39,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
   const { root, differences, folds, layout } = renderSideBySide(netDiff, displayItems(netDiff));
   const ribbon = new Ribbon(
     netDiff.differences.map(({ kind }, index) => ({ className: kind, title: markerTitle(netDiff.differences, index) })),
-    (index) => {
-      view.select(index);
-      reveal(index);
-    },
+    (index) => pick(index),
   );
   const scroller = element('div', 'diff-scroller');
   scroller.append(root);
@@ -57,6 +59,29 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     const top = layout.top(index) * ROW_HEIGHT;
     const height = layout.rows(index) * ROW_HEIGHT;
     scroller.scrollTop = height > track - 80 ? top - 40 : top + height / 2 - track / 2;
+  };
+
+  /** Sélectionne une différence et la fait défiler à l'écran. */
+  const pick = (index: number) => {
+    view.select(index);
+    reveal(index);
+  };
+
+  /** Passe à la différence suivante ou précédente. */
+  const go = (direction: 1 | -1) => {
+    const screen = { top: scroller.scrollTop / ROW_HEIGHT, bottom: (scroller.scrollTop + track) / ROW_HEIGHT };
+    const next = step(differences.length, (index) => layout.top(index), selection, direction, screen);
+    if (!next) return;
+    if (next.wrapped) options.onNotice?.(direction > 0 ? 'Retour à la première différence.' : 'Retour à la dernière différence.');
+    pick(next.index);
+  };
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    const command = shortcut(event);
+    if (!command) return;
+    event.preventDefault();
+    if (command === 'deselect') view.select(null);
+    else go(command.direction);
   };
 
   /** Recale le ruban sur ce qui est affiché. */
@@ -109,6 +134,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
       folds.forEach((_, index) => setFolded(index, !expanded));
     },
     destroy() {
+      document.removeEventListener('keydown', onKeyDown);
       resize.disconnect();
       frame.remove();
     },
@@ -132,6 +158,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     placeMarkers();
   });
   resize.observe(scroller);
+  document.addEventListener('keydown', onKeyDown);
 
   if (options.expanded) view.setExpanded(true);
   container.replaceChildren(frame);
