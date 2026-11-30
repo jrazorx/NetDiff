@@ -21,7 +21,9 @@ interface Frames {
   readonly janks: number;
 }
 
-test('une source de 45 000 lignes s’affiche puis défile sans à-coups, repliée puis tout dépliée', async ({ app, page }) => {
+// Étiquette @perf : ces mesures tournent à part, un seul worker à la fois (script test:e2e), pour qu'aucun
+// autre test ne leur dispute le processeur.
+test('une source de 45 000 lignes s’affiche puis défile sans à-coups, repliée puis tout dépliée', { tag: '@perf' }, async ({ app, page }) => {
   test.setTimeout(120_000);
   const changeSet = syntheticChangeSet(45_000, 37);
   await app.open();
