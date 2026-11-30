@@ -40,7 +40,10 @@ export interface NetDiff {
    * de ligne : la ligne d'indice i est la ligne i + 1 du texte, son vrai numéro.
    */
   readonly reconstructedBase: readonly string[];
-  /** Les lignes de l'Après du dernier change set, telles que collées, sans fin de ligne. */
+  /**
+   * Les lignes de l'Après du dernier change set (du dernier change set complet si la chaîne est
+   * incomplète), telles que collées, sans fin de ligne.
+   */
   readonly after: readonly string[];
   /**
    * Les différences du diff ligne à ligne (histogram, compaction), calculé sur la clé de chaque ligne :
@@ -79,7 +82,10 @@ export interface ThirdPartyGap {
   readonly connected: boolean;
   /** Le résumé de l'écart pour son badge : « +12 / −3 », ou « connectés » s'il est vide. */
   readonly summary: string;
-  /** Le diff de l'écart, en lignes de l'Après du change set (côté `base`) et de l'Avant du suivant (côté `after`). */
+  /**
+   * Le diff de l'écart, en lignes de l'Après du change set (côté `base`) et de l'Avant du suivant (côté
+   * `after`), ces textes étant découpés par `splitLines`.
+   */
   readonly differences: readonly Difference[];
 }
 
@@ -103,7 +109,9 @@ export interface MovedWorkItemCodeAlert {
 }
 
 /**
- * Le diff net d'une source : la base reconstituée, l'Après du dernier change set, et le diff ligne à
- * ligne de l'une vers l'autre.
+ * `computeNetDiff` : le diff net d'une source, c'est-à-dire la base reconstituée, l'Après du dernier
+ * change set et le diff ligne à ligne de l'une vers l'autre, avec les écarts tiers, les alertes et la
+ * note de chaîne incomplète. `splitLines` : le découpage d'un texte collé en lignes, auquel renvoient
+ * les plages de lignes du résultat.
  */
-export { computeNetDiff } from './chain';
+export { computeNetDiff, splitLines } from './chain';

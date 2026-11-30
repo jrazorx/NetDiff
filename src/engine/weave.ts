@@ -23,6 +23,9 @@
 // L'origine 0 désigne Avant 1.
 //
 // Le weave ne sert qu'à reconstituer la base et à repérer les chevauchements : il n'est pas affiché.
+// Pour les chevauchements, chaque ligne garde aussi la modification où elle est née et celle où elle
+// est morte : une modification regroupe les lignes supprimées et ajoutées d'une même différence d'une
+// transition, et dit donc quelle ligne en a remplacé quelle autre.
 
 import type { KeyTable } from './diff-side';
 import type { LineChanges } from './line-diff';
@@ -73,7 +76,7 @@ export class Weave {
   readonly #origin = new Column();
   /** La transition qui a supprimé la ligne, ALIVE si elle est vivante. */
   readonly #killer = new Column();
-  /** La modification où la ligne est née, -1 pour une ligne d'Avant 1 ; une modification regroupe les lignes supprimées et ajoutées d'une différence d'une transition. */
+  /** La modification où la ligne est née, -1 pour une ligne d'Avant 1. */
   readonly #bornIn = new Column();
   /** La modification où la ligne est morte, -1 si elle est vivante. */
   readonly #killedIn = new Column();
@@ -170,8 +173,9 @@ export class Weave {
     const gap = !isWorkItem(transition);
     const moves = gap ? findMoves(current, this.#aliveIds, next.ids, changes, keys.size) : NO_MOVES;
     const movedWorkItem = gap ? this.#movedWorkItem(next.ids, changes, moves, keys) : NOTHING_MOVED;
-    // Les insertions, par triplets : la ligne avant laquelle insérer (-1 en fin de weave), la première
-    // ligne insérée et leur nombre. Les lignes insérées par une modification sont consécutives.
+    // Les insertions, par triplets : la ligne avant laquelle insérer (la première ligne de la
+    // modification dans l'état courant, -1 en fin de weave), la première ligne insérée et leur nombre.
+    // Les lignes insérées par une modification sont consécutives.
     const insertions: number[] = [];
 
     let i = 0;
