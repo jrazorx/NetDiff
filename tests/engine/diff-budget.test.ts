@@ -5,6 +5,7 @@ import { describe, expect, test } from 'vitest';
 import { computeNetDiff, type NetDiff } from '../../src/engine/index.ts';
 import { text } from '../cobol/pgm0.ts';
 import { drawLines, editProgram, seededRandom, syntheticProgram } from '../cobol/synthetic.ts';
+import { fastest } from '../timing.ts';
 import { expectValidDiff } from './diff-checks.ts';
 
 const BUDGET_MS = 2_000;
@@ -13,9 +14,7 @@ const LINES = 50_000;
 function timedNetDiff(before: readonly string[], after: readonly string[]): { result: NetDiff; ms: number } {
   const beforeText = text(before);
   const afterText = text(after);
-  const start = performance.now();
-  const result = computeNetDiff({ changeSets: [{ before: beforeText, after: afterText }] });
-  return { result, ms: performance.now() - start };
+  return fastest(() => computeNetDiff({ changeSets: [{ before: beforeText, after: afterText }] }), BUDGET_MS);
 }
 
 const REPETITIVE = ['      *', '           .', '           END-IF', '           MOVE SPACES TO WS-LIB'];

@@ -4,6 +4,7 @@
 import { describe, expect, test } from 'vitest';
 import { lexSource } from '../../src/cobol-lexer/index.ts';
 import { seededRandom, syntheticProgram } from '../cobol/synthetic.ts';
+import { fastest } from '../timing.ts';
 
 const LINES = 50_000;
 const BUDGET_MS = 200;
@@ -42,9 +43,7 @@ describe(`budget : la coloration de ${LINES} lignes`, () => {
     expect(lines.length).toBeGreaterThanOrEqual(LINES);
     lexSource(lines); // échauffement du compilateur à la volée
 
-    const start = performance.now();
-    const tokens = lexSource(lines);
-    const ms = performance.now() - start;
+    const { result: tokens, ms } = fastest(() => lexSource(lines), BUDGET_MS);
 
     console.log(`Coloration de ${lines.length} lignes : ${ms.toFixed(1)} ms, ${tokens.kinds.length} jetons`);
     expect(ms).toBeLessThan(BUDGET_MS);

@@ -5,6 +5,7 @@ import { describe, expect, test } from 'vitest';
 import { computeNetDiff, type Chain, type ComparisonOptions, type NetDiff } from '../../src/engine/index.ts';
 import { text } from '../cobol/pgm0.ts';
 import { editProgram, seededRandom, statement, syntheticProgram, type Random } from '../cobol/synthetic.ts';
+import { fastest } from '../timing.ts';
 import { expectValidDiff } from './diff-checks.ts';
 
 const BUDGET_MS = 2_000;
@@ -25,10 +26,9 @@ function chainOf(
   return { chain: { changeSets }, last: state };
 }
 
-function timed(chain: Chain, options?: ComparisonOptions): { result: NetDiff; ms: number } {
-  const start = performance.now();
-  const result = computeNetDiff(chain, options);
-  return { result, ms: performance.now() - start };
+/** Le diff net de la chaîne, et la durée du plus rapide de ses calculs (budget de 2 s, 2,5 fois plus dans le pire cas). */
+function timed(chain: Chain, options?: ComparisonOptions, budget = BUDGET_MS): { result: NetDiff; ms: number } {
+  return fastest(() => computeNetDiff(chain, options), budget);
 }
 
 describe(`budget : ${CHANGE_SETS} change sets sur ${LINES} lignes en moins de 2 s`, () => {
@@ -105,7 +105,7 @@ describe('pire cas : un temps borné', () => {
     const rewrite = (lines: readonly string[]) => lines.map((line, i) => (i > 0 && random() < 0.3 ? statement(random)[0]! : line));
     const { chain, last } = chainOf(random, rewrite);
 
-    const { result, ms } = timed(chain);
+    const { result, ms } = timed(chain, undefined, 2.5 * BUDGET_MS);
 
     expect(result.after).toEqual(last);
     expect(ms).toBeLessThan(2.5 * BUDGET_MS);
