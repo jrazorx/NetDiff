@@ -8,9 +8,10 @@ import { lexSource } from '../cobol-lexer';
 import { KeyTable, type PreparedText } from './diff-side';
 import type { Alert, Chain, ChangeSet, ComparisonOptions, IncompleteChain, NetDiff, ThirdPartyGap } from './index';
 import { diffPrepared, differencesOf, sameIds, type LineChanges } from './line-diff';
+import { NO_TOGGLES } from './line-key';
 import { ALIVE, BEFORE_1, changeSetOf, isWorkItem, Weave } from './weave';
 
-export function computeNetDiff(chain: Chain, options?: ComparisonOptions): NetDiff {
+export function computeNetDiff(chain: Chain, options: ComparisonOptions = NO_TOGGLES): NetDiff {
   const { changeSets } = chain;
   let complete = 0;
   while (complete < changeSets.length && isComplete(changeSets[complete]!)) complete++;
