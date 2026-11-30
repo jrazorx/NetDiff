@@ -230,6 +230,16 @@ export class NetDiffPage {
     return this.diff.getByRole('button', { name: 'Tout déplier' });
   }
 
+  /** Le toggle « Ignorer les espaces », dans la barre d'outils du diff. */
+  get ignoreSpaces(): Locator {
+    return this.diff.getByRole('button', { name: 'Ignorer les espaces' });
+  }
+
+  /** Le toggle « Ignorer la casse », dans la barre d'outils du diff. */
+  get ignoreCase(): Locator {
+    return this.diff.getByRole('button', { name: 'Ignorer la casse' });
+  }
+
   /** Le ruban de repères, le long de l'ascenseur du diff. */
   get ribbon(): Locator {
     return this.diff.getByRole('navigation', { name: 'Ruban de repères' });
