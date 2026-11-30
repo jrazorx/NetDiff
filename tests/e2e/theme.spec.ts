@@ -4,7 +4,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { OVERLAP_CHAIN } from '../cobol/overlap-chain.ts';
 import { PGM0, PGM0_LINES, replaceLine, text } from '../cobol/pgm0.ts';
-import { expect, test, type NetDiffPage } from './fixtures.ts';
+import { expect, test } from './fixtures.ts';
 import { blend, colorAt, cssColor, near, rgb, type Rgb } from './pixels.ts';
 
 const WHITE: Rgb = [255, 255, 255];
@@ -70,12 +70,6 @@ const WORDS = {
   after: text(['       PROCEDURE DIVISION.', '      * delai de paiement', '           move 12 to ws-jours', '           move 45 to ws-delai-fin', '           goback.']),
 };
 
-/** Passe dans le thème voulu, par l'icône de l'en-tête. */
-async function useTheme(app: NetDiffPage, theme: Theme): Promise<void> {
-  if (theme === 'light') await themeButton(app).click();
-  expect(await shownTheme(app.page)).toBe(theme);
-}
-
 const backgroundOf = (locator: Locator) => locator.evaluate((element) => getComputedStyle(element).backgroundColor);
 
 /** La couleur du texte `token`, dans l'élément `cell`. */
@@ -114,16 +108,11 @@ async function shownTheme(page: Page): Promise<Theme | 'inconnu'> {
   return 'inconnu';
 }
 
-/** L'icône qui bascule le thème, dans l'en-tête. */
-function themeButton(app: NetDiffPage) {
-  return app.page.getByRole('banner').getByRole('button', { name: 'Thème clair' });
-}
-
 test.describe('thème', () => {
   test('sombre par défaut ; une petite icône bascule en clair, puis de nouveau en sombre', async ({ app, page }) => {
     await app.open();
 
-    const button = themeButton(app);
+    const button = app.themeButton;
     expect(await shownTheme(page)).toBe('dark');
     await expect(button).toHaveAttribute('aria-pressed', 'false');
     await expect(button).toHaveText('☀');
@@ -151,14 +140,14 @@ test.describe('thème', () => {
     expect(await shownTheme(page)).toBe('dark');
 
     await page.emulateMedia({ colorScheme: 'dark' });
-    await themeButton(app).click();
+    await app.themeButton.click();
 
     expect(await shownTheme(page)).toBe('light');
   });
 
   test('le thème n’est pas mémorisé : rien n’est stocké, et la page rouverte est en sombre', async ({ app, page, context }) => {
     await app.open();
-    await themeButton(app).click();
+    await app.themeButton.click();
     expect(await shownTheme(page)).toBe('light');
 
     expect(
@@ -169,7 +158,7 @@ test.describe('thème', () => {
     await page.reload();
 
     expect(await shownTheme(page)).toBe('dark');
-    await expect(themeButton(app)).toHaveAttribute('aria-pressed', 'false');
+    await expect(app.themeButton).toHaveAttribute('aria-pressed', 'false');
   });
 });
 
@@ -179,7 +168,7 @@ for (const { theme, name } of THEMES) {
   test.describe(`palette du ${name}`, () => {
     test('chaque type de différence a son trait, son fond et son repère', async ({ app }) => {
       await app.open();
-      await useTheme(app, theme);
+      await app.useTheme(theme);
       await app.pasteChangeSet(PGM0, THREE_KINDS);
 
       const { deletion, modification, addition } = palette;
@@ -198,7 +187,7 @@ for (const { theme, name } of THEMES) {
 
     test('un chevauchement a son marqueur, son losange et son bandeau', async ({ app }) => {
       await app.open();
-      await useTheme(app, theme);
+      await app.useTheme(theme);
       await app.pasteChain(OVERLAP_CHAIN);
 
       const { overlap } = palette;
@@ -215,7 +204,7 @@ for (const { theme, name } of THEMES) {
       page,
     }) => {
       await app.open();
-      await useTheme(app, theme);
+      await app.useTheme(theme);
       await app.pasteChangeSet(PGM0, E010);
       const { modification, selection, hover } = palette;
       const removed = app.line("MOVE 'E001' TO WS-ERR");
@@ -246,7 +235,7 @@ for (const { theme, name } of THEMES) {
 
     test('les mots changés ont leur fond, et le survol les éclaircit et les encadre sans changer leur texte', async ({ app }) => {
       await app.open();
-      await useTheme(app, theme);
+      await app.useTheme(theme);
       await app.pasteChangeSet(WORDS.before, WORDS.after);
       const { words } = palette;
       const thirty = app.line('move 30 to ws-delai').getByRole('deletion').filter({ hasText: '30' });

@@ -1,10 +1,106 @@
-// L'accessibilité du diff net (spec, story 101) : aucune information ne repose sur la seule couleur, hors
-// les deux exceptions assumées de la spec (le type d'un repère dans le ruban, les mots surlignés).
+// L'accessibilité (spec, story 101) : dans les deux thèmes, un contraste AA pour tout texte coloré sur ses
+// fonds, survol et sélection compris, et 3:1 pour les repères du ruban ; aucune information ne repose sur
+// la seule couleur, hors les deux exceptions assumées de la spec (le type d'un repère dans le ruban, les
+// mots surlignés).
 
 import type { Locator } from '@playwright/test';
 import { OVERLAP_CHAIN } from '../cobol/overlap-chain.ts';
 import { PGM0, PGM0_LINES, text } from '../cobol/pgm0.ts';
+import { contrastRatio, lowContrastTexts, paintedBackground, parseColor, shownColors, type Box, type ContrastFailure } from './contrast.ts';
 import { expect, test, type NetDiffPage } from './fixtures.ts';
+import { hex } from './pixels.ts';
+
+/** Les lignes de données d'un exemplaire `t` : commentaire, niveaux, marqueur de copy, PIC, littéral, nombre. */
+const dataLines = (t: string) => [
+  `      * zone de travail ${t}`,
+  `       01  :PFX:-zone-${t}.`,
+  `           05  ws-lib-${t}     pic x(20) value 'libelle ${t}'.`,
+  `           05  ws-nb-${t}      pic 9(3)  value 12.`,
+];
+
+/** Les mêmes, dont chaque ligne change un mot de chaque sorte : commentaire, niveau, marqueur, mot réservé, PIC, littéral, nombre. */
+const changedDataLines = (t: string) => [
+  `      * zone de calcul ${t}`,
+  `       77  :QFX:-zone-${t}.`,
+  `           07  ws-lib-${t}     picture x(30) value 'autre ${t}'.`,
+  `           05  ws-nb-${t}      pic 9(3)  value 13.`,
+];
+
+/** Les lignes de traitement d'un exemplaire `t` : paragraphe, pseudo-texte, SQL et variable hôte, ligne D compilée, directive. */
+const procedureLines = (t: string) => [
+  `       1000-traiter-${t}.`,
+  `           copy cpyerr replacing ==:PFX:== by ==ws-${t}==.`,
+  `           exec sql select a into :ws-a-${t} from t end-exec`,
+  `      D    display 'trace ${t}'.`,
+  `           title 'liste ${t}'`,
+];
+
+/** Les mêmes, dont chaque ligne change un mot de chaque sorte, le D de débogage compris. */
+const changedProcedureLines = (t: string) => [
+  `       1000-calculer-${t}.`,
+  `           copy cpyerr replacing ==:PFX:== by ==wz-${t}==.`,
+  `           exec sql select a into :ws-b-${t} from t end-exec`,
+  `      d    display 'trace ${t}'.`,
+  `           TITLE 'liste ${t}'`,
+];
+
+/**
+ * Le programme : chaque sorte de mot coloré figure sur une ligne inchangée (u), dans une suppression (d),
+ * dans une modification dont chaque paire change un mot de chaque sorte (m), et dans un ajout (a). Les
+ * séparateurs ws-sep-* tiennent les différences à part. `total` est une ligne posée en tête du traitement,
+ * `trace` une ligne posée à sa fin.
+ */
+function palette({ changed, total, trace }: { changed: boolean; total?: string; trace?: string }): string[] {
+  return [
+    '       IDENTIFICATION DIVISION.',
+    '       PROGRAM-ID. PGMPAL1.',
+    '       ENVIRONMENT DIVISION.',
+    '       CONFIGURATION SECTION.',
+    '       SOURCE-COMPUTER. IBM-3090 WITH DEBUGGING MODE.',
+    '       DATA DIVISION.',
+    '       WORKING-STORAGE SECTION.',
+    ...dataLines('u'),
+    '       01  ws-sep-1      pic x.',
+    ...(changed ? [] : dataLines('d')),
+    '       01  ws-sep-2      pic x.',
+    ...(changed ? changedDataLines('m') : dataLines('m')),
+    '       01  ws-sep-3      pic x.',
+    ...(changed ? dataLines('a') : []),
+    '       01  ws-sep-4      pic x.',
+    '       PROCEDURE DIVISION.',
+    ...(total ? [`           ${total}`] : []),
+    ...procedureLines('u'),
+    '           move 1 to ws-sep-1',
+    ...(changed ? [] : procedureLines('d')),
+    '           move 2 to ws-sep-2',
+    ...(changed ? changedProcedureLines('m') : procedureLines('m')),
+    '           move 3 to ws-sep-3',
+    ...(changed ? procedureLines('a') : []),
+    '           move 4 to ws-sep-4',
+    ...(trace ? [`           ${trace}`] : []),
+    '           goback.',
+  ];
+}
+
+/**
+ * La chaîne : le change set 1 ajoute `move zero to ws-total` et `display 'controle'` ; l'écart tiers
+ * réécrit la première (chevauchement en contexte) et supprime la seconde (bandeau) ; le change set 2 fait
+ * les suppressions, modifications et ajouts du programme.
+ */
+const PALETTE_CHAIN = [
+  {
+    before: text(palette({ changed: false })),
+    after: text(palette({ changed: false, total: 'move zero to ws-total', trace: "display 'controle'" })),
+  },
+  {
+    before: text(palette({ changed: false, total: 'initialize ws-total' })),
+    after: text(palette({ changed: true, total: 'initialize ws-total' })),
+  },
+] as const;
+
+/** Les échecs, en une ligne chacun : ce qui manque se lit dans le message du test. */
+const listed = (where: string, failures: readonly ContrastFailure[]) =>
+  failures.map(({ text, color, background, ratio }) => `${where} : « ${text} » ${color} sur ${background} → ${ratio}:1`);
 
 /**
  * PGM0 dont le change set supprime `MOVE SPACES TO WS-LIB` (ligne 9), remplace `MOVE 'E001'` (ligne 15)
@@ -69,3 +165,126 @@ test.describe('sans dépendre des couleurs', () => {
     expect(await struck.evaluate((element) => getComputedStyle(element).textDecorationLine)).toBe('line-through');
   });
 });
+
+const THEMES = [
+  { theme: 'dark', name: 'thème sombre' },
+  { theme: 'light', name: 'thème clair' },
+] as const;
+
+/** La région du diff net : la vue, sa barre d'outils et sa ligne d'état. */
+const DIFF = 'section[aria-label="Diff net"]';
+
+/** Les couleurs de la coloration COBOL du thème affiché. */
+const SYNTAX_COLORS = ['keyword', 'string', 'number', 'level', 'name', 'comment', 'copy-tag', 'pseudo-text', 'directive', 'host-variable'].map(
+  (name) => `--syntax-${name}`,
+);
+
+for (const { theme, name } of THEMES) {
+  test.describe(`contraste AA, ${name}`, () => {
+    // Assez haute pour montrer tout le diff net sans le faire défiler.
+    test.use({ viewport: { width: 1400, height: 1700 } });
+
+    test('l’assistant de saisie : étapes, frise, étiquette compacte et diff d’un écart tiers', async ({ app, page }) => {
+      const failures: string[] = [];
+      const audit = async (where: string, root?: string) => failures.push(...listed(where, await lowContrastTexts(page, { root })));
+      await app.open();
+      await app.useTheme(theme);
+      const [first, second] = PALETTE_CHAIN;
+
+      await audit('Avant 1 à coller');
+      await app.paste(app.zone, first.before);
+      await audit('Après 1 à coller');
+      await app.paste(app.zone, first.after);
+      await audit('change set 1 complet');
+      await app.nextChangeSet();
+      await app.paste(app.zone, second.before);
+      await app.paste(app.zone, second.after);
+      await app.state(1, 'Avant').click();
+      await audit('étiquette compacte');
+      await page.getByRole('button', { name: 'remplacer' }).hover();
+      await audit('bouton survolé');
+      const badge = app.gap(1).getByRole('button');
+      await badge.click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await audit('diff d’un écart tiers', 'dialog[open]');
+
+      expect(failures).toEqual([]);
+    });
+
+    for (const view of ['côte à côte', 'unifiée'] as const) {
+      test(`le diff net en vue ${view} : au repos, survolé, sélectionné ; les repères du ruban à 3:1`, async ({ app, page }) => {
+        // Une capture par rangée survolée et par mot survolé : plus long qu'un test ordinaire.
+        test.slow();
+        const failures: string[] = [];
+        const width = page.viewportSize()!.width;
+        const audit = async (where: string, clip?: Box) => failures.push(...listed(where, await lowContrastTexts(page, { root: clip ? DIFF : 'body', clip })));
+        await app.open();
+        await app.useTheme(theme);
+        await app.pasteChain(PALETTE_CHAIN);
+        if (view === 'unifiée') await app.unified.click();
+
+        await audit('au repos, zones repliées');
+        for (const fold of await app.folds.all()) {
+          await fold.hover();
+          await audit('zone repliée survolée', (await fold.boundingBox())!);
+        }
+        const banner = app.diff.getByRole('button', { name: /^Chevauchement \d+ \/ \d+ — [^·:]+ : / });
+        await banner.hover();
+        await audit('bandeau survolé', (await banner.boundingBox())!);
+        await banner.click();
+        await page.keyboard.press('Escape');
+        await app.expandAll.click();
+        await page.mouse.move(0, 0);
+        await audit('au repos, tout déplié, bandeau ouvert');
+        const seen = await shownColors(page, DIFF);
+
+        // Chaque rangée survolée : la ligne et sa correspondante s'éclaircissent, la différence reçoit un voile.
+        const top = (await app.line('IDENTIFICATION DIVISION.').first().boundingBox())!;
+        const bottom = (await app.line('goback.').first().boundingBox())!;
+        const band = (y: number): Box => ({ x: 0, y, width, height: 20 });
+        for (let y = top.y; y < bottom.y + bottom.height; y += 20) {
+          await page.mouse.move(top.x + 4, y + 10);
+          await audit('rangée survolée', band(y));
+        }
+
+        // Chaque différence sélectionnée, ses rangées survolées, puis chacun de ses mots changés.
+        const count = await app.diff.getByRole('group', { name: /^Différence / }).count();
+        expect(count).toBe(6);
+        for (let n = 1; n <= count; n++) {
+          const difference = app.difference(n);
+          const box = (await difference.boundingBox())!;
+          await page.mouse.click(top.x + 4, box.y + 10);
+          await expect(difference).toHaveAttribute('aria-current', 'true');
+          for (let y = box.y; y < box.y + box.height; y += 20) {
+            await page.mouse.move(top.x + 4, y + 10);
+            await audit(`différence ${n} sélectionnée, rangée survolée`, band(y));
+          }
+          for (const word of await difference.getByRole('deletion').or(difference.getByRole('insertion')).all()) {
+            await word.hover();
+            await audit(`différence ${n} sélectionnée, mot survolé`, { x: 0, y: box.y, width, height: box.height });
+          }
+        }
+
+        await app.diff.getByRole('img', { name: /^Chevauchement / }).first().click();
+        await page.mouse.move(0, 0);
+        await audit('chevauchement sélectionné');
+
+        // Chaque couleur de la coloration COBOL figure bien dans ce qui a été vérifié.
+        const syntax = await page.evaluate((names) => names.map((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()), SYNTAX_COLORS);
+        expect(syntax.filter((color) => !seen.has(color))).toEqual([]);
+
+        // Les repères du ruban, sur le fond du ruban : 3:1 (WCAG 1.4.11, éléments graphiques).
+        const ribbon = await paintedBackground(page, (await app.ribbon.boundingBox())!);
+        const markers = await app.ribbon.getByRole('button').all();
+        expect(markers.length).toBe(count + 2);
+        for (const marker of markers) {
+          const color = parseColor(await marker.evaluate((element) => getComputedStyle(element).backgroundColor)).rgb;
+          const ratio = contrastRatio(color, ribbon);
+          if (ratio < 3) failures.push(`repère « ${await marker.getAttribute('title')} » ${hex(color)} sur ${hex(ribbon)} → ${ratio.toFixed(2)}:1`);
+        }
+
+        expect(failures).toEqual([]);
+      });
+    }
+  });
+}

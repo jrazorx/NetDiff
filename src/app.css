@@ -10,9 +10,10 @@
   --mono: Consolas, 'Cascadia Mono', 'DejaVu Sans Mono', monospace;
   --sans: 'Segoe UI', system-ui, sans-serif;
 
-  /* Diff net : texte, numéros de ligne, types de différence (trait et fond), sélection, survol. */
+  /* Diff net : texte, numéros de ligne (4,5:1 sur une rangée survolée d'une différence sélectionnée),
+     types de différence (trait et fond), sélection, survol. */
   --code-text: #dde1e8;
-  --line-number: #8c95a5;
+  --line-number: #9aa3b2;
   --addition: #4cc276;
   --addition-bg: #16301f;
   --deletion: #f2707a;

@@ -229,6 +229,18 @@ export class NetDiffPage {
     return this.timeline.getByRole('listitem', { name: `Écart tiers entre les change sets ${n} et ${n + 1}` });
   }
 
+  /** L'icône qui bascule le thème, dans l'en-tête : enfoncée en thème clair. */
+  get themeButton(): Locator {
+    return this.page.getByRole('banner').getByRole('button', { name: 'Thème clair' });
+  }
+
+  /** Passe dans le thème voulu, par l'icône de l'en-tête : la page s'ouvre toujours en sombre. */
+  async useTheme(theme: 'dark' | 'light'): Promise<void> {
+    const light = String(theme === 'light');
+    if ((await this.themeButton.getAttribute('aria-pressed')) !== light) await this.themeButton.click();
+    await expect(this.themeButton).toHaveAttribute('aria-pressed', light);
+  }
+
   /** La ligne du diff qui contient exactement `text` (aux blancs près). */
   line(text: string): Locator {
     return this.diff.getByText(text, { exact: true });
