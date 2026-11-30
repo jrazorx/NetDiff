@@ -128,10 +128,9 @@
 }
 
 /* Les mots changés d'une paire de lignes : retirés en rouge dans la base, ajoutés en vert dans l'Après,
-   sans soulignement ni barré. Le thème sombre les écrit en blanc, coloration comprise. */
+   sans soulignement ni barré. */
 .diff-row > .code del,
 .diff-row > .code ins {
-  color: var(--word-text);
   text-decoration: none;
   background: var(--word-removed);
   border-radius: 2px;
@@ -141,9 +140,11 @@
   background: var(--word-added);
 }
 
-.diff-row > .code del > span,
-.diff-row > .code ins > span {
-  color: inherit;
+/* Le thème sombre les écrit en blanc, coloration comprise ; le thème clair leur garde les couleurs du
+   code (app.css ne lui donne pas de --word-text). */
+:root:not([data-theme='light']) .diff-row > .code :is(del, ins),
+:root:not([data-theme='light']) .diff-row > .code :is(del, ins) > span {
+  color: var(--word-text);
 }
 
 /* Le mot survolé et son vis-à-vis de l'autre côté s'éclaircissent et s'encadrent ; le texte ne change pas. */

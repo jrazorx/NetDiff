@@ -185,7 +185,7 @@
 
   header {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     padding: 0.5rem 1rem;
     border-bottom: 1px solid var(--border);
@@ -251,7 +251,7 @@
 
   .alert::before {
     content: '● ';
-    color: #ff9a3c;
+    color: var(--alert);
   }
 
   .toolbar {
@@ -293,9 +293,9 @@
   }
 
   .toolbar button[aria-pressed='true'] {
-    color: #cfe0ff;
-    background: #2c3f63;
-    border-color: var(--modification);
+    color: var(--accent-text);
+    background: var(--accent-bg);
+    border-color: var(--accent);
   }
 
   .selection {
