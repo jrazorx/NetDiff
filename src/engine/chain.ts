@@ -11,6 +11,7 @@ import { diffPrepared, differencesOf, sameIds, type LineChanges } from './line-d
 import { NO_TOGGLES } from './line-key';
 import { linePairs } from './line-pairs';
 import { OverlapDetector } from './overlaps';
+import { detectName } from './source-name';
 import { ALIVE, BEFORE_1, changeSetOf, isWorkItem, Weave } from './weave';
 
 export function computeNetDiff(chain: Chain, options: ComparisonOptions = NO_TOGGLES): NetDiff {
@@ -44,7 +45,12 @@ export function computeNetDiff(chain: Chain, options: ComparisonOptions = NO_TOG
       { lines: after, tokens: tokens.after },
       options,
     ),
+    names: changeSets.map(({ before, after }) => ({ before: nameOf(before), after: nameOf(after) })),
   };
+}
+
+function nameOf(text: string | undefined): string | null {
+  return text === undefined ? null : detectName(text);
 }
 
 /** Les jetons de coloration des deux côtés affichés, chacun analysé sur son propre texte. */

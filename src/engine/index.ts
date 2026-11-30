@@ -93,6 +93,23 @@ export interface NetDiff {
    * L'appariement ne coupe jamais une différence : il ne change que sa présentation.
    */
   readonly pairs: readonly (readonly LinePair[])[];
+  /**
+   * Le nom détecté de chaque texte collé, par change set, dans l'ordre de la chaîne entière (partie
+   * incomplète comprise). C'est sur eux que la page tire le nom de la source et l'avertissement d'un texte
+   * qui porte un autre nom.
+   */
+  readonly names: readonly DetectedNames[];
+}
+
+/**
+ * Le nom détecté de l'Avant et de l'Après d'un change set, en sautant les commentaires : le nom qui suit
+ * `PROGRAM-ID.` pour un programme ; pour une copy, celui de sa première entrée de données (niveau 01 à 49
+ * ou 77), sur 7 caractères, dont les premiers valent `?` quand le programme appelant les fournit (marqueurs
+ * `:XXXXXX:`). En majuscules. null pour un texte sans nom détecté, ou pas encore collé.
+ */
+export interface DetectedNames {
+  readonly before: string | null;
+  readonly after: string | null;
 }
 
 /** Deux lignes qui se correspondent dans une modification, et les mots qui changent de l'une à l'autre. */
