@@ -169,7 +169,7 @@ describe('littéraux continués (LR, Continuation lines)', () => {
     ]);
   });
 
-  test('un littéral resté ouvert sans ligne de suite ne colore pas la suite du fichier comme une chaîne', () => {
+  test('un littéral resté ouvert sans ligne de suite ne colore pas la suite de la source comme une chaîne', () => {
     const lines = [`           move 'jamais ferme to ws-a`, `           display ws-a.`, `           goback.`];
 
     expect(sourceWords(lines).slice(1)).toEqual([

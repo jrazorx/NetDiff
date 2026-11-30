@@ -89,7 +89,7 @@ test.describe('coloration COBOL', () => {
     expect(new Set(Object.values(styles).map((style) => style.color)).size).toBeGreaterThanOrEqual(7);
   });
 
-  test('un littéral continué ne colore pas la suite du fichier comme une chaîne', async ({ app }) => {
+  test('un littéral continué ne colore pas la suite de la source comme une chaîne', async ({ app }) => {
     await showChangeSet(app);
 
     const move = await styleOf(app.line('move ws-montant to ws-lib').first(), 'move');

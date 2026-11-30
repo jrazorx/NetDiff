@@ -14,7 +14,7 @@
 // endroit forment un seul chevauchement.
 
 import type { Difference, LineRange, Overlap, OverlapEvent, OverlapEventKind, OverlapNature, OverlapPlace } from './index';
-import type { LineChanges } from './line-diff';
+import { differencesOf, type LineChanges } from './line-diff';
 import { ALIVE, BEFORE_1, changeSetOf, isWorkItem, type Weave } from './weave';
 
 /** Une modification qui fait chevauchement, en lignes du weave. */
@@ -62,9 +62,11 @@ export class OverlapDetector {
     const deletions = this.#gapDeletions?.transition === transition - 1 ? this.#gapDeletions.slots : null;
     if (gap) this.#gapDeletions = { transition, slots: new Map() };
 
-    const hunks = hunksOf(removed, added);
-    const alternatives = new Alternatives(weave, before, after, hunks, isOthers);
-    hunks.forEach(({ start, end, at, until }, index) => {
+    // Les différences de la transition, comme les découpe le weave : deux différences sont séparées par au
+    // moins une ligne inchangée.
+    const differences = differencesOf(removed, added);
+    const alternatives = new Alternatives(weave, before, after, differences, isOthers);
+    differences.forEach(({ base: { start, end }, after: { start: at, end: until } }, index) => {
       const killed = before.subarray(start, end);
       const touched = Array.from(killed).filter(isOthers);
       const replacement = Array.from(after.subarray(at, until)).filter((line) => weave.movedFromOf(line) === -1);
@@ -193,44 +195,16 @@ export class OverlapDetector {
   }
 }
 
-/** Une modification d'un diff : les lignes `start` à `end` de l'état courant, remplacées par les lignes `at` à `until` de l'état suivant. */
-interface Hunk {
-  readonly start: number;
-  readonly end: number;
-  readonly at: number;
-  readonly until: number;
-}
-
-/** Les modifications d'un diff, dans l'ordre, comme les découpe le weave : deux modifications sont séparées par au moins une ligne inchangée. */
-function hunksOf(removed: Uint8Array, added: Uint8Array): Hunk[] {
-  const hunks: Hunk[] = [];
-  let i = 0;
-  let j = 0;
-  while (i < removed.length || j < added.length) {
-    if (i < removed.length && j < added.length && !removed[i] && !added[j]) {
-      i++;
-      j++;
-      continue;
-    }
-    const start = i;
-    const at = j;
-    while (i < removed.length && removed[i]) i++;
-    while (j < added.length && added[j]) j++;
-    hunks.push({ start, end: i, at, until: j });
-  }
-  return hunks;
-}
-
 /**
  * Les autres lectures d'un diff, aussi plausibles que la sienne, quand des lignes identiques se côtoient
- * (`END-IF`, `.`, `PERFORM 9000-ERREUR`). Pour une ligne supprimée par une modification :
- * - glissement : une ligne inchangée identique borde la modification ; le diff pouvait supprimer
+ * (`END-IF`, `.`, `PERFORM 9000-ERREUR`). Pour une ligne supprimée par une différence :
+ * - glissement : une ligne inchangée identique borde la différence ; le diff pouvait supprimer
  *   celle-ci et garder l'autre (le *slider* de git) ;
- * - ligne identique ajoutée dans la même modification : le diff pouvait la garder ;
- * - ligne identique ajoutée dans une modification voisine, de l'autre côté d'une seule ligne inchangée :
+ * - ligne identique ajoutée dans la même différence : le diff pouvait la garder ;
+ * - ligne identique ajoutée dans une différence voisine, de l'autre côté d'une seule ligne inchangée :
  *   le diff pouvait garder la ligne supprimée et supprimer, puis rajouter, la ligne inchangée. Les deux
  *   lectures coûtent autant (une ligne supprimée, une ligne ajoutée).
- * Seules comptent celles qui changent le statut de chevauchement d'une modification : toutes les lignes
+ * Seules comptent celles qui changent le statut de chevauchement d'une différence : toutes les lignes
  * de l'autre qu'elle supprime pourraient être gardées, ou, si elle n'en supprime aucune, une ligne de
  * l'autre pourrait l'être à la place d'une des siennes.
  */
@@ -238,20 +212,20 @@ class Alternatives {
   readonly #weave: Weave;
   readonly #before: Int32Array;
   readonly #after: Int32Array;
-  readonly #hunks: readonly Hunk[];
+  readonly #differences: readonly Difference[];
   readonly #isOthers: (line: number) => boolean;
   readonly #mayKill = new Set<number>();
 
-  constructor(weave: Weave, before: Int32Array, after: Int32Array, hunks: readonly Hunk[], isOthers: (line: number) => boolean) {
+  constructor(weave: Weave, before: Int32Array, after: Int32Array, differences: readonly Difference[], isOthers: (line: number) => boolean) {
     this.#weave = weave;
     this.#before = before;
     this.#after = after;
-    this.#hunks = hunks;
+    this.#differences = differences;
     this.#isOthers = isOthers;
-    for (let index = 0; index < hunks.length; index++) this.#scan(index);
+    for (let index = 0; index < differences.length; index++) this.#scan(index);
   }
 
-  /** Vrai si une autre lecture garderait la ligne `line`, que la modification `index` supprime, sans rien supprimer à l'autre. */
+  /** Vrai si une autre lecture garderait la ligne `line`, que la différence `index` supprime, sans rien supprimer à l'autre. */
   mayKeep(index: number, line: number): boolean {
     const key = this.#weave.keyOf(line);
     if (this.#bornIn(index, key)) return true;
@@ -266,14 +240,14 @@ class Alternatives {
     return this.#mayKill;
   }
 
-  /** Une modification qui ne touche rien de l'autre : une autre lecture supprimerait-elle, à la place, une ligne de l'autre qui la borde ? */
+  /** Une différence qui ne touche rien de l'autre : une autre lecture supprimerait-elle, à la place, une ligne de l'autre qui la borde ? */
   #scan(index: number): void {
     const previous = this.#previous(index);
     const next = this.#next(index);
     const othersPrevious = previous !== -1 && this.#isOthers(previous);
     const othersNext = next !== -1 && this.#isOthers(next);
     if (!othersPrevious && !othersNext) return;
-    const { start, end } = this.#hunks[index]!;
+    const { start, end } = this.#differences[index]!.base;
     for (let i = start; i < end; i++) if (this.#isOthers(this.#before[i]!)) return;
     for (let i = start; i < end; i++) {
       const key = this.#weave.keyOf(this.#before[i]!);
@@ -282,39 +256,40 @@ class Alternatives {
     }
   }
 
-  /** La ligne inchangée juste avant la modification, -1 en tête. */
+  /** La ligne inchangée juste avant la différence, -1 en tête. */
   #previous(index: number): number {
-    const { start } = this.#hunks[index]!;
+    const { start } = this.#differences[index]!.base;
     return start > 0 ? this.#before[start - 1]! : -1;
   }
 
-  /** La ligne inchangée juste après la modification, -1 en fin. */
+  /** La ligne inchangée juste après la différence, -1 en fin. */
   #next(index: number): number {
-    const { end } = this.#hunks[index]!;
+    const { end } = this.#differences[index]!.base;
     return end < this.#before.length ? this.#before[end]! : -1;
   }
 
   /**
-   * Vrai si une autre lecture garderait une ligne de clé `key` que la modification supprime, et
+   * Vrai si une autre lecture garderait une ligne de clé `key` que la différence supprime, et
    * supprimerait la ligne inchangée qui la précède : par glissement, ou parce qu'une ligne identique est
-   * ajoutée par la modification précédente, de l'autre côté de cette seule ligne inchangée.
+   * ajoutée par la différence précédente, de l'autre côté de cette seule ligne inchangée.
    */
   #mayKillPrevious(index: number, key: number): boolean {
     if (this.#weave.keyOf(this.#previous(index)) === key) return true;
-    return index > 0 && this.#hunks[index - 1]!.end + 1 === this.#hunks[index]!.start && this.#bornIn(index - 1, key);
+    const differences = this.#differences;
+    return index > 0 && differences[index - 1]!.base.end + 1 === differences[index]!.base.start && this.#bornIn(index - 1, key);
   }
 
-  /** Comme `#mayKillPrevious`, avec la ligne inchangée qui suit la modification, et la modification suivante. */
+  /** Comme `#mayKillPrevious`, avec la ligne inchangée qui suit la différence, et la différence suivante. */
   #mayKillNext(index: number, key: number): boolean {
     if (this.#weave.keyOf(this.#next(index)) === key) return true;
-    const hunks = this.#hunks;
-    return index + 1 < hunks.length && hunks[index]!.end + 1 === hunks[index + 1]!.start && this.#bornIn(index + 1, key);
+    const differences = this.#differences;
+    return index + 1 < differences.length && differences[index]!.base.end + 1 === differences[index + 1]!.base.start && this.#bornIn(index + 1, key);
   }
 
-  /** Vrai si la modification `index` ajoute une ligne de clé `key`. */
+  /** Vrai si la différence `index` ajoute une ligne de clé `key`. */
   #bornIn(index: number, key: number): boolean {
-    const { at, until } = this.#hunks[index]!;
-    for (let j = at; j < until; j++) if (this.#weave.keyOf(this.#after[j]!) === key) return true;
+    const { start, end } = this.#differences[index]!.after;
+    for (let j = start; j < end; j++) if (this.#weave.keyOf(this.#after[j]!) === key) return true;
     return false;
   }
 }
@@ -446,9 +421,9 @@ class Places {
       const counterpart = this.#afterToBase[after]!;
       return counterpart === -1 ? { kind: 'after', line: after } : { kind: 'base', line: counterpart };
     }
-    const hunk = weave.killedInOf(line);
-    if (hunk !== -1) {
-      const { start, end } = weave.bornInHunk(hunk);
+    const difference = weave.killedInOf(line);
+    if (difference !== -1) {
+      const { start, end } = weave.bornInDifference(difference);
       for (let born = start; born < end; born++) {
         if (weave.movedFromOf(born) !== -1) continue;
         const location = this.#locate(born);

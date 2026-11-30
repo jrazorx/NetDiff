@@ -4,7 +4,7 @@
 // Le weave garde toutes les lignes qui ont existé dans un des états de la chaîne, mortes comprises,
 // dans un seul ordre. On le nourrit transition par transition, du diff de chaque état vers le suivant
 // (Avant 1 → Après 1 → Avant 2 → … → Après n) :
-// - une ligne supprimée par la transition reçoit son tueur : la transition, et la modification où elle meurt ;
+// - une ligne supprimée par la transition reçoit son tueur : la transition, et la différence où elle meurt ;
 // - une ligne ajoutée naît avec pour origine la transition. Elle s'insère juste avant la ligne vivante
 //   suivante, donc après les lignes mortes qui la précèdent, comme dans linelog (`editChunk` insère
 //   avant la ligne a1). Pour une modification, la ligne vivante suivante est la première ligne
@@ -23,9 +23,9 @@
 // L'origine 0 désigne Avant 1.
 //
 // Le weave ne sert qu'à reconstituer la base et à repérer les chevauchements : il n'est pas affiché.
-// Pour les chevauchements, chaque ligne garde aussi la modification où elle est née et celle où elle
-// est morte : une modification regroupe les lignes supprimées et ajoutées d'une même différence d'une
-// transition, et dit donc quelle ligne en a remplacé quelle autre.
+// Pour les chevauchements, chaque ligne garde aussi la différence où elle est née et celle où elle est
+// morte : une différence du diff d'une transition regroupe des lignes supprimées et ajoutées, et dit donc
+// quelle ligne en a remplacé quelle autre.
 
 import type { KeyTable } from './diff-side';
 import type { LineChanges } from './line-diff';
@@ -76,12 +76,12 @@ export class Weave {
   readonly #origin = new Column();
   /** La transition qui a supprimé la ligne, ALIVE si elle est vivante. */
   readonly #killer = new Column();
-  /** La modification où la ligne est née, -1 pour une ligne d'Avant 1. */
+  /** La différence où la ligne est née, -1 pour une ligne d'Avant 1. */
   readonly #bornIn = new Column();
-  /** La modification où la ligne est morte, -1 si elle est vivante. */
+  /** La différence où la ligne est morte, -1 si elle est vivante. */
   readonly #killedIn = new Column();
   /**
-   * 1 pour une ligne tierce écrite sur du code du Work Item : née d'une modification d'écart tiers
+   * 1 pour une ligne tierce écrite sur du code du Work Item : née d'une différence d'écart tiers
    * qui supprime au moins une ligne du Work Item.
    */
   readonly #overWorkItem = new Column();
@@ -89,10 +89,10 @@ export class Weave {
   readonly #movedFrom = new Column();
   /** Le texte de la ligne, tel que collé, dans le dernier état où on l'a suivie. */
   readonly #raw: string[] = [];
-  /** Pour chaque modification, la première des lignes qu'elle ajoute (consécutives dans le weave) et leur nombre. */
-  readonly #hunkBornStart = new Column();
-  readonly #hunkBornCount = new Column();
-  #hunkCount = 0;
+  /** Pour chaque différence, la première des lignes qu'elle ajoute (consécutives dans le weave) et leur nombre. */
+  readonly #differenceBornStart = new Column();
+  readonly #differenceBornCount = new Column();
+  #differenceCount = 0;
 
   /** Les lignes du weave, dans son ordre. */
   #order: Int32Array;
@@ -100,7 +100,7 @@ export class Weave {
   #alive: Int32Array;
   /** Les identifiants des clés des lignes de l'état courant. */
   #aliveIds: Int32Array;
-  /** Pour chaque ligne du weave, la modification qui insère ses lignes juste avant elle, -1 sinon. */
+  /** Pour chaque ligne du weave, la différence qui insère ses lignes juste avant elle, -1 sinon. */
   #anchorOf = new Int32Array(0);
 
   /** Le weave d'Avant 1 : ses lignes, toutes d'origine Avant 1. */
@@ -157,10 +157,10 @@ export class Weave {
     return this.#raw[line]!;
   }
 
-  /** Les lignes ajoutées par la modification `hunk` : de `start` à `end` (exclue), dans la numérotation des lignes du weave. */
-  bornInHunk(hunk: number): { readonly start: number; readonly end: number } {
-    const start = this.#hunkBornStart.data[hunk]!;
-    return { start, end: start + this.#hunkBornCount.data[hunk]! };
+  /** Les lignes ajoutées par la différence `difference` : de `start` à `end` (exclue), dans la numérotation des lignes du weave. */
+  bornInDifference(difference: number): { readonly start: number; readonly end: number } {
+    const start = this.#differenceBornStart.data[difference]!;
+    return { start, end: start + this.#differenceBornCount.data[difference]! };
   }
 
   /**
@@ -183,8 +183,8 @@ export class Weave {
     const moves = gap ? findMoves(current, this.#aliveIds, next.ids, changes, keys.size) : NO_MOVES;
     const movedWorkItem = gap ? this.#movedWorkItem(next.ids, changes, moves, keys) : NOTHING_MOVED;
     // Les insertions, par triplets : la ligne avant laquelle insérer (la première ligne de la
-    // modification dans l'état courant, -1 en fin de weave), la première ligne insérée et leur nombre.
-    // Les lignes insérées par une modification sont consécutives.
+    // différence dans l'état courant, -1 en fin de weave), la première ligne insérée et leur nombre.
+    // Les lignes insérées par une différence sont consécutives.
     const insertions: number[] = [];
 
     let i = 0;
@@ -198,13 +198,13 @@ export class Weave {
         j++;
         continue;
       }
-      const hunk = this.#hunkCount++;
+      const difference = this.#differenceCount++;
       const a1 = i;
       let overWorkItem = 0;
       for (; i < removed.length && removed[i]; i++) {
         const line = current[i]!;
         this.#killer.data[line] = transition;
-        this.#killedIn.data[line] = hunk;
+        this.#killedIn.data[line] = difference;
         if (gap && isWorkItem(this.originOf(line)) && !moves.movedAway[i]) overWorkItem = 1;
       }
       const first = this.#key.length;
@@ -212,12 +212,12 @@ export class Weave {
         const from = gap ? moves.from[j]! : -1;
         alive[j] =
           from === -1
-            ? this.#addLine(next.ids[j]!, transition, hunk, overWorkItem, -1, next.lines[j]!)
-            : this.#addLine(next.ids[j]!, this.originOf(from), hunk, this.#overWorkItem.data[from]!, from, next.lines[j]!);
+            ? this.#addLine(next.ids[j]!, transition, difference, overWorkItem, -1, next.lines[j]!)
+            : this.#addLine(next.ids[j]!, this.originOf(from), difference, this.#overWorkItem.data[from]!, from, next.lines[j]!);
       }
       const count = this.#key.length - first;
-      this.#hunkBornStart.push(first);
-      this.#hunkBornCount.push(count);
+      this.#differenceBornStart.push(first);
+      this.#differenceBornCount.push(count);
       if (count > 0) insertions.push(a1 < current.length ? current[a1]! : -1, first, count);
     }
 
