@@ -100,6 +100,36 @@ test.describe('coloration COBOL', () => {
     expect(await styleOf(app.line("- 'fin' to ws-lib").first(), 'to')).toEqual(move);
   });
 
+  test('le diff d’un écart tiers ouvert est coloré comme le diff net', async ({ app, page }) => {
+    await app.open();
+    // Un tiers ajoute un DISPLAY entre l'Après 1 et l'Avant 2.
+    const thirdParty = [...CHANGED.slice(0, -1), "           display 'tiers'", CHANGED.at(-1)!];
+    await app.pasteChain([
+      { before: text(PROGRAM), after: text(CHANGED) },
+      { before: text(thirdParty), after: text(thirdParty) },
+    ]);
+    await app.gap(1).getByRole('button').click();
+    const dialog = page.getByRole('dialog', { name: 'Écart tiers entre les change sets 1 et 2' });
+    await expect(dialog.getByRole('group', { name: /^Différence 1 \// })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await app.expandAll.click();
+    const inNetDiff = {
+      keyword: await styleOf(app.line('move ws-montant to ws-lib').first(), 'move'),
+      string: await styleOf(app.line("display 'tiers'").first(), "'tiers'"),
+      comment: await styleOf(app.line('* programme fictif pgmcol1').first(), 'programme'),
+    };
+
+    await app.gap(1).getByRole('button').click();
+    const added = dialog.getByRole('group', { name: /^Différence 1 \// });
+    await expect(added).toBeVisible();
+    await dialog.getByRole('button', { name: /cliquer pour déplier$/ }).first().click();
+
+    expect(await styleOf(added, 'display')).toEqual(inNetDiff.keyword);
+    expect(await styleOf(added, "'tiers'")).toEqual(inNetDiff.string);
+    expect(await styleOf(dialog.getByText('* programme fictif pgmcol1', { exact: true }).first(), 'programme')).toEqual(inNetDiff.comment);
+  });
+
   test('le code collé reste du texte : une balise dans un littéral s’affiche telle quelle', async ({ app }) => {
     await showChangeSet(app);
 

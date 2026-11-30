@@ -6,7 +6,7 @@
 // la dernière attend. Dix collages rapides ne font que deux calculs, pas dix à la suite, et le résultat
 // d'un calcul déjà dépassé n'est jamais lu (ni donc recopié dans la page).
 
-import type { Chain, ComparisonOptions, NetDiff } from '../engine';
+import type { Chain, ComparisonOptions, NetDiff, ThirdPartyGapLines } from '../engine';
 import EngineWorker from './engine.worker.ts?worker&inline';
 import type { EngineRequest, EngineResponse } from './protocol';
 
@@ -32,7 +32,7 @@ export function createEngineClient(onResult: (netDiff: NetDiff, chain: Chain) =>
   const send = ({ chain, options }: Demand) => {
     busy = true;
     latestChain = chain;
-    const request: EngineRequest = { id: ++latest, chain, options };
+    const request: EngineRequest = { kind: 'net-diff', id: ++latest, chain, options };
     worker.postMessage(request);
   };
 
@@ -44,6 +44,7 @@ export function createEngineClient(onResult: (netDiff: NetDiff, chain: Chain) =>
       send(next);
       return;
     }
+    if (event.data.kind !== 'net-diff') return;
     const { id, netDiff } = event.data;
     if (id !== latest) return;
     busy = false;
@@ -67,4 +68,30 @@ export function createEngineClient(onResult: (netDiff: NetDiff, chain: Chain) =>
       worker.terminate();
     },
   };
+}
+
+/**
+ * Les lignes et les jetons de coloration d'un écart tiers, de l'Après d'un change set vers l'Avant du
+ * suivant, calculés dans un Worker à part le temps d'une réponse : le calcul du diff net n'attend pas, et
+ * la page n'analyse rien. Renvoie de quoi l'abandonner, quand la fenêtre de l'écart se ferme avant.
+ */
+export function computeGapLines(
+  after: string,
+  nextBefore: string,
+  onResult: (lines: ThirdPartyGapLines) => void,
+  onFailure: () => void,
+): () => void {
+  const worker = new EngineWorker();
+  worker.onmessage = (event: MessageEvent<EngineResponse>) => {
+    worker.terminate();
+    if (event.data.kind === 'gap-lines') onResult(event.data.lines);
+  };
+  worker.onerror = (event) => {
+    event.preventDefault();
+    worker.terminate();
+    onFailure();
+  };
+  const request: EngineRequest = { kind: 'gap-lines', after, nextBefore };
+  worker.postMessage(request);
+  return () => worker.terminate();
 }

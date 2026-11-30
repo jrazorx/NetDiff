@@ -310,7 +310,8 @@ for (const { theme, name } of THEMES) {
       await audit('bouton survolé');
       const badge = app.gap(1).getByRole('button');
       await badge.click();
-      await expect(page.getByRole('dialog')).toBeVisible();
+      // Le diff de l'écart, une fois ses lignes colorées par le moteur.
+      await expect(page.getByRole('dialog').getByRole('group', { name: /^Différence 1 \// })).toBeVisible();
       await audit('diff d’un écart tiers', 'dialog[open]');
 
       expect(failures).toEqual([]);

@@ -1,14 +1,15 @@
 <!--
   Le diff d'un écart tiers, ouvert d'un clic sur son badge : l'Après d'un change set à gauche, l'Avant
   du suivant à droite, dans la vue du diff (mountDiffView), avec ses replis, son ruban et ses raccourcis.
-  Les deux textes sont colorés par l'analyseur lexical COBOL, à l'ouverture.
+  Ses lignes et leurs jetons de coloration viennent du moteur, calculés dans un Worker à l'ouverture : la
+  fenêtre ne fait que les afficher.
 -->
 <script lang="ts">
   import type { Attachment } from 'svelte/attachments';
-  import { lexSource } from '../cobol-lexer';
   import { mountDiffView, type Selection, type SideNames } from '../diff-view/diff-view';
   import { describeSelection } from '../diff-view/texts';
-  import { splitLines, type Chain, type NetDiff, type ThirdPartyGap } from '../engine';
+  import type { Chain, NetDiff, ThirdPartyGap, ThirdPartyGapLines } from '../engine';
+  import { computeGapLines } from '../worker/engine-client';
   import Dialog from './Dialog.svelte';
 
   interface Props {
@@ -20,37 +21,50 @@
 
   let { gap, chain, onClose }: Props = $props();
   let selection = $state.raw<Selection>({ difference: null, overlap: null });
+  /** Les lignes de l'écart et leurs jetons, une fois calculés. */
+  let lines = $state.raw<ThirdPartyGapLines | null>(null);
+  let failed = $state(false);
 
   const changeSet = $derived(gap.afterChangeSet);
   const names: SideNames = $derived({
     base: { name: `Après ${changeSet}`, of: `de l'Après ${changeSet}` },
     after: { name: `Avant ${changeSet + 1}`, of: `de l'Avant ${changeSet + 1}` },
   });
+
+  $effect(() =>
+    computeGapLines(
+      chain.changeSets[changeSet - 1]?.after ?? '',
+      chain.changeSets[changeSet]?.before ?? '',
+      (computed) => (lines = computed),
+      () => (failed = true),
+    ),
+  );
+
   // Le diff de l'écart, présenté comme un diff net : l'Après à la place de la base, l'Avant suivant à la place de l'Après.
-  const shown: NetDiff = $derived.by(() => {
-    const reconstructedBase = splitLines(chain.changeSets[changeSet - 1]?.after ?? '');
-    const after = splitLines(chain.changeSets[changeSet]?.before ?? '');
-    return {
-      reconstructedBase,
-      after,
+  const shown: NetDiff | null = $derived(
+    lines && {
+      reconstructedBase: lines.base,
+      after: lines.after,
       differences: gap.differences,
       thirdPartyGaps: [],
       alerts: [],
       incomplete: null,
-      tokens: { reconstructedBase: lexSource(reconstructedBase), after: lexSource(after) },
+      tokens: { reconstructedBase: lines.tokens.base, after: lines.tokens.after },
       // Les lignes d'un écart tiers ne sont pas appariées : une modification y est montrée entière.
       pairs: gap.differences.map(() => []),
       // Les chevauchements sont ceux du diff net, pas d'un écart tiers.
       overlaps: [],
       // Les noms détectés servent à la saisie, pas au diff d'un écart tiers.
       names: [],
-    };
-  });
+    },
+  );
 
-  const diffView: Attachment<HTMLElement> = (container) => {
-    const view = mountDiffView(container, shown, { sideNames: names, onSelect: (next) => (selection = next) });
-    return () => view.destroy();
-  };
+  function diffView(netDiff: NetDiff): Attachment<HTMLElement> {
+    return (container) => {
+      const view = mountDiffView(container, netDiff, { sideNames: names, onSelect: (next) => (selection = next) });
+      return () => view.destroy();
+    };
+  }
 </script>
 
 <Dialog title="Écart tiers entre les change sets {changeSet} et {changeSet + 1}" {onClose}>
@@ -58,12 +72,16 @@
     Ce que les autres Work Items ont changé entre l'Après {changeSet} et l'Avant {changeSet + 1} :
     <span class="badge">{gap.summary}</span>
   </p>
-  <p class="selection" aria-live="polite">{describeSelection(shown, selection, names)}</p>
-  <div class="columns" aria-hidden="true">
-    <span>{names.base.name}</span>
-    <span>{names.after.name}</span>
-  </div>
-  <div class="view" {@attach diffView}></div>
+  {#if shown}
+    <p class="selection" aria-live="polite">{describeSelection(shown, selection, names)}</p>
+    <div class="columns" aria-hidden="true">
+      <span>{names.base.name}</span>
+      <span>{names.after.name}</span>
+    </div>
+    <div class="view" {@attach diffView(shown)}></div>
+  {:else}
+    <p class="selection" role="status">{failed ? "Le diff de cet écart tiers n'a pas pu être calculé." : 'Calcul en cours…'}</p>
+  {/if}
 </Dialog>
 
 <style>

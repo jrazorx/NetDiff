@@ -168,6 +168,18 @@ export interface ThirdPartyGap {
 }
 
 /**
+ * Ce que l'écran montre d'un écart tiers quand le relecteur ouvre son diff : les lignes de l'Après du change
+ * set qui l'ouvre (côté `base`) et de l'Avant du suivant (côté `after`), telles que collées, sans fin de
+ * ligne, avec leurs jetons de coloration, chaque côté analysé sur son propre texte. Les plages de lignes de
+ * `ThirdPartyGap.differences` y renvoient.
+ */
+export interface ThirdPartyGapLines {
+  readonly base: readonly string[];
+  readonly after: readonly string[];
+  readonly tokens: { readonly base: SourceTokens; readonly after: SourceTokens };
+}
+
+/**
  * La nature d'un chevauchement, qui donne la lettre de son marqueur : écrasement probable (`É`),
  * réintroduction (`R`), chevauchement ambigu (`?`) ou autre chevauchement (`!`).
  */
@@ -377,7 +389,10 @@ export interface MovedWorkItemCodeAlert {
  * `computeNetDiff` : le diff net d'une source, c'est-à-dire la base reconstituée, l'Après du dernier
  * change set et le diff ligne à ligne de l'une vers l'autre, avec les écarts tiers, les alertes et la
  * note de chaîne incomplète, selon les options de comparaison (toggles désactivés si elles sont absentes).
+ * `thirdPartyGapLines` : les lignes et les jetons de coloration du diff d'un écart tiers, de l'Après d'un change
+ * set vers l'Avant du suivant. Calculés à la demande, quand le relecteur ouvre ce diff, et non avec le diff net :
+ * colorer à chaque calcul les deux textes de chaque écart tiers coûterait presque autant que le diff net lui-même.
  * `splitLines` : le découpage d'un texte collé en lignes, auquel renvoient les plages de lignes du résultat.
  */
-export { computeNetDiff } from './chain';
+export { computeNetDiff, thirdPartyGapLines } from './chain';
 export { splitLines } from './chain-states';

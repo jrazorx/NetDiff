@@ -8,7 +8,7 @@
 import { lexSource } from '../cobol-lexer';
 import { ChainStates, countOnes, splitLines, stateIndex } from './chain-states';
 import { KeyTable } from './diff-side';
-import type { Alert, Chain, ChangeSet, ComparisonOptions, IncompleteChain, NetDiff, Overlap, ThirdPartyGap } from './index';
+import type { Alert, Chain, ChangeSet, ComparisonOptions, IncompleteChain, NetDiff, Overlap, ThirdPartyGap, ThirdPartyGapLines } from './index';
 import { inputAlerts } from './input-checks';
 import { diffPrepared, differencesOf, sameIds, type LineChanges } from './line-diff';
 import { NO_TOGGLES } from './line-key';
@@ -48,6 +48,13 @@ export function computeNetDiff(chain: Chain, options: ComparisonOptions = NO_TOG
     ),
     names: changeSets.map(({ before, after }) => ({ before: nameOf(before), after: nameOf(after) })),
   };
+}
+
+/** Les lignes et les jetons de coloration du diff d'un écart tiers, de l'Après `after` d'un change set vers l'Avant `nextBefore` du suivant. */
+export function thirdPartyGapLines(after: string, nextBefore: string): ThirdPartyGapLines {
+  const base = splitLines(after);
+  const next = splitLines(nextBefore);
+  return { base, after: next, tokens: { base: lexSource(base), after: lexSource(next) } };
 }
 
 /** Les alertes dans l'ordre de la chaîne : celui du premier état de chacune. */
