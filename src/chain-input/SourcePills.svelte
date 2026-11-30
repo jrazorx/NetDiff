@@ -69,7 +69,7 @@
           <span class="overlaps" class:some={pill.overlaps > 0}>◆ {pill.overlaps}</span>
         {/if}
         {#if pill.alerts.length > 0}
-          <span class="alert"></span>
+          <span class="alert" aria-hidden="true">!</span>
         {/if}
       </button>
       <button type="button" class="remove" aria-label="Supprimer la source {pill.label}" title="Supprimer la source {pill.label}" onclick={() => onRemove(pill.id)}
@@ -84,6 +84,9 @@
 </nav>
 
 <style>
+  /* Des rangées de hauteur entière (26 px, 4 px entre deux, 9 px au-dessus, 8 px au-dessous, puis le trait
+     de l'en-tête) : l'en-tête garde une hauteur entière quand les pastilles passent à la ligne, 44 px pour
+     une rangée, 30 px de plus par rangée. */
   nav {
     display: flex;
     flex: 1;
@@ -91,6 +94,14 @@
     gap: 4px 6px;
     align-items: center;
     min-width: 0;
+    padding: 9px 0 8px;
+  }
+
+  .pill,
+  .add,
+  .removed-notice {
+    box-sizing: border-box;
+    height: 26px;
   }
 
   button {
@@ -114,10 +125,12 @@
     border-color: var(--zone-border);
   }
 
-  /* La source affichée : le trait et l'anneau de l'étape en cours, sur le fond des autres pastilles. */
+  /* La source affichée : un trait double, et l'anneau de l'étape en cours, sur le fond des autres pastilles. */
   .pill.current {
     border-color: var(--accent);
-    box-shadow: 0 0 0 2px var(--accent-bg);
+    box-shadow:
+      0 0 0 1px var(--accent),
+      0 0 0 3px var(--accent-bg);
   }
 
   .select {
@@ -144,11 +157,11 @@
   }
 
   .added {
-    color: var(--addition);
+    color: var(--addition-text);
   }
 
   .removed {
-    color: var(--deletion);
+    color: var(--deletion-text);
   }
 
   .overlaps {
@@ -156,13 +169,19 @@
   }
 
   .overlaps.some {
-    color: var(--overlap);
+    color: var(--overlap-text);
   }
 
-  /* Une alerte reste sur la chaîne : un point orange, et son texte au survol (title). */
+  /* Une alerte reste sur la chaîne : un point orange marqué « ! », comme dans la frise, et son texte au
+     survol (title). */
   .alert {
-    width: 8px;
-    height: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    font: 700 10px/1 var(--sans);
+    color: var(--alert-ink);
     background: var(--alert);
     border-radius: 50%;
   }
@@ -192,6 +211,9 @@
   }
 
   .removed-notice {
+    display: inline-flex;
+    gap: 0.4rem;
+    align-items: center;
     font-size: 12.5px;
     color: var(--muted);
   }

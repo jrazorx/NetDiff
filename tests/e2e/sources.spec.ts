@@ -78,7 +78,7 @@ test('trois sources, chacune avec sa chaîne, sa pastille et son nom', async ({ 
   await app.showNetDiff();
   await expect(app.pill('ABCDEFG')).toContainText('+1 / −0');
   await expect(app.pill('ABCDEFG')).toContainText('◆ 0');
-  await expect(app.pill('ABCDEFG').locator('.alert')).toHaveCount(0);
+  await expect(app.pill('ABCDEFG')).not.toContainText('!');
 
   // Source 3 : un texte sans nom détecté, que le relecteur nomme.
   await app.addSource();
@@ -149,15 +149,19 @@ test('on supprime une source, et « Annuler » la rétablit avec sa chaîne', as
   await expect(app.zone).toHaveAccessibleName('Change set 1 — Avant');
 });
 
-test('dix pastilles passent à la ligne quand elles ne tiennent plus sur la largeur', async ({ app, page }) => {
+test('dix pastilles passent à la ligne quand elles ne tiennent plus sur la largeur, l’en-tête gardant une hauteur entière', async ({ app, page }) => {
   await page.setViewportSize({ width: 900, height: 700 });
+  const header = page.getByRole('banner');
   await app.open();
+  expect((await header.boundingBox())!.height).toBe(44);
   for (let n = 1; n < 10; n++) await app.addSource();
 
   const pills = app.sources.getByRole('button', { name: /^Nouvelle source/ });
   await expect(pills).toHaveCount(10);
   const rows = new Set(await Promise.all((await pills.all()).map(async (pill) => Math.round((await pill.boundingBox())!.y))));
   expect(rows.size).toBeGreaterThan(1);
+  // Une hauteur fractionnaire décalerait d'un demi-pixel tout ce qui suit : 30 px par rangée de plus.
+  expect((await header.boundingBox())!.height).toBe(44 + 30 * (rows.size - 1));
   for (const pill of await pills.all()) await expect(pill).toBeInViewport();
   await expect(page.getByRole('button', { name: 'Aide' })).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);

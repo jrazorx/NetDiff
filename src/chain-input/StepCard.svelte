@@ -149,14 +149,24 @@
     color: var(--muted);
   }
 
-  /* Une alerte sur le texte de l'étape, en clair : le point orange de la frise, et son texte. */
+  /* Une alerte sur le texte de l'étape, en clair : le point orange marqué « ! » de la frise, et son texte. */
   .alert {
     margin: 0.5rem 0 0;
   }
 
   .alert::before {
-    content: '● ';
-    color: var(--alert);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    margin-right: 6px;
+    font: 700 11px/1 var(--sans);
+    vertical-align: -2px;
+    color: var(--alert-ink);
+    content: '!' / '';
+    background: var(--alert);
+    border-radius: 50%;
   }
 
   h2 {

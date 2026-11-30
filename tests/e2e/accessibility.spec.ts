@@ -138,7 +138,37 @@ async function signFacing(app: NetDiffPage, after: Locator, base: Locator): Prom
   );
 }
 
+/** Un programme fictif : PGM0 précédé de son IDENTIFICATION DIVISION, nommé `name`. */
+const namedProgram = (name: string) => text(['       IDENTIFICATION DIVISION.', `       PROGRAM-ID. ${name}.`, ...PGM0_LINES]);
+
+/** Une copy fictive, dont le programme appelant fournit le premier caractère du nom : ?BCDEFG. */
+const TAGGED_COPY = text(['       01  :BCDEFG:-ENREG.', '           05  :BCDEFG:-CODE PIC X(4).']);
+
+/**
+ * Trois sources : la première, sans nom, avec des chevauchements ; la deuxième, une copy au nom à
+ * compléter, dont l'Après porte un autre nom (une alerte) ; la troisième, nouvelle, affichée.
+ */
+async function threeSources(app: NetDiffPage): Promise<void> {
+  await app.pasteChain(OVERLAP_CHAIN);
+  await app.addSource();
+  await app.pasteChangeSet(TAGGED_COPY, namedProgram('PGMAUTRE'));
+  await app.addSource();
+}
+
 test.describe('sans dépendre des couleurs', () => {
+  test('une alerte sur une source se voit sans la couleur : sa pastille porte un « ! », et la source affichée est cerclée', async ({ app }) => {
+    await app.open();
+    await threeSources(app);
+
+    await expect(app.pill('?BCDEFG')).toHaveAccessibleName(/, 1 alerte$/);
+    await expect(app.pill('?BCDEFG')).toContainText('!');
+    await expect(app.pill('Source sans nom')).not.toContainText('!');
+    // La source affichée : un trait plus épais autour de sa pastille, pas seulement une autre couleur.
+    const ring = (name: string) => app.pill(name).evaluate((button) => getComputedStyle(button.parentElement!).boxShadow);
+    expect(await ring('Nouvelle source')).not.toBe('none');
+    expect(await ring('?BCDEFG')).toBe('none');
+  });
+
   test('chaque ligne d’une différence porte son signe dans la marge : − côté base, + côté Après, dans les deux vues', async ({ app }) => {
     await app.open();
     await app.pasteChangeSet(PGM0, THREE_KINDS);
@@ -254,6 +284,25 @@ for (const { theme, name } of THEMES) {
       await badge.click();
       await expect(page.getByRole('dialog')).toBeVisible();
       await audit('diff d’un écart tiers', 'dialog[open]');
+
+      expect(failures).toEqual([]);
+    });
+
+    test('les pastilles des sources et le nom de la source : +x / −y, chevauchements, alerte, source affichée et survolée', async ({ app, page }) => {
+      const failures: string[] = [];
+      const audit = async (where: string, root?: string) => failures.push(...listed(where, await lowContrastTexts(page, { root })));
+      await app.open();
+      await app.useTheme(theme);
+      await audit('nom attendu du premier collage');
+      await threeSources(app);
+
+      await audit('trois sources, la nouvelle affichée');
+      await app.pill('?BCDEFG').click();
+      await audit('nom à compléter, avertissement de nom');
+      await app.pill('Source sans nom').hover();
+      await audit('pastille survolée', 'nav[aria-label="Sources"]');
+      await page.getByRole('button', { name: 'Supprimer la source Nouvelle source' }).click();
+      await audit('source retirée, « Annuler »', 'nav[aria-label="Sources"]');
 
       expect(failures).toEqual([]);
     });

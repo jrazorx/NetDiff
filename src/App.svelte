@@ -287,14 +287,15 @@
     min-height: 100vh;
   }
 
-  /* Une hauteur entière : une hauteur fractionnaire décalerait d'un demi-pixel tout ce qui suit. */
+  /* Une hauteur entière : une hauteur fractionnaire décalerait d'un demi-pixel tout ce qui suit. 44 px, et
+     30 px de plus par rangée de pastilles quand elles passent à la ligne (SourcePills). */
   header {
     display: flex;
     gap: 1rem;
     align-items: center;
     justify-content: space-between;
     box-sizing: border-box;
-    height: 44px;
+    min-height: 44px;
     padding: 0 1rem;
     border-bottom: 1px solid var(--border);
   }
