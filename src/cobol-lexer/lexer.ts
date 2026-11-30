@@ -17,14 +17,27 @@ export interface LexState {
    * délimiteurs, c'était la première moitié d'un délimiteur doublé, et le littéral continue.
    */
   readonly quoteInColumn72: Quote | null;
+  /** Clause `DECIMAL-POINT IS COMMA` (LR, SPECIAL-NAMES) : la virgule et le point échangent leurs rôles dans les nombres. */
+  readonly decimalPointIsComma: boolean;
+  /** Clause `WITH DEBUGGING MODE` (LR, SOURCE-COMPUTER) : les lignes `D` sont du code, et non des commentaires. */
+  readonly debuggingMode: boolean;
 }
 
-export const INITIAL_STATE: LexState = Object.freeze({ openLiteral: null, quoteInColumn72: null });
+export const INITIAL_STATE: LexState = Object.freeze({
+  openLiteral: null,
+  quoteInColumn72: null,
+  decimalPointIsComma: false,
+  debuggingMode: false,
+});
+
+const STATE_KEYS = Object.keys(INITIAL_STATE) as (keyof LexState)[];
 
 export interface LexResult {
   readonly tokens: Token[];
   readonly state: LexState;
 }
+
+type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
 /** Colonnes de référence (LR, Reference format) : séquence 1-6, indicateur 7, zone A 8-11, zone B 12-72. */
 const SEQUENCE_END = 6;
@@ -49,19 +62,21 @@ class LineLexer {
   readonly tokens: Token[] = [];
   /** Début du prochain jeton. */
   pos = 0;
-  /** Fin de la colonne 7, et fin de la colonne 72 (fin de la zone B), en indices de la chaîne. */
+  /** Fins des colonnes 6, 7 et 72 (fin de la zone B), en indices de la chaîne. */
+  readonly sequenceEnd: number;
   readonly indicatorEnd: number;
   readonly textEnd: number;
-  readonly sequenceEnd: number;
   /** La ligne atteint la colonne 72. */
   readonly reachesColumn72: boolean;
   readonly input: LexState;
-  openLiteral: Quote | null = null;
-  quoteInColumn72: Quote | null = null;
+  /** L'état laissé à la ligne suivante, construit au fil de la ligne. */
+  readonly state: Mutable<LexState>;
 
   constructor(line: string, state: LexState) {
     this.line = line;
     this.input = state;
+    // Un littéral ouvert ne survit pas à une ligne de code : seule une ligne de suite le poursuit.
+    this.state = { ...state, openLiteral: null, quoteInColumn72: null };
     const columns = columnIndexes(line);
     this.sequenceEnd = columns.sequenceEnd;
     this.indicatorEnd = columns.indicatorEnd;
@@ -72,38 +87,48 @@ class LineLexer {
   run(): void {
     this.push(this.sequenceEnd, 'sequence');
     const indicator = this.line[this.sequenceEnd];
-    if (indicator === '*' || indicator === '/') {
+    const debugging = indicator === 'D' || indicator === 'd';
+    if (indicator === '*' || indicator === '/' || (debugging && !this.input.debuggingMode)) {
       this.commentLine();
-    } else if (this.isBlank()) {
-      // Ligne blanche (LR, Reference format) : elle peut figurer n'importe où, et ne change rien à l'état.
+    } else if ((indicator === ' ' || indicator === undefined || debugging) && this.isBlank()) {
+      // Ligne blanche (LR, Reference format), ligne `D` blanche comprise (LR, Debugging lines) : elle peut
+      // figurer n'importe où, et ne change rien à l'état.
       this.passThrough();
-      this.push(this.indicatorEnd, 'indicator');
+      this.push(this.indicatorEnd, debugging ? 'debug-indicator' : 'indicator');
       this.push(this.textEnd, 'whitespace');
     } else {
-      this.push(this.indicatorEnd, 'indicator');
+      this.push(this.indicatorEnd, debugging ? 'debug-indicator' : 'indicator');
       if (indicator === '-') this.continuation();
       this.code();
     }
     this.push(this.line.length, 'identification');
   }
 
-  /** Une ligne de commentaire, colonne 7 comprise : elle ne change rien à l'état (un littéral continué l'enjambe). */
+  nextState(): LexState {
+    const { input, state } = this;
+    for (const key of STATE_KEYS) if (state[key] !== input[key]) return Object.freeze(state);
+    return input;
+  }
+
+  /**
+   * Une ligne de commentaire (LR, Comment lines), ou une ligne `D` sans mode débogage, colonne 7 comprise :
+   * elle ne change rien à l'état (un littéral continué l'enjambe).
+   */
   commentLine(): void {
     this.passThrough();
     this.push(this.indicatorEnd, 'comment');
     this.push(this.textEnd, 'comment');
   }
 
-  /** Les colonnes 7 à 72 sont blanches. */
+  /** Les colonnes 8 à 72 sont blanches. */
   isBlank(): boolean {
-    for (let i = this.sequenceEnd; i < this.textEnd; i++) if (this.line.charCodeAt(i) !== SPACE) return false;
+    for (let i = this.indicatorEnd; i < this.textEnd; i++) if (this.line.charCodeAt(i) !== SPACE) return false;
     return true;
   }
 
   /** La ligne ne change rien à l'état. */
   passThrough(): void {
-    this.openLiteral = this.input.openLiteral;
-    this.quoteInColumn72 = this.input.quoteInColumn72;
+    Object.assign(this.state, this.input);
   }
 
   /**
@@ -136,19 +161,67 @@ class LineLexer {
         this.push(textEnd, 'comment');
       } else if (c === QUOTE || c === APOSTROPHE) {
         this.literal(start);
-      } else if (isWordChar(c)) {
-        const end = wordEnd(line, start, textEnd);
-        const word = line.slice(start, end).toUpperCase();
-        const next = line.charCodeAt(end);
-        if ((next === QUOTE || next === APOSTROPHE) && LITERAL_PREFIXES.has(word)) {
-          this.literal(end);
-          continue;
-        }
-        this.push(end, RESERVED_WORDS.has(word) ? 'keyword' : 'word');
+      } else if (this.startsNumber(start)) {
+        this.push(this.numberEnd(start), 'number');
+      } else if (isWordStart(c)) {
+        this.word(start);
       } else {
         this.push(start + 1, 'punctuation');
       }
     }
+  }
+
+  /** Un mot, ou le préfixe d'un littéral. */
+  word(start: number): void {
+    const { line } = this;
+    const end = wordEnd(line, start, this.textEnd);
+    const word = line.slice(start, end).toUpperCase();
+    const next = line.charCodeAt(end);
+    if ((next === QUOTE || next === APOSTROPHE) && LITERAL_PREFIXES.has(word)) {
+      this.literal(end);
+      return;
+    }
+    this.push(end, RESERVED_WORDS.has(word) ? 'keyword' : 'word');
+  }
+
+  /**
+   * Un littéral numérique commence ici (LR, Numeric literals) : un chiffre qui ne commence pas un mot
+   * (`1000-INIT` en est un), ou un signe ou un point décimal suivi d'un chiffre, après un séparateur.
+   */
+  startsNumber(start: number): boolean {
+    const { line } = this;
+    const c = line.charCodeAt(start);
+    if (isDigit(c)) return !isWordChar(line.charCodeAt(this.numberEnd(start)));
+    const afterSeparator = start === this.indicatorEnd || line.charCodeAt(start - 1) === SPACE || line[start - 1] === '(';
+    if (!afterSeparator) return false;
+    if (c === PLUS || c === MINUS) {
+      const next = line.charCodeAt(start + 1);
+      return isDigit(next) || (line[start + 1] === this.decimalPoint() && isDigit(line.charCodeAt(start + 2)));
+    }
+    return line[start] === this.decimalPoint() && isDigit(line.charCodeAt(start + 1));
+  }
+
+  /** La fin du littéral numérique qui commence en `start` : signe, chiffres, point décimal, exposant d'un flottant. */
+  numberEnd(start: number): number {
+    const { line, textEnd } = this;
+    const point = this.decimalPoint();
+    let i = start;
+    if (line.charCodeAt(i) === PLUS || line.charCodeAt(i) === MINUS) i++;
+    while (i < textEnd && isDigit(line.charCodeAt(i))) i++;
+    if (line[i] !== point || !isDigit(line.charCodeAt(i + 1)) || i + 1 >= textEnd) return i;
+    i += 1;
+    while (i < textEnd && isDigit(line.charCodeAt(i))) i++;
+    // Flottant : mantisse avec un point décimal, E, exposant signé ou non.
+    if (line[i] !== 'E' && line[i] !== 'e') return i;
+    const sign = line.charCodeAt(i + 1) === PLUS || line.charCodeAt(i + 1) === MINUS ? 1 : 0;
+    let exponent = i + 1 + sign;
+    if (exponent >= textEnd || !isDigit(line.charCodeAt(exponent))) return i;
+    while (exponent < textEnd && isDigit(line.charCodeAt(exponent))) exponent++;
+    return exponent;
+  }
+
+  decimalPoint(): string {
+    return this.state.decimalPointIsComma ? ',' : '.';
   }
 
   /**
@@ -170,20 +243,14 @@ class LineLexer {
       while (i < textEnd && line.charCodeAt(i) !== quote) i++;
       if (i >= textEnd) break;
       if (i + 1 >= textEnd || line.charCodeAt(i + 1) !== quote) {
-        if (i + 1 === textEnd && this.reachesColumn72) this.quoteInColumn72 = line[i] as Quote;
+        if (i + 1 === textEnd && this.reachesColumn72) this.state.quoteInColumn72 = line[i] as Quote;
         this.push(i + 1, 'string');
         return;
       }
       i += 2;
     }
-    this.openLiteral = String.fromCharCode(quote) as Quote;
+    this.state.openLiteral = String.fromCharCode(quote) as Quote;
     this.push(textEnd, 'string');
-  }
-
-  nextState(): LexState {
-    const { input, openLiteral, quoteInColumn72 } = this;
-    if (openLiteral === input.openLiteral && quoteInColumn72 === input.quoteInColumn72) return input;
-    return Object.freeze({ openLiteral, quoteInColumn72 });
   }
 
   /** Ajoute le jeton qui va de la position courante à `end`, s'il n'est pas vide. */
@@ -198,6 +265,8 @@ const SPACE = 0x20;
 const QUOTE = 0x22;
 const APOSTROPHE = 0x27;
 const STAR = 0x2a;
+const PLUS = 0x2b;
+const MINUS = 0x2d;
 const GREATER = 0x3e;
 
 /** Les fins des colonnes 6, 7 et 72, comptées en caractères : une paire de substitution UTF-16 n'occupe qu'une colonne. */
@@ -238,11 +307,18 @@ function skipSpaces(line: string, from: number, end: number): number {
   return i;
 }
 
+function isDigit(c: number): boolean {
+  return c >= 0x30 && c <= 0x39;
+}
+
 /** Caractères d'un mot COBOL (LR, Characters) : lettres, chiffres, `-` et `_` ; au-delà de l'ASCII, les mots nationaux. */
 function isWordChar(c: number): boolean {
-  return (
-    (c >= 0x61 && c <= 0x7a) || (c >= 0x41 && c <= 0x5a) || (c >= 0x30 && c <= 0x39) || c === 0x2d || c === 0x5f || c > 0x7f
-  );
+  return (c >= 0x61 && c <= 0x7a) || (c >= 0x41 && c <= 0x5a) || isDigit(c) || c === MINUS || c === 0x5f || c > 0x7f;
+}
+
+/** Un mot ne commence ni par `-` ni par `_` (LR, User-defined words). */
+function isWordStart(c: number): boolean {
+  return c !== MINUS && c !== 0x5f && isWordChar(c);
 }
 
 function wordEnd(line: string, from: number, end: number): number {
