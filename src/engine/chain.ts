@@ -4,48 +4,70 @@
 // 3. le diff affiché est un diff ligne à ligne direct de la base reconstituée vers l'Après n.
 
 import { KeyTable } from './diff-side';
-import type { Alert, Chain, NetDiff } from './index';
+import type { Alert, Chain, NetDiff, ThirdPartyGap } from './index';
 import { diffPrepared, differencesOf, sameIds, type LineChanges } from './line-diff';
 import { ALIVE, BEFORE_1, changeSetOf, isWorkItem, Weave } from './weave';
 
 export function computeNetDiff(chain: Chain): NetDiff {
   const states = chain.changeSets.flatMap((changeSet) => [changeSet.before, changeSet.after]);
-  if (states.length === 0) return { reconstructedBase: [], after: [], differences: [], alerts: [] };
+  if (states.length === 0) return { reconstructedBase: [], after: [], differences: [], thirdPartyGaps: [], alerts: [] };
 
   const table = new KeyTable();
   let lines = splitLines(states[0]!);
   let current = table.prepare(lines);
   const weave = new Weave(current.ids, lines);
   const last = states.length - 1;
-  // Pour chaque écart tiers, à partir de 1 : vrai s'il est vide, c'est-à-dire si les change sets sont connectés.
-  const connected: boolean[] = [];
+  const thirdPartyGaps: ThirdPartyGap[] = [];
   const alerts: Alert[] = [];
   // L'Avant du dernier change set, et son diff vers l'Après.
   let lastBefore = current;
   let lastChanges: LineChanges | null = null;
 
   for (let transition = 1; transition <= last; transition++) {
-    lines = splitLines(states[transition]!);
-    const next = table.prepare(lines);
-    const changes = diffPrepared(current, next, table.size);
+    // Un texte identique au précédent (un Après et l'Avant suivant, ou un change set vide) n'est ni
+    // découpé ni préparé une seconde fois : on garde celui du précédent, et rien ne change.
+    const identical = states[transition] === states[transition - 1];
+    const next = identical ? current : table.prepare((lines = splitLines(states[transition]!)));
+    const changes = identical ? unchanged(current.ids.length) : diffPrepared(current, next, table.size);
     if (transition === last) {
       lastBefore = current;
       lastChanges = changes;
     }
-    if (!isWorkItem(transition)) connected[transition / 2] = !changes.removed.includes(1) && !changes.added.includes(1);
-    const moved = weave.apply(transition, changes, { ids: next.ids, lines }, table, transition < last);
-    if (moved.moved > 0) alerts.push(movedWorkItemCodeAlert(transition / 2, moved.moved, moved.reattributed));
+    if (!isWorkItem(transition)) thirdPartyGaps.push(thirdPartyGap(transition / 2, changes));
+    if (!identical) {
+      const moved = weave.apply(transition, changes, { ids: next.ids, lines }, table, transition < last);
+      if (moved.moved > 0) alerts.push(movedWorkItemCodeAlert(transition / 2, moved.moved, moved.reattributed));
+    }
     current = next;
   }
 
-  const base = reconstructedBase(weave, lastRunStart(connected, chain.changeSets.length));
+  const base = reconstructedBase(weave, lastRunStart(thirdPartyGaps, chain.changeSets.length));
   // Quand la base reconstituée est l'Avant du dernier change set (toujours pour un seul change set),
   // le diff net est le diff de ce change set, déjà calculé.
   const { removed, added } =
     lastChanges && sameIds(base.ids, lastBefore.ids)
       ? lastChanges
       : diffPrepared({ ids: base.ids, indents: table.indentsOf(base.ids) }, current, table.size);
-  return { reconstructedBase: base.lines, after: lines, differences: differencesOf(removed, added), alerts };
+  return { reconstructedBase: base.lines, after: lines, differences: differencesOf(removed, added), thirdPartyGaps, alerts };
+}
+
+/** Le diff d'un texte vers lui-même. */
+function unchanged(length: number): LineChanges {
+  return { removed: new Uint8Array(length), added: new Uint8Array(length) };
+}
+
+function thirdPartyGap(afterChangeSet: number, changes: LineChanges): ThirdPartyGap {
+  const added = countOnes(changes.added);
+  const removed = countOnes(changes.removed);
+  const connected = added === 0 && removed === 0;
+  const summary = connected ? 'connectés' : `+${added} / −${removed}`;
+  return { afterChangeSet, added, removed, connected, summary, differences: differencesOf(changes.removed, changes.added) };
+}
+
+function countOnes(flags: Uint8Array): number {
+  let count = 0;
+  for (let i = 0; i < flags.length; i++) count += flags[i]!;
+  return count;
 }
 
 function movedWorkItemCodeAlert(gap: number, lines: number, reattributed: number): Alert {
@@ -64,9 +86,9 @@ function count(n: number, one: string, many = `${one}s`): string {
  * Le premier des derniers change sets de la chaîne, connectés entre eux : ils comptent ensemble comme
  * le dernier change set, puisque des change sets connectés peuvent aussi être collés en une seule paire.
  */
-function lastRunStart(connected: readonly boolean[], changeSetCount: number): number {
+function lastRunStart(thirdPartyGaps: readonly ThirdPartyGap[], changeSetCount: number): number {
   let start = changeSetCount;
-  while (start > 1 && connected[start - 1]) start--;
+  while (start > 1 && thirdPartyGaps[start - 2]!.connected) start--;
   return start;
 }
 

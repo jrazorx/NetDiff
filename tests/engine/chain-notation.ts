@@ -14,9 +14,9 @@ export function chainOf(...states: (readonly string[])[]): Chain {
   return { changeSets };
 }
 
-/** Le texte d'une ligne à partir de la colonne 7, sans blancs autour : `ADD 1 TO WS-CPT`, `*`. */
+/** Le texte d'une ligne dans ses colonnes 7 à 72, sans blancs autour : `ADD 1 TO WS-CPT`, `*`. */
 export function code(line: string): string {
-  return line.slice(6).trim();
+  return line.slice(6, 72).trim();
 }
 
 /** Les lignes changées du diff net, dans l'ordre : pour chaque différence, ses `-` puis ses `+`. */

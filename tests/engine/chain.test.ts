@@ -7,7 +7,7 @@
 
 import { describe, expect, test } from 'vitest';
 import { computeNetDiff } from '../../src/engine/index.ts';
-import { PGM0_LINES } from '../cobol/pgm0.ts';
+import { PGM0_LINES, text } from '../cobol/pgm0.ts';
 import { chainOf, changes, inserted, nested, replaced, zoneB } from './chain-notation.ts';
 
 /** Un paragraphe qu'un tiers ajoute en fin de source. */
@@ -435,5 +435,56 @@ describe('R10 : une ligne tierce écrite sur du code du Work Item, puis remplac�
 
     expect(withEmpty.reconstructedBase).toEqual(without.reconstructedBase);
     expect(withEmpty.differences).toEqual(without.differences);
+  });
+});
+
+describe('écarts tiers et change sets connectés', () => {
+  test('chaque écart tiers a son résumé et son diff, de l’Après d’un change set vers l’Avant du suivant', () => {
+    const before2 = [...replaced(ADD_2, 8), ...TRACER];
+
+    const result = computeNetDiff(chainOf(PGM0_LINES, ADD_2, before2, stopRun(before2)));
+
+    expect(result.thirdPartyGaps).toEqual([
+      {
+        afterChangeSet: 1,
+        added: 4,
+        removed: 1,
+        connected: false,
+        summary: '+4 / −1',
+        differences: [
+          { kind: 'deletion', base: { start: 8, end: 9 }, after: { start: 8, end: 8 } },
+          { kind: 'addition', base: { start: 23, end: 23 }, after: { start: 22, end: 26 } },
+        ],
+      },
+    ]);
+  });
+
+  test('un écart tiers vide affiche « connectés »', () => {
+    const result = computeNetDiff(chainOf(PGM0_LINES, ADD_2, ADD_2, stopRun(ADD_2)));
+
+    expect(result.thirdPartyGaps).toEqual([
+      { afterChangeSet: 1, added: 0, removed: 0, connected: true, summary: 'connectés', differences: [] },
+    ]);
+  });
+
+  test('l’Après et l’Avant suivant sont connectés aux fins de ligne, aux colonnes 1-6 et 73-80 près', () => {
+    const renumbered = ADD_2.map((line, i) => `${String((i + 1) * 100).padStart(6, '0')}${line.slice(6).padEnd(66)}T0007   `);
+    const before2 = `${renumbered.join('\r\n')}\r\n`;
+
+    const result = computeNetDiff({
+      changeSets: [
+        { before: text(PGM0_LINES), after: text(ADD_2) },
+        { before: before2, after: text(stopRun(ADD_2)) },
+      ],
+    });
+
+    expect(result.thirdPartyGaps.map((gap) => gap.summary)).toEqual(['connectés']);
+    expect(changes(result)).toEqual(['-GOBACK', '+STOP RUN', '-ADD 1 TO WS-CPT', '+ADD 2 TO WS-CPT']);
+    // La base montre chaque ligne telle qu'elle était dans l'Avant du dernier change set.
+    expect(result.reconstructedBase[4]).toBe(renumbered[4]);
+  });
+
+  test('un seul change set n’a pas d’écart tiers', () => {
+    expect(computeNetDiff(chainOf(PGM0_LINES, ADD_2)).thirdPartyGaps).toEqual([]);
   });
 });

@@ -40,8 +40,25 @@ export interface NetDiff {
    * ses colonnes 7 à 72, sans blancs de fin. Hors des différences, les lignes se correspondent une à une.
    */
   readonly differences: readonly Difference[];
+  /** Les écarts tiers de la chaîne : celui d'indice i suit le change set i + 1. */
+  readonly thirdPartyGaps: readonly ThirdPartyGap[];
   /** Les alertes sur la chaîne, dans l'ordre de la chaîne. */
   readonly alerts: readonly Alert[];
+}
+
+/** Un écart tiers : les modifications apparues entre l'Après d'un change set et l'Avant du suivant. */
+export interface ThirdPartyGap {
+  /** Le change set dont l'Après ouvre l'écart, à partir de 1 ; l'écart va jusqu'à l'Avant du change set suivant. */
+  readonly afterChangeSet: number;
+  /** Les lignes ajoutées et supprimées par l'écart, d'après son diff. */
+  readonly added: number;
+  readonly removed: number;
+  /** Vrai si l'écart est vide : les deux change sets sont connectés. */
+  readonly connected: boolean;
+  /** Le résumé de l'écart pour son badge : « +12 / −3 », ou « connectés » s'il est vide. */
+  readonly summary: string;
+  /** Le diff de l'écart, en lignes de l'Après du change set (côté `base`) et de l'Avant du suivant (côté `after`). */
+  readonly differences: readonly Difference[];
 }
 
 /** Une alerte non bloquante sur la chaîne d'une source. */
