@@ -22,6 +22,11 @@ const CLASS_OF_KIND: Partial<Record<TokenKind, string>> = {
   'pseudo-text': 'syn-pseudo-text',
   directive: 'syn-directive',
   'debug-indicator': 'syn-debug',
+  // Les blocs EXEC : les mots SQL et CICS se lisent comme les mots réservés COBOL ; une variable hôte,
+  // nom de donnée COBOL cité dans le SQL, a sa couleur, distincte des marqueurs :XXXXXX:.
+  'sql-keyword': 'syn-keyword',
+  'cics-keyword': 'syn-keyword',
+  'host-variable': 'syn-host-variable',
 };
 
 /** Par code de catégorie : sa classe, '' pour la couleur du code, null pour un jeton hors des colonnes 7 à 72. */

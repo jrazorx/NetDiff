@@ -46,9 +46,27 @@ export const TOKEN_KINDS = [
   'directive',
   /** Séparateurs et opérateurs : `.`, `,`, `;`, `(`, `)`, `:`, `+`, `-`, `*`, `/`, `**`, `=`, `<`, `>`, `<=`, `>=`, `<>`… */
   'punctuation',
+  /** Mot SQL de Db2 13 dans un bloc `EXEC SQL` : mot réservé, mot-clé d'une instruction, type de données. */
+  'sql-keyword',
+  /**
+   * Variable hôte d'un bloc `EXEC SQL`, deux-points compris : `:WS-ID`, son indicateur `:WS-IND`, ou un
+   * champ qualifié `:WS-REC.WS-ID`. C'est un nom de donnée COBOL, pas un mot réservé.
+   */
+  'host-variable',
+  /** Commande ou option de CICS TS 6.x dans un bloc `EXEC CICS`, hors des parenthèses de ses arguments. */
+  'cics-keyword',
 ] as const;
 
 export type TokenKind = (typeof TOKEN_KINDS)[number];
+
+/**
+ * Vrai pour un mot réservé, quel que soit son langage : mot réservé COBOL, mot SQL d'un bloc `EXEC SQL`,
+ * commande ou option d'un bloc `EXEC CICS`. Ces mots ne disent rien de ce qu'une ligne manipule :
+ * l'appariement des lignes d'une différence les ignore (ADR-0005). Une variable hôte est un nom de donnée.
+ */
+export function isReservedKind(kind: TokenKind): boolean {
+  return kind === 'keyword' || kind === 'sql-keyword' || kind === 'cics-keyword';
+}
 
 /** Un jeton : les caractères `start` (inclus) à `end` (exclu) de la ligne, en indices de la chaîne JavaScript. */
 export interface Token {
