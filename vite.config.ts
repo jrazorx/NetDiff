@@ -26,6 +26,16 @@ export default defineConfig({
           include: ['tests/build/**/*.test.ts'],
         },
       },
+      {
+        // Hors CI : le diff ligne à ligne comparé à `git diff --histogram` (git 2.54 ou ultérieur).
+        test: {
+          name: 'oracle',
+          environment: 'node',
+          include: ['tests/oracle/**/*.test.ts'],
+          testTimeout: 300_000,
+          hookTimeout: 300_000,
+        },
+      },
     ],
   },
 });
