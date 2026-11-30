@@ -7,6 +7,7 @@
   import { describeSelection } from './diff-view/texts';
   import { unifiedDiff } from './diff-view/unified-diff';
   import type { Chain, NetDiff } from './engine';
+  import Help from './help/Help.svelte';
   import { createEngineClient } from './worker/engine-client';
 
   // La saisie de la source : une valeur immuable, remplacée à chaque geste, sans proxy sur les textes.
@@ -108,6 +109,7 @@
   <!-- Le fichier publié à côté de la page, jamais une copie de la page affichée, qui contiendrait le
        code collé (ADR-0002). Seule requête permise, sur clic explicite. -->
   <a href="./netdiff.html" download title="Télécharger NetDiff pour l'ouvrir en local, sans réseau">Version hors-ligne</a>
+  <Help />
 </header>
 
 <main>
@@ -167,14 +169,16 @@
 
   header {
     display: flex;
+    gap: 1rem;
     align-items: baseline;
     justify-content: space-between;
     padding: 0.5rem 1rem;
     border-bottom: 1px solid var(--border);
   }
 
+  /* Le titre à gauche, le reste de l'en-tête à droite. */
   h1 {
-    margin: 0;
+    margin: 0 auto 0 0;
     font-size: 1.1rem;
   }
 

@@ -1,0 +1,115 @@
+// L'aide intégrée, ouverte depuis l'en-tête : courte, en français, sans aucune ressource externe. La
+// fixture `guard` vérifie qu'elle n'émet aucune requête.
+
+import type { Locator, Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { PGM0, replaceLine, text } from '../cobol/pgm0.ts';
+import { expect, test } from './fixtures.ts';
+
+/** Les mots que le glossaire demande d'éviter : ses lignes « _Avoid_: fichier, membre, objet ». */
+const AVOIDED = readFileSync(new URL('../../GLOSSARY.md', import.meta.url), 'utf8')
+  .split('\n')
+  .flatMap((line) => /^_Avoid_:(.*)$/.exec(line.trim())?.[1]?.split(',') ?? [])
+  .map((word) => word.trim());
+
+/** Le bouton « Aide » de l'en-tête. */
+function helpButton(page: Page): Locator {
+  return page.getByRole('banner').getByRole('button', { name: 'Aide' });
+}
+
+/** Ouvre l'aide d'un clic sur son bouton : la fenêtre « Aide ». */
+async function openHelp(page: Page): Promise<Locator> {
+  await helpButton(page).click();
+  const help = page.getByRole('dialog', { name: 'Aide' });
+  await expect(help).toBeVisible();
+  return help;
+}
+
+test('l’aide s’ouvre au clavier depuis l’en-tête et se ferme avec Échap', async ({ app, page }) => {
+  await app.open();
+  const button = helpButton(page);
+
+  await button.focus();
+  await page.keyboard.press('Enter');
+  const help = page.getByRole('dialog', { name: 'Aide' });
+  await expect(help).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(help).toBeHidden();
+  await expect(button, 'le focus revient sur le bouton').toBeFocused();
+});
+
+test('l’aide part de ce que montre RTC : le message qui fait d’une source un cas pour NetDiff', async ({ app, page }) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help).toContainText('Change Summary');
+  await expect(help).toContainText('« Unable to Open Incomplete Aggregate Change » (CRRTC5062W)');
+});
+
+test('l’aide dit comment coller : chaque change set dans l’ordre de « Date Modified », l’Après et l’Avant suivant toujours', async ({
+  app,
+  page,
+}) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help).toContainText("Ouvre chaque change set du Work Item dans le détail");
+  await expect(help).toContainText("dans l'ordre de la colonne « Date Modified »");
+  await expect(help).toContainText("toujours l'Après d'un change set et l'Avant du suivant, même s'ils semblent identiques");
+  // RDz montre l'Après à gauche : le relecteur qui copierait le volet de gauche en premier inverserait la paire.
+  await expect(help).toContainText("Dans le comparateur RDz, l'Après est à gauche et l'Avant à droite");
+});
+
+test('l’aide dit la limite qu’aucun contrôle ne détecte : un change set oublié', async ({ app, page }) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help.getByRole('heading', { name: "Ce qu'aucun contrôle ne détecte" })).toBeVisible();
+  await expect(help).toContainText('Un change set oublié est compté comme écart tiers');
+});
+
+test('l’aide rappelle la confidentialité : rien ne quitte le navigateur, rien n’est conservé', async ({ app, page }) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help).toContainText('Rien ne quitte le navigateur');
+  await expect(help).toContainText("rien n'est conservé");
+});
+
+test('l’aide emploie le vocabulaire du glossaire, jamais les mots qu’il écarte', async ({ app, page }) => {
+  await app.open();
+
+  const help = (await (await openHelp(page)).textContent()) ?? '';
+
+  expect(AVOIDED).toContain('livraison');
+  for (const word of AVOIDED) {
+    // Le mot entier, au singulier ou au pluriel : « fichier » ou « fichiers », mais pas « livré » pour « livraison ».
+    expect(help, `« ${word} »`).not.toMatch(new RegExp(`(?<!\\p{L})${word}s?(?!\\p{L})`, 'iu'));
+  }
+});
+
+test('l’aide ne contient aucun lien : elle ne charge rien et n’envoie nulle part', async ({ app, page }) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help.getByRole('link')).toHaveCount(0);
+});
+
+test('Échap ferme l’aide sans désélectionner la différence du diff net', async ({ app, page }) => {
+  await app.open();
+  await app.pasteChangeSet(PGM0, text(replaceLine(14, "              MOVE 'E010' TO WS-ERR")));
+  await app.line("MOVE 'E010' TO WS-ERR").click();
+  await expect(app.difference(1)).toHaveAttribute('aria-current', 'true');
+  const help = await openHelp(page);
+
+  await page.keyboard.press('Escape');
+
+  await expect(help).toBeHidden();
+  await expect(app.difference(1)).toHaveAttribute('aria-current', 'true');
+});
