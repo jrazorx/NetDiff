@@ -1,5 +1,5 @@
-// Chaque action des workflows est épinglée par l'identifiant complet de son commit, seule référence
-// immuable, avec sa version en commentaire pour la relecture (spec, « Déploiement »).
+// Les workflows tels qu'ils sont livrés : chaque action est épinglée par l'identifiant complet de son
+// commit, seule référence immuable, avec sa version en commentaire pour la relecture (spec, « Déploiement »).
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';

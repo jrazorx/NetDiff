@@ -11,21 +11,16 @@ export default defineConfig({
   test: {
     projects: [
       {
-        // Point de test 1 : le moteur du diff net et son analyseur lexical COBOL, sous Node ; et les scripts
-        // de build et les workflows.
+        // Point de test 1 : le moteur du diff net et son analyseur lexical COBOL, sous Node.
         test: {
           name: 'unit',
           environment: 'node',
-          include: [
-            'tests/engine/**/*.test.ts',
-            'tests/cobol-lexer/**/*.test.ts',
-            'scripts/**/*.test.ts',
-            'tests/workflows/**/*.test.ts',
-          ],
+          include: ['tests/engine/**/*.test.ts', 'tests/cobol-lexer/**/*.test.ts'],
         },
       },
       {
-        // Le fichier construit (dist/index.html), inspecté sous Node : lancer `npm run build` avant.
+        // Point de test 2, le test de build : le fichier construit (dist/index.html) et les workflows qui le
+        // publient, tels qu'ils sont livrés, inspectés sous Node. Lancer `npm run build` avant.
         test: {
           name: 'build',
           environment: 'node',

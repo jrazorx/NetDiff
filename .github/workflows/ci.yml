@@ -39,11 +39,11 @@ jobs:
       - run: npm ci
       - name: Types et Svelte
         run: npm run check
-      - name: Tests du moteur et des scripts de build
+      - name: Tests du moteur
         run: npm test
       - name: Build et CSP
         run: npm run build
-      - name: Tests du fichier construit
+      - name: Tests du fichier construit et des workflows
         run: npm run test:build
       - name: Parcours Playwright (Edge, Chrome)
         run: npm run test:e2e
