@@ -6,6 +6,9 @@
 //
 // L'échantillon est tiré d'une graine fixe : la mesure est reproductible. Les déplacements par un tiers
 // en sont exclus, comme dans la recherche : quel bloc a bougé y est indécidable par nature.
+//
+// Les chevauchements aussi (spec : chevauchements manqués ≤ 2 %, taux de chevauchements ambigus suivi) :
+// avec des lignes répétitives, quel `END-IF` un diff a supprimé est parfois indécidable.
 
 import fc from 'fast-check';
 import { describe, expect, test } from 'vitest';
@@ -36,5 +39,62 @@ describe('base exacte sur lignes répétitives', () => {
 
     console.log(`Base exacte, ${label} : ${(rate * 100).toFixed(1)} % de ${SAMPLE.length} chaînes`);
     expect(rate).toBeGreaterThanOrEqual(THRESHOLD);
+  });
+});
+
+/**
+ * Chevauchements manqués : les modifications vraies (celles du générateur) qu'aucune modification du
+ * moteur ne signale. Une modification du moteur en signale une vraie si elle est de la même transition
+ * (même acteur, même change set) et touche au moins une ligne de même texte ; chacune n'en signale qu'une.
+ * Un chevauchement ambigu (`?`) signale aussi : le relecteur est prévenu de regarder là.
+ */
+function overlapMetrics(): { truth: number; missed: number; overlaps: number; ambiguous: number } {
+  let truth = 0;
+  let missed = 0;
+  let overlaps = 0;
+  let ambiguous = 0;
+  for (const script of SAMPLE) {
+    const model = runModel(script, { overlaps: true });
+    const result = computeNetDiff(model.chain);
+    overlaps += result.overlaps.length;
+    ambiguous += result.overlaps.filter((overlap) => overlap.nature === 'ambiguous').length;
+    const found = result.overlaps.flatMap((overlap) => overlap.events).filter((event) => event.kind !== 'reintroduction');
+    const actor = (kind: string) => kind.startsWith('third-party');
+    for (const event of model.overlaps) {
+      truth++;
+      const match = found.findIndex(
+        (candidate) =>
+          candidate.changeSet === event.changeSet &&
+          actor(candidate.kind) === actor(event.kind) &&
+          candidate.lines.some((line) => event.lines.includes(line)),
+      );
+      if (match === -1) missed++;
+      else found.splice(match, 1);
+    }
+  }
+  return { truth, missed, overlaps, ambiguous };
+}
+
+/** Seuil de non-régression du taux de chevauchements ambigus, mesuré à 2,9 % (23 sur 801). */
+const AMBIGUOUS_CEILING = 0.05;
+
+describe('chevauchements sur lignes répétitives', () => {
+  let measured: ReturnType<typeof overlapMetrics> | undefined;
+  const metrics = () => (measured ??= overlapMetrics());
+
+  test('au plus 2 % de chevauchements manqués', () => {
+    const { missed, truth } = metrics();
+    const rate = missed / truth;
+
+    console.log(`Chevauchements manqués : ${missed} sur ${truth} (${(rate * 100).toFixed(1)} %)`);
+    expect(rate).toBeLessThanOrEqual(0.02);
+  });
+
+  test(`taux de chevauchements ambigus suivi : au plus ${AMBIGUOUS_CEILING * 100} %`, () => {
+    const { ambiguous, overlaps } = metrics();
+    const rate = ambiguous / overlaps;
+
+    console.log(`Chevauchements ambigus : ${ambiguous} sur ${overlaps} (${(rate * 100).toFixed(1)} %)`);
+    expect(rate).toBeLessThanOrEqual(AMBIGUOUS_CEILING);
   });
 });
