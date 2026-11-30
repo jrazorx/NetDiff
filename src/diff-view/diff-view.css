@@ -454,6 +454,11 @@
   color: var(--syntax-directive);
 }
 
+/* Une variable hôte d'un bloc EXEC SQL (:WS-ID). */
+.syn-host-variable {
+  color: var(--syntax-host-variable);
+}
+
 /* Le D d'une ligne de débogage compilée comme du code. */
 .syn-debug {
   font-weight: 700;

@@ -7,6 +7,9 @@
 // - `lexSource(lignes)` : les jetons de toute une source, avec les règles qui portent sur la source
 //   entière (`WITH DEBUGGING MODE`, `DECIMAL-POINT IS COMMA`), en tableaux typés ; `lineTokens` les relit ;
 // - `isReservedKind(catégorie)` : vrai pour les mots réservés, que l'appariement ignore.
+//
+// Les blocs `EXEC SQL` et `EXEC CICS` suivent les règles de leur langage : mots SQL de Db2 13, variables
+// hôtes et commentaires `--` ; commandes et options de CICS TS 6.x, arguments entre parenthèses.
 
 export {
   INITIAL_STATE,

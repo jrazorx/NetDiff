@@ -2,7 +2,8 @@
 // (Language Reference, « LR » ; Programming Guide, « PG »). COBOL synthétique uniquement (ADR-0002).
 
 import { describe, expect, test } from 'vitest';
-import { codeWords, lexemes, sourceWords, stateAfter, words } from './lex.ts';
+import { isReservedKind } from '../../src/cobol-lexer/index.ts';
+import { codeWords, lexemes, sourceWords, stateAfter, words, type Lexeme } from './lex.ts';
 
 describe('format fixe (LR, Reference format)', () => {
   test('colonnes 1-6 : séquence ; colonne 7 : indicateur ; 8-72 : le code ; 73 et suivantes : identification', () => {
@@ -713,34 +714,41 @@ describe('blocs EXEC … END-EXEC (PG, Coding SQL statements ; Coding CICS state
   const lines = [
     '       PROCEDURE DIVISION.',
     '           EXEC SQL',
-    '               SELECT NOM INTO :WS-NOM:WS-IND',
-    "               FROM CLIENT WHERE ID = :WS-ID AND LIB = 'a'",
+    '               DELETE FROM TCLIENT',
+    "               WHERE ID = 1000 AND LIB = 'a'",
     '      *        commentaire dans le bloc',
     '           END-EXEC.',
-    '           EXEC CICS RETURN END-EXEC',
+    '           EXEC DLI GU USING PCB(1) END-EXEC',
     '       1000-SUITE.',
   ];
 
   test('EXEC, le langage et END-EXEC sont des mots réservés ; les règles COBOL ne s’appliquent pas dans le bloc', () => {
     expect(lines.slice(1).map((_, index) => codeWords(lines, index + 1).slice(1))).toEqual([
       [['keyword', 'EXEC'], ['keyword', 'SQL']],
-      [['word', 'SELECT'], ['word', 'NOM'], ['word', 'INTO'], ['punctuation', ':'], ['word', 'WS-NOM'], ['punctuation', ':'], ['word', 'WS-IND']],
+      [['sql-keyword', 'DELETE'], ['sql-keyword', 'FROM'], ['word', 'TCLIENT']],
       [
-        ['word', 'FROM'],
-        ['word', 'CLIENT'],
-        ['word', 'WHERE'],
+        ['sql-keyword', 'WHERE'],
         ['word', 'ID'],
         ['punctuation', '='],
-        ['punctuation', ':'],
-        ['word', 'WS-ID'],
-        ['word', 'AND'],
+        ['number', '1000'],
+        ['sql-keyword', 'AND'],
         ['word', 'LIB'],
         ['punctuation', '='],
         ['string', "'a'"],
       ],
       [['comment', '        commentaire dans le bloc']],
       [['keyword', 'END-EXEC'], ['punctuation', '.']],
-      [['keyword', 'EXEC'], ['keyword', 'CICS'], ['word', 'RETURN'], ['keyword', 'END-EXEC']],
+      [
+        ['keyword', 'EXEC'],
+        ['keyword', 'DLI'],
+        ['word', 'GU'],
+        ['word', 'USING'],
+        ['word', 'PCB'],
+        ['punctuation', '('],
+        ['number', '1'],
+        ['punctuation', ')'],
+        ['keyword', 'END-EXEC'],
+      ],
       [['paragraph-name', '1000-SUITE'], ['punctuation', '.']],
     ]);
   });
@@ -750,5 +758,325 @@ describe('blocs EXEC … END-EXEC (PG, Coding SQL statements ; Coding CICS state
     expect(stateAfter(lines.slice(0, 6)).exec).toBe('none');
     expect(stateAfter(['           EXEC CICS', '               SEND MAP']).exec).toBe('cics');
     expect(stateAfter(['           EXEC SQLIMS']).exec).toBe('other');
+  });
+});
+
+/** Les jetons, sans les blancs ni la colonne 7, de chaque ligne d'un bloc EXEC ouvert en PROCEDURE DIVISION. */
+function execWords(block: readonly string[]): Lexeme[][] {
+  const lines = ['       PROCEDURE DIVISION.', ...block];
+  return block.map((_, index) => codeWords(lines, index + 1).slice(1));
+}
+
+describe('EXEC SQL : les mots de Db2 13 for z/OS (SQL Reference)', () => {
+  test('mots réservés, mots-clés des instructions et types de données sont des mots SQL ; tables, colonnes et curseurs sont des noms', () => {
+    expect(
+      execWords([
+        '           EXEC SQL',
+        '               DECLARE C-CLI CURSOR WITH HOLD FOR',
+        '               SELECT NOM, ADRESSE FROM TCLIENT',
+        '               WHERE ID BETWEEN 1 AND 99',
+        '               ORDER BY NOM DESC FETCH FIRST 10 ROWS ONLY',
+        '               WITH UR',
+        '           END-EXEC',
+      ]),
+    ).toEqual([
+      [['keyword', 'EXEC'], ['keyword', 'SQL']],
+      [['sql-keyword', 'DECLARE'], ['word', 'C-CLI'], ['sql-keyword', 'CURSOR'], ['sql-keyword', 'WITH'], ['sql-keyword', 'HOLD'], ['sql-keyword', 'FOR']],
+      [['sql-keyword', 'SELECT'], ['word', 'NOM'], ['punctuation', ','], ['word', 'ADRESSE'], ['sql-keyword', 'FROM'], ['word', 'TCLIENT']],
+      [['sql-keyword', 'WHERE'], ['word', 'ID'], ['sql-keyword', 'BETWEEN'], ['number', '1'], ['sql-keyword', 'AND'], ['number', '99']],
+      [
+        ['sql-keyword', 'ORDER'],
+        ['sql-keyword', 'BY'],
+        ['word', 'NOM'],
+        ['sql-keyword', 'DESC'],
+        ['sql-keyword', 'FETCH'],
+        ['sql-keyword', 'FIRST'],
+        ['number', '10'],
+        ['sql-keyword', 'ROWS'],
+        ['sql-keyword', 'ONLY'],
+      ],
+      [['sql-keyword', 'WITH'], ['sql-keyword', 'UR']],
+      [['keyword', 'END-EXEC']],
+    ]);
+  });
+
+  test('les mots SQL sont insensibles à la casse, et les types d’une table déclarée en sont (DECLARE TABLE, DCLGEN)', () => {
+    const lines = [
+      '       WORKING-STORAGE SECTION.',
+      '           exec sql declare tclient table',
+      '           ( id integer not null,',
+      '             nom varchar(30),',
+      '             maj timestamp with default',
+      '           ) end-exec.',
+    ];
+
+    expect(lines.slice(1).map((_, index) => codeWords(lines, index + 1).slice(1))).toEqual([
+      [['keyword', 'exec'], ['keyword', 'sql'], ['sql-keyword', 'declare'], ['word', 'tclient'], ['sql-keyword', 'table']],
+      [['punctuation', '('], ['word', 'id'], ['sql-keyword', 'integer'], ['sql-keyword', 'not'], ['sql-keyword', 'null'], ['punctuation', ',']],
+      [['word', 'nom'], ['sql-keyword', 'varchar'], ['punctuation', '('], ['number', '30'], ['punctuation', ')'], ['punctuation', ',']],
+      [['word', 'maj'], ['sql-keyword', 'timestamp'], ['sql-keyword', 'with'], ['sql-keyword', 'default']],
+      [['punctuation', ')'], ['keyword', 'end-exec'], ['punctuation', '.']],
+    ]);
+  });
+
+  test('une variable hôte est le deux-points et le nom COBOL qui le suit, qualifié ou non, avec son indicateur (Db2, host-variable)', () => {
+    expect(
+      execWords([
+        '           EXEC SQL SELECT NOM, ADRESSE',
+        '               INTO :WS-NOM:WS-NOM-IND, :WS-ADR INDICATOR :WS-ADR-IND',
+        '               FROM TCLIENT WHERE ID = :WS-CLIENT.WS-ID',
+        '           END-EXEC',
+      ]).slice(1, 3),
+    ).toEqual([
+      [
+        ['sql-keyword', 'INTO'],
+        ['host-variable', ':WS-NOM'],
+        ['host-variable', ':WS-NOM-IND'],
+        ['punctuation', ','],
+        ['host-variable', ':WS-ADR'],
+        ['sql-keyword', 'INDICATOR'],
+        ['host-variable', ':WS-ADR-IND'],
+      ],
+      [['sql-keyword', 'FROM'], ['word', 'TCLIENT'], ['sql-keyword', 'WHERE'], ['word', 'ID'], ['punctuation', '='], ['host-variable', ':WS-CLIENT.WS-ID']],
+    ]);
+  });
+
+  test('un marqueur :XXXXXX: reste un marqueur de copy dans le bloc, et peut entrer dans le nom d’une variable hôte', () => {
+    // :TAG: suivi d'un tiret ou d'un séparateur est un marqueur (LR, COPY statement) ; suivi d'une lettre,
+    // c'est une variable hôte et son indicateur (:WS-NOM:WS-IND).
+    expect(
+      execWords([
+        '           EXEC SQL SELECT :PFX:-NOM, COL-:PFX: FROM :PFX:-TABLE',
+        '               INTO :WS-:PFX:-NOM, ::PFX:-ADR END-EXEC',
+        '           MOVE :PFX:-NOM TO WS-NOM',
+      ]),
+    ).toEqual([
+      [
+        ['keyword', 'EXEC'],
+        ['keyword', 'SQL'],
+        ['sql-keyword', 'SELECT'],
+        ['copy-tag', ':PFX:'],
+        ['word', '-NOM'],
+        ['punctuation', ','],
+        ['word', 'COL-'],
+        ['copy-tag', ':PFX:'],
+        ['sql-keyword', 'FROM'],
+        ['copy-tag', ':PFX:'],
+        ['word', '-TABLE'],
+      ],
+      [
+        ['sql-keyword', 'INTO'],
+        ['host-variable', ':WS-'],
+        ['copy-tag', ':PFX:'],
+        ['host-variable', '-NOM'],
+        ['punctuation', ','],
+        ['host-variable', ':'],
+        ['copy-tag', ':PFX:'],
+        ['host-variable', '-ADR'],
+        ['keyword', 'END-EXEC'],
+      ],
+      [['keyword', 'MOVE'], ['copy-tag', ':PFX:'], ['word', '-NOM'], ['keyword', 'TO'], ['word', 'WS-NOM']],
+    ]);
+  });
+
+  test('-- précédé d’un espace commence un commentaire SQL jusqu’à la fin de la ligne (Db2, SQL comments : « In COBOL, a space must precede the two hyphens »)', () => {
+    expect(
+      execWords([
+        '           EXEC SQL',
+        "               -- l'adresse du client",
+        '               SELECT ADRESSE INTO :WS-ADR -- et rien d’autre',
+        '               FROM TCLIENT WHERE ID IN (1, 2)-- sans espace',
+        '           END-EXEC',
+      ]),
+    ).toEqual([
+      [['keyword', 'EXEC'], ['keyword', 'SQL']],
+      [['comment', "-- l'adresse du client"]],
+      [['sql-keyword', 'SELECT'], ['word', 'ADRESSE'], ['sql-keyword', 'INTO'], ['host-variable', ':WS-ADR'], ['comment', '-- et rien d’autre']],
+      [
+        ['sql-keyword', 'FROM'],
+        ['word', 'TCLIENT'],
+        ['sql-keyword', 'WHERE'],
+        ['word', 'ID'],
+        ['sql-keyword', 'IN'],
+        ['punctuation', '('],
+        ['number', '1'],
+        ['punctuation', ','],
+        ['number', '2'],
+        ['punctuation', ')'],
+        ['punctuation', '-'],
+        ['punctuation', '-'],
+        ['word', 'sans'],
+        ['word', 'espace'],
+      ],
+      [['keyword', 'END-EXEC']],
+    ]);
+  });
+
+  test('EXEC SQL INCLUDE, l’équivalent d’un COPY (PG, Using SQL INCLUDE) : INCLUDE et SQLCA sont des mots SQL, le membre un nom ; le COBOL reprend après END-EXEC', () => {
+    const lines = [
+      '       WORKING-STORAGE SECTION.',
+      '           EXEC SQL INCLUDE SQLCA END-EXEC.',
+      '           EXEC SQL',
+      '               INCLUDE CPYCLI',
+      '           END-EXEC.',
+      '       01  WS-A  PIC X.',
+    ];
+
+    expect(lines.slice(1).map((_, index) => codeWords(lines, index + 1).slice(1))).toEqual([
+      [['keyword', 'EXEC'], ['keyword', 'SQL'], ['sql-keyword', 'INCLUDE'], ['sql-keyword', 'SQLCA'], ['keyword', 'END-EXEC'], ['punctuation', '.']],
+      [['keyword', 'EXEC'], ['keyword', 'SQL']],
+      [['sql-keyword', 'INCLUDE'], ['word', 'CPYCLI']],
+      [['keyword', 'END-EXEC'], ['punctuation', '.']],
+      [['level', '01'], ['word', 'WS-A'], ['keyword', 'PIC'], ['picture', 'X'], ['punctuation', '.']],
+    ]);
+  });
+
+  test('un bloc sur plusieurs lignes est suivi par l’état : lignes de commentaire, commentaires SQL et littéral continué (Db2 : mêmes règles qu’en COBOL)', () => {
+    const update = "               UPDATE TCLIENT SET LIB = 'debut d''un libelle continue".padEnd(72);
+    const block = [
+      '           EXEC SQL',
+      "      *        l'état reste celui du bloc",
+      update,
+      "      -        'fin' -- WHERE est sur la ligne suivante",
+      '               WHERE ID = :WS-ID',
+      '           END-EXEC',
+      '           MOVE ZERO TO WS-ID.',
+    ];
+
+    expect(execWords(block).slice(2)).toEqual([
+      [
+        ['sql-keyword', 'UPDATE'],
+        ['word', 'TCLIENT'],
+        ['sql-keyword', 'SET'],
+        ['word', 'LIB'],
+        ['punctuation', '='],
+        // Resté ouvert, le littéral va jusqu'à la colonne 72, blancs compris.
+        ['string', update.slice(update.indexOf("'"))],
+      ],
+      [['string', "'fin'"], ['comment', '-- WHERE est sur la ligne suivante']],
+      [['sql-keyword', 'WHERE'], ['word', 'ID'], ['punctuation', '='], ['host-variable', ':WS-ID']],
+      [['keyword', 'END-EXEC']],
+      [['keyword', 'MOVE'], ['keyword', 'ZERO'], ['keyword', 'TO'], ['word', 'WS-ID'], ['punctuation', '.']],
+    ]);
+    expect(block.map((_, index) => stateAfter(['       PROCEDURE DIVISION.', ...block.slice(0, index + 1)]).exec)).toEqual([
+      'sql',
+      'sql',
+      'sql',
+      'sql',
+      'sql',
+      'none',
+      'none',
+    ]);
+  });
+});
+
+describe('EXEC CICS : les commandes et options de CICS TS 6.x (API Reference, System Programming Reference)', () => {
+  test('commandes et options sont des mots CICS ; leurs arguments, entre parenthèses, des littéraux et des noms', () => {
+    expect(
+      execWords([
+        "           EXEC CICS READ FILE('CLIENTS') INTO(WS-CLIENT)",
+        '                RIDFLD(WS-CLE) UPDATE RESP(WS-RESP)',
+        '           END-EXEC',
+        "           EXEC CICS SEND MAP('MAP1') MAPSET('SET1') ERASE END-EXEC",
+      ]),
+    ).toEqual([
+      [
+        ['keyword', 'EXEC'],
+        ['keyword', 'CICS'],
+        ['cics-keyword', 'READ'],
+        ['cics-keyword', 'FILE'],
+        ['punctuation', '('],
+        ['string', "'CLIENTS'"],
+        ['punctuation', ')'],
+        ['cics-keyword', 'INTO'],
+        ['punctuation', '('],
+        ['word', 'WS-CLIENT'],
+        ['punctuation', ')'],
+      ],
+      [
+        ['cics-keyword', 'RIDFLD'],
+        ['punctuation', '('],
+        ['word', 'WS-CLE'],
+        ['punctuation', ')'],
+        ['cics-keyword', 'UPDATE'],
+        ['cics-keyword', 'RESP'],
+        ['punctuation', '('],
+        ['word', 'WS-RESP'],
+        ['punctuation', ')'],
+      ],
+      [['keyword', 'END-EXEC']],
+      [
+        ['keyword', 'EXEC'],
+        ['keyword', 'CICS'],
+        ['cics-keyword', 'SEND'],
+        ['cics-keyword', 'MAP'],
+        ['punctuation', '('],
+        ['string', "'MAP1'"],
+        ['punctuation', ')'],
+        ['cics-keyword', 'MAPSET'],
+        ['punctuation', '('],
+        ['string', "'SET1'"],
+        ['punctuation', ')'],
+        ['cics-keyword', 'ERASE'],
+        ['keyword', 'END-EXEC'],
+      ],
+    ]);
+  });
+
+  test('un argument est une valeur COBOL, sur une ou plusieurs lignes : ses noms restent des noms, même homonymes d’une option, et LENGTH OF, ADDRESS OF sont des mots réservés COBOL', () => {
+    expect(
+      execWords([
+        "           EXEC CICS LINK PROGRAM('PGMB') COMMAREA(COMMAREA)",
+        '                LENGTH(LENGTH OF',
+        '                       COMMAREA) SET(ADDRESS OF LK-ZONE)',
+        '           END-EXEC',
+      ]).slice(1, 3),
+    ).toEqual([
+      [['cics-keyword', 'LENGTH'], ['punctuation', '('], ['keyword', 'LENGTH'], ['keyword', 'OF']],
+      [
+        ['word', 'COMMAREA'],
+        ['punctuation', ')'],
+        ['cics-keyword', 'SET'],
+        ['punctuation', '('],
+        ['keyword', 'ADDRESS'],
+        ['keyword', 'OF'],
+        ['word', 'LK-ZONE'],
+        ['punctuation', ')'],
+      ],
+    ]);
+    expect(execWords(["           EXEC CICS ASKTIME ABSTIME(ABSTIME) END-EXEC"])[0]!.slice(2)).toEqual([
+      ['cics-keyword', 'ASKTIME'],
+      ['cics-keyword', 'ABSTIME'],
+      ['punctuation', '('],
+      ['word', 'ABSTIME'],
+      ['punctuation', ')'],
+      ['keyword', 'END-EXEC'],
+    ]);
+  });
+
+  test('les conditions de HANDLE CONDITION, les touches de HANDLE AID et les commandes système en sont aussi ; un mot que CICS ignore reste un nom', () => {
+    expect(
+      execWords([
+        '           EXEC CICS HANDLE CONDITION NOTFND(9000-ABS) ERROR(9999-ERR)',
+        '           END-EXEC',
+        '           EXEC CICS HANDLE AID PF3(8000-FIN) CLEAR(8000-FIN) END-EXEC',
+        '           EXEC CICS INQUIRE PROGRAM(WS-PGM) STATUS(WS-STATUT) END-EXEC',
+        '           exec cics xctl program(ws-pgm) mapp end-exec',
+      ]).map((line) => line.filter(([kind]) => kind !== 'punctuation').slice(2)),
+    ).toEqual([
+      [['cics-keyword', 'HANDLE'], ['cics-keyword', 'CONDITION'], ['cics-keyword', 'NOTFND'], ['word', '9000-ABS'], ['cics-keyword', 'ERROR'], ['word', '9999-ERR']],
+      [],
+      [['cics-keyword', 'HANDLE'], ['cics-keyword', 'AID'], ['cics-keyword', 'PF3'], ['word', '8000-FIN'], ['cics-keyword', 'CLEAR'], ['word', '8000-FIN'], ['keyword', 'END-EXEC']],
+      [['cics-keyword', 'INQUIRE'], ['cics-keyword', 'PROGRAM'], ['word', 'WS-PGM'], ['cics-keyword', 'STATUS'], ['word', 'WS-STATUT'], ['keyword', 'END-EXEC']],
+      [['cics-keyword', 'xctl'], ['cics-keyword', 'program'], ['word', 'ws-pgm'], ['word', 'mapp'], ['keyword', 'end-exec']],
+    ]);
+  });
+});
+
+describe('mots réservés de tous les langages (ADR-0005 : l’appariement les ignore)', () => {
+  test('les mots réservés COBOL, SQL et CICS le sont ; une variable hôte est un nom, comme un marqueur ou un nom COBOL', () => {
+    const kinds = ['keyword', 'sql-keyword', 'cics-keyword', 'host-variable', 'word', 'copy-tag'] as const;
+
+    expect(kinds.filter((kind) => isReservedKind(kind))).toEqual(['keyword', 'sql-keyword', 'cics-keyword']);
   });
 });
