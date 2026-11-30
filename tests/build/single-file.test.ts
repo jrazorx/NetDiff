@@ -2,8 +2,8 @@ import { describe, expect, test } from 'vitest';
 import { builtHtml, distFiles } from './built-file.ts';
 
 describe('le build produit un fichier HTML unique', () => {
-  test('le dossier du build ne contient que index.html', () => {
-    expect(distFiles()).toEqual(['index.html']);
+  test('le dossier du build ne contient que ce fichier, servi sous deux noms, et son empreinte', () => {
+    expect(distFiles()).toEqual(['index.html', 'netdiff.html', 'netdiff.html.sha256']);
   });
 
   test('le fichier ne référence aucune ressource externe : scripts, styles et icône sont embarqués', () => {
