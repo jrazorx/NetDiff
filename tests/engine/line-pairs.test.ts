@@ -93,6 +93,27 @@ describe('bloc déséquilibré : appariement par ressemblance', () => {
     expect(result.pairs).toEqual([[]]);
   });
 
+  test('des lignes SQL qui ne partagent que des mots SQL ne s’apparient pas', () => {
+    // SELECT, FROM et WHERE pèsent 15 caractères sur 21 de chaque côté : comptés, ils apparieraient ces lignes.
+    const result = netDiffOf(
+      ['     exec sql', '         select nom from t1 where id = 1', '     end-exec'],
+      ['     exec sql', '         select tx from t2 where cd = 2', '         select lb from t3 where no = 3', '     end-exec'],
+    );
+
+    expect(result.pairs).toEqual([[]]);
+  });
+
+  test('une variable hôte compte comme le nom de donnée COBOL qu’elle est', () => {
+    const result = netDiffOf(
+      ['     move ws-cli-remise to ws-taux-remise'],
+      ['     exec sql', '         select cli_remise into :ws-cli-remise from tclient', '     end-exec'],
+    );
+
+    expect(pairedLines(result)).toEqual([
+      { base: 'move ws-cli-remise to ws-taux-remise', after: 'select cli_remise into :ws-cli-remise from tclient' },
+    ]);
+  });
+
   test('la ressemblance ignore les colonnes 1-6 et 73-80, la casse et les espaces', () => {
     const result = netDiffOfLines(
       [`${'000100     MOVE WS-MONTANT TO WS-TOTAL'.padEnd(72)}PGMFACT1`],

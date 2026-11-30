@@ -65,7 +65,8 @@ export function lineWords({ lines, tokens }: SideText, index: number): LineWords
       previous = null;
       continue;
     }
-    const word = line.slice(start, end).toUpperCase();
+    // Une variable hôte `:WS-ID` est le nom de donnée COBOL `WS-ID`.
+    const word = line.slice(kind === 'host-variable' ? start + 1 : start, end).toUpperCase();
     if (kind === 'string') {
       for (const [match] of word.matchAll(TEXT_WORD)) if (ALPHANUMERIC.test(match)) words.push(match);
     } else if (previous && NAME_PARTS.has(previous.kind) && NAME_PARTS.has(kind)) {
