@@ -15,9 +15,6 @@ import { changedWords } from './changed-words';
 import type { ComparisonOptions, Difference, LinePair } from './index';
 import { lineWords, resemblance } from './resemblance';
 
-/** Les toggles désactivés, comme à l'ouverture. */
-export const NO_TOGGLES: ComparisonOptions = Object.freeze({ ignoreWhitespace: false, ignoreCase: false });
-
 /** Deux lignes d'un bloc déséquilibré se correspondent si leur ressemblance atteint ce seuil. */
 const MIN_RESEMBLANCE = 0.4;
 
