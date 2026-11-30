@@ -16,6 +16,12 @@ export function describeDifference(differences: readonly Difference[], index: nu
   return `Différence ${index + 1} / ${differences.length} — ${KIND[difference.kind]} : ${where(difference)}`;
 }
 
+/** L'infobulle d'un repère : « Différence 5 / 10 — modification · ligne 177 de la base → lignes 181 à 183 de l'Après · Cliquer pour la sélectionner ». */
+export function markerTitle(differences: readonly Difference[], index: number): string {
+  const difference = differences[index]!;
+  return `Différence ${index + 1} / ${differences.length} — ${KIND[difference.kind]} · ${where(difference)} · Cliquer pour la sélectionner`;
+}
+
 /** La ligne d'état : la différence sélectionnée, ou l'absence de sélection. */
 export function describeSelection(netDiff: NetDiff, selection: number | null): string {
   if (netDiff.differences.length === 0) return 'Aucune différence';

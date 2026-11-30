@@ -207,6 +207,21 @@ export class NetDiffPage {
     return this.diff.getByRole('button', { name: 'Tout déplier' });
   }
 
+  /** Le ruban de repères, le long de l'ascenseur du diff. */
+  get ribbon(): Locator {
+    return this.diff.getByRole('navigation', { name: 'Ruban de repères' });
+  }
+
+  /** Les repères des différences, dans l'ordre du document. */
+  get markers(): Locator {
+    return this.ribbon.getByRole('button', { name: /^Différence \d+ \/ / });
+  }
+
+  /** Le repère de la différence de rang `n` (à partir de 1). */
+  marker(n: number): Locator {
+    return this.ribbon.getByRole('button', { name: new RegExp(`^Différence ${n} / `) });
+  }
+
   /**
    * Ce que fait le navigateur quand Ctrl+F trouve `text` dans une zone `hidden="until-found"` (HTML,
    * « ancestor revealing algorithm ») : il envoie `beforematch` à la zone, lui retire l'attribut `hidden`,

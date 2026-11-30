@@ -86,7 +86,7 @@
         <span>Base reconstituée</span>
         <span>Après</span>
       </div>
-      <div class="scroller" {@attach diffView(netDiff)}></div>
+      <div class="view" {@attach diffView(netDiff)}></div>
     {/if}
   </section>
 </main>
@@ -210,10 +210,10 @@
     padding-left: 6ch;
   }
 
-  .scroller {
+  /* Le cadre du diff : la vue y place la zone qui défile et le ruban de repères. */
+  .view {
+    display: flex;
     flex: 1 1 0;
     min-height: 0;
-    overflow: auto;
-    background: var(--panel);
   }
 </style>

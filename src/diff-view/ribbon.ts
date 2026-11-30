@@ -1,0 +1,58 @@
+// Le ruban de repères, le long de l'ascenseur : un repère par différence, de la couleur de son type.
+// Construit avec createElement, comme le reste de l'affichage.
+//
+// Le ruban a la hauteur de la piste de l'ascenseur, et y place chaque repère à l'échelle de tout le
+// document. Comme la règle d'aperçu de VS Code, un repère plus petit que le minimum est centré sur ce
+// qu'il signale, et aucun repère ne déborde du ruban.
+
+/** La hauteur minimale d'un repère, en pixels : une différence d'une ligne reste visible sur une grosse source. */
+const MIN_MARKER_HEIGHT = 4;
+
+/** Un repère : ses classes (ce qu'il signale, et son type), et son infobulle, qui lui sert aussi de nom. */
+export interface Marker {
+  readonly className: string;
+  readonly title: string;
+}
+
+/** Ce qu'un repère signale dans le document : son haut et sa hauteur, en pixels. */
+export interface Span {
+  readonly top: number;
+  readonly height: number;
+}
+
+export class Ribbon {
+  readonly element: HTMLElement;
+  readonly #markers: HTMLElement[];
+
+  constructor(markers: readonly Marker[]) {
+    this.element = document.createElement('nav');
+    this.element.className = 'diff-ribbon';
+    this.element.setAttribute('aria-label', 'Ruban de repères');
+    this.#markers = markers.map(({ className, title }) => {
+      const marker = document.createElement('button');
+      marker.type = 'button';
+      marker.className = `diff-marker ${className}`;
+      marker.title = title;
+      return marker;
+    });
+    this.element.append(...this.#markers);
+  }
+
+  /**
+   * Place les repères : `track` est la hauteur de la piste de l'ascenseur, `documentHeight` celle de
+   * tout le document, et `span` donne ce que signale chaque repère. Les positions sont posées par le
+   * CSSOM, que la CSP admet.
+   */
+  place(track: number, documentHeight: number, span: (index: number) => Span): void {
+    this.element.style.setProperty('height', `${track}px`);
+    const scale = track / Math.max(documentHeight, track);
+    this.#markers.forEach((marker, index) => {
+      const { top, height } = span(index);
+      const size = Math.max(MIN_MARKER_HEIGHT, height * scale);
+      const center = (top + height / 2) * scale;
+      const y = Math.min(Math.max(center - size / 2, 0), track - size);
+      marker.style.setProperty('top', `${y}px`);
+      marker.style.setProperty('height', `${size}px`);
+    });
+  }
+}

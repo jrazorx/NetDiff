@@ -2,12 +2,17 @@
 // conteneur, par {@attach}, et lui transmettre les commandes de la barre d'outils.
 //
 // mountDiffView construit tout le document d'un coup, zones repliées comprises (elles restent dans le
-// DOM pour que Ctrl+F les trouve), puis gère la sélection et le repli.
+// DOM pour que Ctrl+F les trouve), puis gère la sélection et le repli. Dans le conteneur :
+//   div.diff-view
+//     div.diff-scroller        la zone qui défile, avec le document
+//     nav.diff-ribbon          le ruban de repères, juste à droite de l'ascenseur
 
 import type { NetDiff } from '../engine';
 import './diff-view.css';
 import { displayItems } from './display-items';
-import { renderSideBySide, type Fold } from './side-by-side';
+import { Ribbon } from './ribbon';
+import { ROW_HEIGHT, renderSideBySide } from './side-by-side';
+import { markerTitle } from './texts';
 
 export interface DiffViewOptions {
   /** Zones inchangées toutes dépliées dès l'affichage (« Tout déplier »). */
@@ -26,10 +31,46 @@ export interface DiffView {
 }
 
 export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options: DiffViewOptions = {}): DiffView {
-  const { root, differences, folds } = renderSideBySide(netDiff, displayItems(netDiff));
+  const { root, differences, folds, layout } = renderSideBySide(netDiff, displayItems(netDiff));
+  const ribbon = new Ribbon(
+    netDiff.differences.map(({ kind }, index) => ({ className: kind, title: markerTitle(netDiff.differences, index) })),
+  );
+  const scroller = element('div', 'diff-scroller');
+  scroller.append(root);
+  const frame = element('div', 'diff-view');
+  frame.append(scroller, ribbon.element);
   const rankOf = new Map<Element, number>(differences.map((element, rank) => [element, rank]));
-  const foldOf = new Map<Element, Fold>(folds.flatMap((fold) => [[fold.bar, fold] as const, [fold.body, fold] as const]));
+  const foldOf = new Map<Element, number>(folds.flatMap((fold, index) => [[fold.bar, index] as const, [fold.body, index] as const]));
   let selection: number | null = null;
+  /** La hauteur de la piste de l'ascenseur : celle de la zone visible. */
+  let track = 0;
+
+  /** Recale le ruban sur ce qui est affiché. */
+  const placeMarkers = () =>
+    ribbon.place(track, layout.totalRows * ROW_HEIGHT, (index) => ({
+      top: layout.top(index) * ROW_HEIGHT,
+      height: layout.rows(index) * ROW_HEIGHT,
+    }));
+
+  // Un seul recalage pour tous les replis d'une même action (« Tout déplier »), avant la peinture suivante.
+  let placing = false;
+  const layoutChanged = () => {
+    if (placing) return;
+    placing = true;
+    queueMicrotask(() => {
+      placing = false;
+      placeMarkers();
+    });
+  };
+
+  /** Les seuls endroits où ce qui est affiché change de hauteur. */
+  const setFolded = (index: number, folded: boolean) => {
+    const { bar, body } = folds[index]!;
+    bar.hidden = !folded;
+    body.hidden = folded ? 'until-found' : false;
+    layout.setFolded(index, folded);
+    layoutChanged();
+  };
 
   const view: DiffView = {
     get selection() {
@@ -49,37 +90,40 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
       options.onSelect?.(selection);
     },
     setExpanded(expanded) {
-      for (const fold of folds) (expanded ? unfold : refold)(fold);
+      folds.forEach((_, index) => setFolded(index, !expanded));
     },
     destroy() {
-      root.remove();
+      resize.disconnect();
+      frame.remove();
     },
   };
 
   root.addEventListener('click', (event) => {
     const target = event.target as Element;
     const bar = target.closest('.diff-fold');
-    if (bar) return unfold(foldOf.get(bar)!);
+    if (bar) return setFolded(foldOf.get(bar)!, false);
     const difference = target.closest('.diff-difference');
     if (difference) view.select(rankOf.get(difference)!);
   });
   // Ctrl+F a trouvé du texte dans une zone repliée : le navigateur la montre, la barre disparaît.
   root.addEventListener('beforematch', (event) => {
     const fold = foldOf.get(event.target as Element);
-    if (fold) unfold(fold);
+    if (fold !== undefined) setFolded(fold, false);
   });
+  // La piste de l'ascenseur change avec la fenêtre, et quand un ascenseur horizontal apparaît.
+  const resize = new ResizeObserver(() => {
+    track = scroller.clientHeight;
+    placeMarkers();
+  });
+  resize.observe(scroller);
 
   if (options.expanded) view.setExpanded(true);
-  container.replaceChildren(root);
+  container.replaceChildren(frame);
   return view;
 }
 
-function unfold({ bar, body }: Fold): void {
-  bar.hidden = true;
-  body.hidden = false;
-}
-
-function refold({ bar, body }: Fold): void {
-  bar.hidden = false;
-  body.hidden = 'until-found';
+function element(tag: 'div', className: string): HTMLDivElement {
+  const created = document.createElement(tag);
+  created.className = className;
+  return created;
 }

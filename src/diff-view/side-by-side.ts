@@ -16,6 +16,7 @@
 
 import type { NetDiff } from '../engine';
 import type { DifferenceItem, DisplayItem, Row, UnchangedItem } from './display-items';
+import { Layout } from './layout';
 import { describeDifference, foldLabel } from './texts';
 
 /** La hauteur de toutes les rangées, en pixels : zones repliées et différences comprises. */
@@ -35,7 +36,10 @@ export interface RenderedDiff {
   readonly root: HTMLElement;
   /** L'élément de chaque différence, par rang. */
   readonly differences: readonly HTMLElement[];
+  /** Les zones repliées, dans l'ordre du document. */
   readonly folds: readonly Fold[];
+  /** Les positions verticales de ce qui est rendu, en rangées, selon les zones repliées. */
+  readonly layout: Layout;
 }
 
 export function renderSideBySide(netDiff: NetDiff, items: readonly DisplayItem[]): RenderedDiff {
@@ -58,7 +62,8 @@ export function renderSideBySide(netDiff: NetDiff, items: readonly DisplayItem[]
       appendSlices(root, item.length, (k) => rows.unchanged(item, k));
     }
   }
-  return { root, differences, folds };
+  // Une rangée par paire de lignes alignées.
+  return { root, differences, folds, layout: new Layout(items, (item) => item.rows.length) };
 }
 
 function differenceElement(netDiff: NetDiff, item: DifferenceItem, rows: RowBuilder): HTMLElement {
