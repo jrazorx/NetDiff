@@ -5,7 +5,9 @@ import { chromium, defineConfig, devices, type PlaywrightWorkerOptions } from '@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-const PORT = 4173;
+// Un port par worktree (E2E_PORT) quand plusieurs copies du dépôt lancent leurs tests en même temps :
+// sinon `reuseExistingServer` ferait tourner les tests sur le build d'une autre copie.
+const PORT = Number(process.env.E2E_PORT ?? 4173);
 
 /** Les emplacements où Playwright cherche Chrome stable pour `channel: 'chrome'`. */
 const CHROME_PATHS: Partial<Record<NodeJS.Platform, string[]>> = {
@@ -34,7 +36,7 @@ export default defineConfig({
   ],
   // Le fichier construit, servi tel quel, comme sur GitHub Pages.
   webServer: {
-    command: `npm run preview -- --port ${PORT}`,
+    command: `npm run preview -- --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
   },
