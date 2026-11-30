@@ -151,6 +151,7 @@ test.describe('coloration COBOL', () => {
     const sideBySide = {
       keyword: await styleOf(app.line('move ws-montant to ws-lib').first(), 'move'),
       removed: await styleOf(app.line('goback.'), 'goback'),
+      added: await styleOf(app.line('stop run.'), 'stop'),
     };
 
     await app.unified.click();
@@ -158,7 +159,7 @@ test.describe('coloration COBOL', () => {
     await expect(app.line('move ws-montant to ws-lib')).toHaveCount(1);
     expect(await styleOf(app.line('move ws-montant to ws-lib'), 'move')).toEqual(sideBySide.keyword);
     expect(await styleOf(app.line('goback.'), 'goback')).toEqual(sideBySide.removed);
-    expect(await styleOf(app.line('stop run.'), 'stop')).toEqual(sideBySide.keyword);
+    expect(await styleOf(app.line('stop run.'), 'stop')).toEqual(sideBySide.added);
   });
 
   test('contraste AA : chaque couleur du code atteint 4,5:1 sur le panneau et sur les fonds des différences, survolés et sélectionnés', async ({

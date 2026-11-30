@@ -118,6 +118,70 @@
   background-color: var(--kind-bg);
 }
 
+/* Dans une modification appariée, une ligne sans vis-à-vis garde la couleur de l'ajout ou de la suppression. */
+.diff-difference .diff-row.unpaired > .code.base:not(.filler) {
+  background-color: var(--deletion-bg);
+}
+
+.diff-difference .diff-row.unpaired > .code.after:not(.filler) {
+  background-color: var(--addition-bg);
+}
+
+/* Les mots changés d'une paire de lignes : retirés en rouge dans la base, ajoutés en vert dans l'Après,
+   sans soulignement ni barré. Le thème sombre les écrit en blanc, coloration comprise. */
+.diff-row > .code del,
+.diff-row > .code ins {
+  color: var(--word-text);
+  text-decoration: none;
+  background: var(--word-removed);
+  border-radius: 2px;
+}
+
+.diff-row > .code ins {
+  background: var(--word-added);
+}
+
+.diff-row > .code del > span,
+.diff-row > .code ins > span {
+  color: inherit;
+}
+
+/* Le mot survolé et son vis-à-vis de l'autre côté s'éclaircissent et s'encadrent ; le texte ne change pas. */
+.diff-row > .code del.hovered {
+  background: var(--word-removed-hover);
+  outline: 1px solid var(--word-ring);
+}
+
+.diff-row > .code ins.hovered {
+  background: var(--word-added-hover);
+  outline: 1px solid var(--word-ring);
+}
+
+/* Un trait pointillé, dans le cadre de chaque côté, sépare les lignes modifiées des lignes ajoutées ou
+   supprimées. Posé par-dessus la rangée, il ne change pas sa hauteur. */
+.diff-row.cut {
+  position: relative;
+}
+
+.diff-row.cut::before,
+.diff-row.cut::after {
+  position: absolute;
+  top: 0;
+  z-index: 2;
+  width: var(--side);
+  pointer-events: none;
+  content: '';
+  border-top: 1px dashed var(--kind);
+}
+
+.diff-row.cut::before {
+  left: var(--margin);
+}
+
+.diff-row.cut::after {
+  left: calc(var(--margin) + var(--side) + var(--gutter));
+}
+
 /* Les cadres sont des pseudo-éléments au-dessus des cellules : une outline serait masquée par elles. */
 .diff-difference::before,
 .diff-difference::after {

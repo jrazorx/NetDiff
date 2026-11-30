@@ -23,6 +23,13 @@
   --selection-wash: rgba(255, 255, 255, 0.045);
   --hover-row: rgba(255, 255, 255, 0.05);
   --hover-wash: rgba(255, 255, 255, 0.03);
+  /* Mots retirés et ajoutés dans une paire de lignes, en texte blanc ; plus clairs et encadrés au survol. */
+  --word-removed: #a23542;
+  --word-added: #2a7a47;
+  --word-removed-hover: #b33b49;
+  --word-added-hover: #2f8550;
+  --word-text: #fff;
+  --word-ring: rgba(255, 255, 255, 0.85);
   --filler-a: #1c1f25;
   --filler-b: #23272e;
   --guide: rgba(255, 255, 255, 0.07);

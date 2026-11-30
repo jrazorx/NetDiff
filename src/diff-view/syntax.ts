@@ -7,6 +7,7 @@
 // couleur (un commentaire, `END-IF`) n'a donc aucun `<span>` : sa classe est posée sur la cellule.
 
 import { TOKEN_KINDS, type SourceTokens, type TokenKind } from '../cobol-lexer';
+import type { ChangedWords } from '../engine';
 
 /** La classe de chaque catégorie colorée ; les autres (noms, séparateurs, blancs, indicateur) gardent la couleur du code. */
 const CLASS_OF_KIND: Partial<Record<TokenKind, string>> = {
@@ -31,8 +32,19 @@ const CLASS_OF_CODE: readonly (string | null)[] = TOKEN_KINDS.map((kind) =>
 const WHITESPACE = TOKEN_KINDS.indexOf('whitespace');
 const INDICATOR = TOKEN_KINDS.indexOf('indicator');
 
-/** Écrit dans `cell` les colonnes 7 à 72 de la ligne `index`, colorées d'après ses jetons. */
-export function fillCode(cell: Element, line: string, tokens: SourceTokens, index: number): void {
+/**
+ * Les mots changés d'une ligne appariée : `<del>` dans la ligne de la base, `<ins>` dans celle de l'Après.
+ * Chacun porte sa paire (`data-pair`, la ligne de la base) et son groupe (`data-group`) : son vis-à-vis de
+ * l'autre ligne a les mêmes.
+ */
+export interface WordMarks {
+  readonly words: readonly ChangedWords[];
+  readonly tag: 'del' | 'ins';
+  readonly pair: number;
+}
+
+/** Écrit dans `cell` les colonnes 7 à 72 de la ligne `index`, colorées d'après ses jetons, et ses mots changés. */
+export function fillCode(cell: Element, line: string, tokens: SourceTokens, index: number, marks?: WordMarks): void {
   const first = tokens.lineStarts[index]!;
   const last = tokens.lineStarts[index + 1]!;
   // Des suites [début, fin, classe] de jetons de même couleur.
@@ -60,23 +72,51 @@ export function fillCode(cell: Element, line: string, tokens: SourceTokens, inde
     if (leading >= 0) cell.textContent = line.slice(leading, visibleEnd);
     return;
   }
-  if (runs.length === 3) {
+  const words = marks?.words ?? [];
+  const single = runs.length === 3;
+  if (single && runs[2]) cell.classList.add(runs[2] as string);
+  if (single && words.length === 0) {
     cell.textContent = line.slice(runs[0] as number, runs[1] as number);
-    if (runs[2]) cell.classList.add(runs[2] as string);
     return;
   }
+  // Les suites de même couleur, coupées aux bords des mots changés, qui les regroupent.
   const nodes: (Node | string)[] = [];
+  let w = 0;
+  // L'élément du mot changé `w`, une fois créé.
+  let mark: HTMLElement | null = null;
+  let markedWord = -1;
   for (let r = 0; r < runs.length; r += 3) {
-    const text = line.slice(runs[r] as number, runs[r + 1] as number);
-    const className = runs[r + 2] as string;
-    if (!className) {
-      nodes.push(text);
-      continue;
+    const className = single ? '' : (runs[r + 2] as string);
+    const end = runs[r + 1] as number;
+    for (let start = runs[r] as number; start < end; ) {
+      while (w < words.length && words[w]!.end <= start) w++;
+      const word = words[w];
+      const inWord = word !== undefined && word.start <= start;
+      const stop = word === undefined ? end : Math.min(end, inWord ? word.end : word.start);
+      const piece = coloured(line.slice(start, stop), className);
+      if (!inWord) {
+        nodes.push(piece);
+      } else {
+        if (markedWord !== w) {
+          mark = document.createElement(marks!.tag);
+          mark.dataset.pair = String(marks!.pair);
+          mark.dataset.group = String(word.group);
+          nodes.push(mark);
+          markedWord = w;
+        }
+        mark!.append(piece);
+      }
+      start = stop;
     }
-    const span = document.createElement('span');
-    span.className = className;
-    span.textContent = text;
-    nodes.push(span);
   }
   cell.append(...nodes);
+}
+
+/** Un morceau de texte de la couleur de sa catégorie : un nœud texte pour la couleur du code, un `<span>` sinon. */
+function coloured(text: string, className: string): Node | string {
+  if (!className) return text;
+  const span = document.createElement('span');
+  span.className = className;
+  span.textContent = text;
+  return span;
 }

@@ -53,7 +53,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
   const scroller = element('div', 'diff-scroller');
   scroller.append(root);
   const ribbon = new Ribbon(
-    netDiff.differences.map(({ kind }, index) => ({ className: kind, title: markerTitle(netDiff.differences, index) })),
+    netDiff.differences.map(({ kind }, index) => ({ className: kind, title: markerTitle(netDiff, index) })),
     (index) => pick(index),
     (fraction) => jump(fraction),
   );
@@ -168,6 +168,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
       const top = layout.locate(scroller.scrollTop / ROW_HEIGHT);
       viewKind = next;
       hover(null);
+      hoverWord(null);
       ({ root, differences, folds, layout } = RENDERERS[viewKind](netDiff, displayItems(netDiff, viewKind)));
       indexElements();
       scroller.replaceChildren(root);
@@ -193,9 +194,31 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     hovered = rank;
     if (hovered !== null) ribbon.setHovered(hovered, true);
   }
+  // Le mot changé survolé s'encadre, avec son vis-à-vis de l'autre ligne de sa paire : même paire, même groupe.
+  let hoveredWord: Element | null = null;
+  let framedWords: Element[] = [];
+  function hoverWord(target: Element | null) {
+    const word = target?.closest('del, ins') ?? null;
+    if (word === hoveredWord) return;
+    for (const framed of framedWords) framed.classList.remove('hovered');
+    hoveredWord = word;
+    const pair = (word as HTMLElement | null)?.dataset.pair;
+    const group = (word as HTMLElement | null)?.dataset.group;
+    framedWords = word
+      ? [...word.closest('.diff-difference')!.querySelectorAll(`[data-pair="${pair}"][data-group="${group}"]`)]
+      : [];
+    for (const framed of framedWords) framed.classList.add('hovered');
+  }
+
   // Sur la zone qui défile plutôt que sur le document : elle reste la même d'une vue à l'autre.
-  scroller.addEventListener('mouseover', (event) => hover(event.target as Element));
-  scroller.addEventListener('mouseleave', () => hover(null));
+  scroller.addEventListener('mouseover', (event) => {
+    hover(event.target as Element);
+    hoverWord(event.target as Element);
+  });
+  scroller.addEventListener('mouseleave', () => {
+    hover(null);
+    hoverWord(null);
+  });
 
   scroller.addEventListener('click', (event) => {
     const target = event.target as Element;

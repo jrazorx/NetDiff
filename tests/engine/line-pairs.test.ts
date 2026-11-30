@@ -1,28 +1,19 @@
 // L'appariement des lignes dans une différence et le surlignage par mots entiers (ADR-0005) : les cas du
-// prototype d'affichage, réécrits en tests du moteur. COBOL synthétique uniquement : le programme
-// fictif PGMFACT1 du prototype, en minuscules comme le code que montre le comparateur RDz.
+// prototype d'affichage, réécrits en tests du moteur. COBOL synthétique uniquement.
 
 import { describe, expect, test } from 'vitest';
 import { computeNetDiff, type NetDiff } from '../../src/engine/index.ts';
 import { text } from '../cobol/pgm0.ts';
-
-/** Une ligne écrite à partir de la colonne 7 (indicateur), colonnes 1-6 à blanc. */
-const cobol = (line: string) => `      ${line}`;
-
-/** Le contexte inchangé autour du bloc changé : des lignes toutes distinctes, pour que le diff isole le bloc. */
-const HEAD = [' procedure division.', ' p0100-debut.', '     perform p0120-calcul-ht', '     .'];
-const TAIL = ['     write enreg-edition from ws-ligne-edition', '     .', ' p0990-fin.', '     goback', '     .'];
+import { pgmfact1, pgmfact1Lines } from '../cobol/pgmfact1.ts';
 
 /** Le diff net d'un change set qui remplace les lignes `removed` par les lignes `added`, au milieu de PGMFACT1. */
 function netDiffOf(removed: readonly string[], added: readonly string[]): NetDiff {
-  return netDiffOfLines(removed.map(cobol), added.map(cobol));
+  return computeNetDiff({ changeSets: [{ before: pgmfact1(removed), after: pgmfact1(added) }] });
 }
 
 /** Le même, avec des lignes entières, colonnes 1-6 comprises. */
 function netDiffOfLines(removed: readonly string[], added: readonly string[]): NetDiff {
-  const before = [...HEAD.map(cobol), ...removed, ...TAIL.map(cobol)];
-  const after = [...HEAD.map(cobol), ...added, ...TAIL.map(cobol)];
-  return computeNetDiff({ changeSets: [{ before: text(before), after: text(after) }] });
+  return computeNetDiff({ changeSets: [{ before: text(pgmfact1Lines(removed)), after: text(pgmfact1Lines(added)) }] });
 }
 
 /** Le texte d'une ligne dans ses colonnes 7 à 72, sans blancs autour. */
