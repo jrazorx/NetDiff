@@ -44,9 +44,11 @@ const ONE_AND_THREE = text(
  */
 async function ribbonMismatches(page: Page): Promise<string[]> {
   return page.evaluate(() => {
-    const ribbon = document.querySelector('nav[aria-label="Ruban de repères"]')!;
-    const markers = [...ribbon.querySelectorAll('button[title^="Différence "]')];
+    const ribbon = document.querySelector('nav[aria-label="Ruban de repères"]');
     const differences = [...document.querySelectorAll('[role=group][aria-label^="Différence "]')];
+    // Tant que le Worker n'a pas répondu, une chaîne incomplète n'a pas encore de diff net.
+    if (!ribbon || differences.length === 0) return ['pas encore de diff net'];
+    const markers = [...ribbon.querySelectorAll('button[title^="Différence "]')];
     let scroller = differences[0]!.parentElement!;
     while (getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement!;
     const track = scroller.getBoundingClientRect();

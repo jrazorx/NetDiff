@@ -1,16 +1,22 @@
 // Module « moteur du diff net » : TypeScript pur, sans DOM, exécuté dans le Worker.
 // C'est le point de test 1 de la spec : on l'appelle directement sous Node avec Vitest.
 
-import { lexSource, type SourceTokens } from '../cobol-lexer';
-import { diffLines } from './line-diff';
+import type { SourceTokens } from '../cobol-lexer';
 
-/** Un change set, connu par ses états complets Avant et Après, tels que les montre le comparateur RDz. */
+/**
+ * Un change set, connu par ses états complets Avant et Après, tels que les montre le comparateur RDz.
+ * Un texte absent n'est pas encore collé ; une chaîne vide est un texte vide (un Avant 1 vide est
+ * accepté : la source est créée par le Work Item).
+ */
 export interface ChangeSet {
-  readonly before: string;
-  readonly after: string;
+  readonly before?: string | undefined;
+  readonly after?: string | undefined;
 }
 
-/** La chaîne d'une source : ses change sets, dans l'ordre chronologique. */
+/**
+ * La chaîne d'une source : ses change sets, dans l'ordre chronologique. Elle peut être incomplète : le
+ * diff net s'arrête alors au dernier change set complet qui précède le premier texte manquant.
+ */
 export interface Chain {
   readonly changeSets: readonly ChangeSet[];
 }
@@ -36,7 +42,10 @@ export interface NetDiff {
    * de ligne : la ligne d'indice i est la ligne i + 1 du texte, son vrai numéro.
    */
   readonly reconstructedBase: readonly string[];
-  /** Les lignes de l'Après du dernier change set, telles que collées, sans fin de ligne. */
+  /**
+   * Les lignes de l'Après du dernier change set (du dernier change set complet si la chaîne est
+   * incomplète), telles que collées, sans fin de ligne.
+   */
   readonly after: readonly string[];
   /**
    * Les différences du diff ligne à ligne (histogram, compaction), calculé sur la clé de chaque ligne :
@@ -44,32 +53,72 @@ export interface NetDiff {
    */
   readonly differences: readonly Difference[];
   /**
+   * Les écarts tiers de la chaîne : celui d'indice i suit le change set i + 1. Un écart dont l'Après ou
+   * l'Avant suivant n'est pas encore collé vaut null.
+   */
+  readonly thirdPartyGaps: readonly (ThirdPartyGap | null)[];
+  /** Les alertes sur la chaîne, dans l'ordre de la chaîne. */
+  readonly alerts: readonly Alert[];
+  /** La note de chaîne incomplète, null si la chaîne est complète. */
+  readonly incomplete: IncompleteChain | null;
+  /**
    * Les jetons de coloration de chaque ligne affichée, des deux côtés (analyseur lexical COBOL). Chaque côté
    * est analysé sur son propre texte : ses lignes `D` sont du code seulement s'il a la clause `WITH DEBUGGING MODE`.
    */
   readonly tokens: { readonly reconstructedBase: SourceTokens; readonly after: SourceTokens };
 }
 
+/** Une chaîne incomplète : un change set auquel il manque un texte, le plus souvent son Après. */
+export interface IncompleteChain {
+  /** Le premier change set incomplet, à partir de 1. */
+  readonly changeSet: number;
+  /** Le change set dont l'Après termine le diff net, 0 s'il n'y a pas encore de diff net. */
+  readonly lastCompleteChangeSet: number;
+  /** « Change set 3 incomplet : ce diff net s'arrête à l'Après 2 ». */
+  readonly message: string;
+}
+
+/** Un écart tiers : les modifications apparues entre l'Après d'un change set et l'Avant du suivant. */
+export interface ThirdPartyGap {
+  /** Le change set dont l'Après ouvre l'écart, à partir de 1 ; l'écart va jusqu'à l'Avant du change set suivant. */
+  readonly afterChangeSet: number;
+  /** Les lignes ajoutées et supprimées par l'écart, d'après son diff. */
+  readonly added: number;
+  readonly removed: number;
+  /** Vrai si l'écart est vide : les deux change sets sont connectés. */
+  readonly connected: boolean;
+  /** Le résumé de l'écart pour son badge : « +12 / −3 », ou « connectés » s'il est vide. */
+  readonly summary: string;
+  /**
+   * Le diff de l'écart, en lignes de l'Après du change set (côté `base`) et de l'Avant du suivant (côté
+   * `after`), ces textes étant découpés par `splitLines`.
+   */
+  readonly differences: readonly Difference[];
+}
+
+/** Une alerte non bloquante sur la chaîne d'une source. */
+export type Alert = MovedWorkItemCodeAlert;
+
 /**
- * Le diff net d'une source. Pour l'instant, seul le premier change set de la chaîne compte :
- * la base reconstituée est son Avant, comparé à son Après. L'attribution des lignes sur toute
- * la chaîne (ADR-0003) viendra s'insérer ici, sans changer cette interface.
+ * Un écart tiers a supprimé des lignes du Work Item et réinséré à l'identique ailleurs : « code du
+ * Work Item déplacé par un tiers ». Les lignes qui n'apparaissent qu'une fois dans la source restent
+ * attribuées au Work Item ; les autres deviennent du contexte tiers.
  */
-export function computeNetDiff(chain: Chain): NetDiff {
-  const changeSet = chain.changeSets[0];
-  if (!changeSet) return { reconstructedBase: [], after: [], differences: [], tokens: tokensOf([], []) };
-  const reconstructedBase = splitLines(changeSet.before);
-  const after = splitLines(changeSet.after);
-  return { reconstructedBase, after, differences: diffLines(reconstructedBase, after), tokens: tokensOf(reconstructedBase, after) };
+export interface MovedWorkItemCodeAlert {
+  readonly kind: 'moved-work-item-code';
+  /** L'écart tiers en cause, numéroté comme le change set qui le précède (à partir de 1). */
+  readonly gap: number;
+  /** Les lignes du Work Item déplacées. */
+  readonly lines: number;
+  /** Celles qui restent attribuées au Work Item. */
+  readonly reattributed: number;
+  readonly message: string;
 }
 
-/** Les jetons de coloration des deux côtés affichés. */
-function tokensOf(reconstructedBase: readonly string[], after: readonly string[]): NetDiff['tokens'] {
-  return { reconstructedBase: lexSource(reconstructedBase), after: lexSource(after) };
-}
-
-function splitLines(text: string): string[] {
-  const lines = text.split(/\r?\n/);
-  if (lines.at(-1) === '') lines.pop();
-  return lines;
-}
+/**
+ * `computeNetDiff` : le diff net d'une source, c'est-à-dire la base reconstituée, l'Après du dernier
+ * change set et le diff ligne à ligne de l'une vers l'autre, avec les écarts tiers, les alertes et la
+ * note de chaîne incomplète. `splitLines` : le découpage d'un texte collé en lignes, auquel renvoient
+ * les plages de lignes du résultat.
+ */
+export { computeNetDiff, splitLines } from './chain';

@@ -28,7 +28,8 @@ test('une source de 45 000 lignes s’affiche puis défile sans à-coups, repli�
   const changeSet = syntheticChangeSet(45_000, 37);
   await app.open();
   await app.paste(app.before, changeSet.before);
-  await expect(app.difference(1)).toBeAttached({ timeout: 30_000 });
+  // Sans Après, la chaîne est incomplète : le Worker répond sans diff net.
+  await expect(app.diff).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
 
   const display = await pasteAndWait(app.after, changeSet.after);
   const folded = await scroll(page);
