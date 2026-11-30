@@ -322,3 +322,77 @@ describe('K. cinq change sets', () => {
     expect(changes(result)).toEqual(['-ADD 1 TO WS-CPT', '+ADD 6 TO WS-CPT']);
   });
 });
+
+describe('R10 : une ligne tierce écrite sur du code du Work Item, puis remplacée par lui, ne revient pas dans la base', () => {
+  /** PGM0 avec `MOVE n TO WS-X` après MOVE ZERO TO WS-CPT. */
+  const withMove = (n: number) => inserted(PGM0_LINES, 10, zoneB(`MOVE ${n} TO WS-X`));
+
+  test('K3 : dans un ping-pong sur une même ligne, la base ne garde que la dernière version tierce', () => {
+    // Le Work Item ajoute MOVE 1 ; chaque écart tiers i la change en MOVE 2i, chaque change set i + 1 en MOVE 2i + 1.
+    const states = Array.from({ length: 10 }, (_, k) => (k === 0 ? PGM0_LINES : withMove(k)));
+
+    const result = computeNetDiff(chainOf(...states));
+
+    expect(result.reconstructedBase).toEqual(withMove(8));
+    expect(changes(result)).toEqual(['-MOVE 8 TO WS-X', '+MOVE 9 TO WS-X']);
+  });
+
+  test('K1 : interactions croisées sur cinq change sets, sans la version tierce que le Work Item a remplacée', () => {
+    const after1 = [...inserted(PGM0_LINES, 4, zoneB('PERFORM 3000-CONTROLER')), ...PARA_3000];
+    const before2 = after1.map((line) => line.replace("'E002'", "'E099'"));
+    const after2 = inserted(after1, 28, nested('MOVE WS-MONTANT TO WS-LIB'));
+    const after3 = inserted(after2, 11, zoneB('MOVE ZERO TO WS-TOTAL'));
+    const before4 = replaced(replaced(after3, 11), 22, zoneB('DISPLAY WS-ERR UPON CONSOLE'));
+    const after4 = inserted(before4, 11, zoneB('INITIALIZE WS-TOTAL'));
+    const before5 = [...after4, ...TRACER];
+    const after5 = replaced(before5, 5);
+
+    const result = computeNetDiff(chainOf(PGM0_LINES, after1, before2, after2, after2, after3, before4, after4, before5, after5));
+
+    expect(result.reconstructedBase).toEqual([...replaced(PGM0_LINES, 21, zoneB('DISPLAY WS-ERR UPON CONSOLE')), ...TRACER]);
+    const removed = changes(result).filter((line) => line.startsWith('-'));
+    const added = changes(result).filter((line) => line.startsWith('+'));
+    expect(removed).toEqual(['-GOBACK']);
+    expect(added.toSorted()).toEqual(
+      [
+        '+PERFORM 3000-CONTROLER',
+        '+INITIALIZE WS-TOTAL',
+        '+*',
+        '+3000-CONTROLER.',
+        '+IF WS-MONTANT < ZERO',
+        "+MOVE 'E002' TO WS-ERR",
+        '+MOVE WS-MONTANT TO WS-LIB',
+        '+PERFORM 9000-ERREUR',
+        '+END-IF',
+        '+.',
+      ].toSorted(),
+    );
+  });
+
+  test('la version tierce remplacée par le dernier change set reste dans la base, en suppression', () => {
+    const result = computeNetDiff(chainOf(PGM0_LINES, withMove(1), withMove(2), withMove(3)));
+
+    expect(changes(result)).toEqual(['-MOVE 2 TO WS-X', '+MOVE 3 TO WS-X']);
+  });
+
+  test('des change sets connectés en fin de chaîne comptent comme le dernier : collés en une seule paire, le diff net est le même', () => {
+    const last = stopRun(withMove(3));
+
+    const separate = computeNetDiff(chainOf(PGM0_LINES, withMove(1), withMove(2), withMove(3), withMove(3), last));
+    const merged = computeNetDiff(chainOf(PGM0_LINES, withMove(1), withMove(2), last));
+
+    expect(changes(separate)).toEqual(['-GOBACK', '+STOP RUN', '-MOVE 2 TO WS-X', '+MOVE 3 TO WS-X']);
+    expect(separate.reconstructedBase).toEqual(merged.reconstructedBase);
+    expect(separate.differences).toEqual(merged.differences);
+  });
+
+  test('un change set vide ajouté en fin de chaîne ne change rien', () => {
+    const states = [PGM0_LINES, withMove(1), withMove(2), withMove(3)];
+
+    const withEmpty = computeNetDiff(chainOf(...states, withMove(3), withMove(3)));
+    const without = computeNetDiff(chainOf(...states));
+
+    expect(withEmpty.reconstructedBase).toEqual(without.reconstructedBase);
+    expect(withEmpty.differences).toEqual(without.differences);
+  });
+});

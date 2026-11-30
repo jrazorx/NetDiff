@@ -59,6 +59,11 @@ export class Weave {
   readonly #bornIn = new Column();
   /** La modification où la ligne est morte, -1 si elle est vivante. */
   readonly #killedIn = new Column();
+  /**
+   * 1 pour une ligne tierce écrite sur du code du Work Item : née d'une modification d'écart tiers
+   * qui supprime au moins une ligne du Work Item.
+   */
+  readonly #overWorkItem = new Column();
   /** Le texte de la ligne, tel que collé, dans le dernier état où on l'a suivie. */
   readonly #raw: string[] = [];
   #hunkCount = 0;
@@ -73,7 +78,7 @@ export class Weave {
   /** Le weave d'Avant 1 : ses lignes, toutes d'origine Avant 1. */
   constructor(ids: Int32Array, lines: readonly string[]) {
     this.#order = new Int32Array(ids.length);
-    for (let j = 0; j < ids.length; j++) this.#order[j] = this.#addLine(ids[j]!, BEFORE_1, -1, lines[j]!);
+    for (let j = 0; j < ids.length; j++) this.#order[j] = this.#addLine(ids[j]!, BEFORE_1, -1, 0, lines[j]!);
     this.#alive = this.#order.slice();
   }
 
@@ -111,6 +116,10 @@ export class Weave {
     return this.#killedIn.data[line]!;
   }
 
+  isOverWorkItem(line: number): boolean {
+    return this.#overWorkItem.data[line] === 1;
+  }
+
   rawOf(line: number): string {
     return this.#raw[line]!;
   }
@@ -124,6 +133,7 @@ export class Weave {
     const { removed, added } = changes;
     const current = this.#alive;
     const next = new Int32Array(added.length);
+    const gap = !isWorkItem(transition);
     // Les insertions, par triplets : la ligne avant laquelle insérer (-1 en fin de weave), la première
     // ligne insérée et leur nombre. Les lignes insérées par une modification sont consécutives.
     const insertions: number[] = [];
@@ -140,13 +150,17 @@ export class Weave {
         continue;
       }
       const hunk = this.#hunkCount++;
+      let overWorkItem = 0;
       for (; i < removed.length && removed[i]; i++) {
         const line = current[i]!;
         this.#killer.data[line] = transition;
         this.#killedIn.data[line] = hunk;
+        if (gap && isWorkItem(this.originOf(line))) overWorkItem = 1;
       }
       const first = this.#key.length;
-      for (; j < added.length && added[j]; j++) next[j] = this.#addLine(nextIds[j]!, transition, hunk, nextLines[j]!);
+      for (; j < added.length && added[j]; j++) {
+        next[j] = this.#addLine(nextIds[j]!, transition, hunk, overWorkItem, nextLines[j]!);
+      }
       const count = this.#key.length - first;
       if (count > 0) insertions.push(i < current.length ? current[i]! : -1, first, count);
     }
@@ -155,13 +169,14 @@ export class Weave {
     this.#alive = next;
   }
 
-  #addLine(key: number, origin: number, bornIn: number, raw: string): number {
+  #addLine(key: number, origin: number, bornIn: number, overWorkItem: number, raw: string): number {
     const line = this.#key.length;
     this.#key.push(key);
     this.#origin.push(origin);
     this.#killer.push(ALIVE);
     this.#bornIn.push(bornIn);
     this.#killedIn.push(-1);
+    this.#overWorkItem.push(overWorkItem);
     this.#raw.push(raw);
     return line;
   }
