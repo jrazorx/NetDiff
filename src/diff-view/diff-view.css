@@ -128,10 +128,9 @@
 }
 
 /* Les mots changés d'une paire de lignes : retirés en rouge dans la base, ajoutés en vert dans l'Après,
-   sans soulignement ni barré. Le thème sombre les écrit en blanc, coloration comprise. */
+   sans soulignement ni barré. */
 .diff-row > .code del,
 .diff-row > .code ins {
-  color: var(--word-text);
   text-decoration: none;
   background: var(--word-removed);
   border-radius: 2px;
@@ -141,9 +140,11 @@
   background: var(--word-added);
 }
 
-.diff-row > .code del > span,
-.diff-row > .code ins > span {
-  color: inherit;
+/* Le thème sombre les écrit en blanc, coloration comprise ; le thème clair leur garde les couleurs du
+   code (app.css ne lui donne pas de --word-text). */
+:root:not([data-theme='light']) .diff-row > .code :is(del, ins),
+:root:not([data-theme='light']) .diff-row > .code :is(del, ins) > span {
+  color: var(--word-text);
 }
 
 /* Le mot survolé et son vis-à-vis de l'autre côté s'éclaircissent et s'encadrent ; le texte ne change pas. */
@@ -155,6 +156,29 @@
 .diff-row > .code ins.hovered {
   background: var(--word-added-hover);
   outline: 1px solid var(--word-ring);
+}
+
+/* Le signe de chaque ligne d'une différence, dans les 2ch qui précèdent le code, dans les deux vues : −
+   pour une ligne de la base, + pour une ligne de l'Après. Hors du texte, il n'est ni copié avec la ligne
+   ni trouvé par Ctrl+F. */
+.diff-difference .diff-row > .code:not(.filler) {
+  position: relative;
+}
+
+.diff-difference .diff-row > .code:not(.filler)::before {
+  position: absolute;
+  left: 0.5ch;
+  font-weight: 700;
+}
+
+.diff-difference .diff-row > .code.base:not(.filler)::before {
+  color: var(--deletion-text);
+  content: '−';
+}
+
+.diff-difference .diff-row > .code.after:not(.filler)::before {
+  color: var(--addition-text);
+  content: '+';
 }
 
 /* Un trait pointillé, dans le cadre de chaque côté, sépare les lignes modifiées des lignes ajoutées ou
@@ -515,7 +539,7 @@
   position: absolute;
   left: 0.5ch;
   font-weight: 700;
-  color: var(--overlap);
+  color: var(--overlap-text);
   text-decoration: none;
   content: '×';
 }

@@ -46,6 +46,14 @@
   let notice = $state('');
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
   let view: DiffView | undefined;
+  // Le thème : sombre à chaque ouverture, comme RDz ; ni le réglage du système ni un choix mémorisé
+  // (ADR-0002) n'y changent rien.
+  let light = $state(false);
+
+  // Les couleurs des deux thèmes sont dans app.css, sous :root et :root[data-theme='light'].
+  $effect(() => {
+    document.documentElement.dataset.theme = light ? 'light' : 'dark';
+  });
 
   const source = $derived(currentSource(session));
   const current = $derived(computed.get(source.id));
@@ -194,6 +202,14 @@
        code collé (ADR-0002). Seule requête permise, sur clic explicite. -->
   <a href="./netdiff.html" download title="Télécharger NetDiff pour l'ouvrir en local, sans réseau">Version hors-ligne</a>
   <Help />
+  <button
+    type="button"
+    class="theme"
+    aria-label="Thème clair"
+    aria-pressed={light}
+    title={light ? 'Passer en thème sombre' : 'Passer en thème clair'}
+    onclick={() => (light = !light)}>{light ? '☾' : '☀'}</button
+  >
 </header>
 
 {#each session.sources as input (input.id)}
@@ -271,12 +287,15 @@
     min-height: 100vh;
   }
 
+  /* Une hauteur entière : une hauteur fractionnaire décalerait d'un demi-pixel tout ce qui suit. */
   header {
     display: flex;
     gap: 1rem;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
-    padding: 0.5rem 1rem;
+    box-sizing: border-box;
+    height: 44px;
+    padding: 0 1rem;
     border-bottom: 1px solid var(--border);
   }
 
@@ -288,6 +307,19 @@
 
   header a {
     color: var(--muted);
+  }
+
+  /* La petite icône du thème : ☀ pour passer en clair, ☾ pour revenir en sombre. */
+  .theme {
+    width: 28px;
+    height: 26px;
+    padding: 0;
+    font: 15px/1 var(--sans);
+    color: var(--text);
+    cursor: pointer;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
   }
 
   main {
@@ -322,7 +354,7 @@
 
   .alert::before {
     content: '● ';
-    color: #ff9a3c;
+    color: var(--alert);
   }
 
   .toolbar {
@@ -364,9 +396,29 @@
   }
 
   .toolbar button[aria-pressed='true'] {
-    color: #cfe0ff;
-    background: #2c3f63;
-    border-color: var(--modification);
+    color: var(--accent-text);
+    background: var(--accent-bg);
+    border-color: var(--accent);
+  }
+
+  /* Un toggle enfoncé se voit aussi sans la couleur : sa case est cochée. La coche n'entre pas dans le nom
+     du bouton (texte de remplacement vide) : aria-pressed dit déjà qu'il est enfoncé. */
+  .toolbar > button[aria-pressed]::before {
+    display: inline-block;
+    box-sizing: border-box;
+    width: 12px;
+    height: 12px;
+    margin-right: 5px;
+    font: 700 9px/9px var(--sans);
+    text-align: center;
+    vertical-align: -1px;
+    content: '';
+    border: 1.5px solid currentColor;
+    border-radius: 3px;
+  }
+
+  .toolbar > button[aria-pressed='true']::before {
+    content: '✓' / '';
   }
 
   .selection {

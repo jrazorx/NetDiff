@@ -45,28 +45,6 @@
   background-color: var(--addition-bg);
 }
 
-/* Le signe de la ligne, dans les 2ch qui précèdent le code : hors du texte, il n'est ni copié avec la
-   ligne ni trouvé par Ctrl+F. */
-.diff-doc.unified .diff-difference .diff-row > .code {
-  position: relative;
-}
-
-.diff-doc.unified .diff-difference .diff-row > .code::before {
-  position: absolute;
-  left: 0.5ch;
-  font-weight: 700;
-}
-
-.diff-doc.unified .diff-difference .diff-row > .code.base::before {
-  color: var(--deletion);
-  content: '−';
-}
-
-.diff-doc.unified .diff-difference .diff-row > .code.after::before {
-  color: var(--addition);
-  content: '+';
-}
-
 /* Un seul cadre, des numéros de ligne à la fin du code, toujours plein : il n'y a pas de côté vide.
    Pas de liaison : il n'y a rien à relier. */
 .diff-doc.unified .diff-difference::before {

@@ -10,17 +10,22 @@
   --mono: Consolas, 'Cascadia Mono', 'DejaVu Sans Mono', monospace;
   --sans: 'Segoe UI', system-ui, sans-serif;
 
-  /* Diff net : texte, numéros de ligne, types de différence (trait et fond), sélection, survol. */
+  /* Diff net : texte, numéros de ligne (4,5:1 sur une rangée survolée d'une différence sélectionnée),
+     types de différence (trait et fond), sélection, survol. */
   --code-text: #dde1e8;
-  --line-number: #8c95a5;
+  --line-number: #9aa3b2;
   --addition: #4cc276;
   --addition-bg: #16301f;
   --deletion: #f2707a;
   --deletion-bg: #3b1c21;
   --modification: #6ea8ff;
   --modification-bg: #1a2a45;
+  /* Les signes − et + d'une ligne de différence : 4,5:1 sur tous les fonds du diff, survolés et
+     sélectionnés (le trait de la suppression n'y suffit pas). */
+  --deletion-text: #ff8f97;
+  --addition-text: #4cc276;
   /* Chevauchements : marqueur et repère (--overlap, avec sa lettre en --overlap-ink), bandeau (--overlap-bg,
-     texte en --overlap-text, survolé en --overlap-bg-hover). */
+     texte et signe × en --overlap-text, survolé en --overlap-bg-hover). */
   --overlap: #ff9a3c;
   --overlap-ink: #1d1000;
   --overlap-bg: #3a2614;
@@ -30,11 +35,12 @@
   --selection-wash: rgba(255, 255, 255, 0.045);
   --hover-row: rgba(255, 255, 255, 0.05);
   --hover-wash: rgba(255, 255, 255, 0.03);
-  /* Mots retirés et ajoutés dans une paire de lignes, en texte blanc ; plus clairs et encadrés au survol. */
+  /* Mots retirés et ajoutés dans une paire de lignes, en texte blanc ; plus clairs et encadrés au survol
+     (le vert survolé tient 4,5:1 sous le voile de la sélection). */
   --word-removed: #a23542;
   --word-added: #2a7a47;
   --word-removed-hover: #b33b49;
-  --word-added-hover: #2f8550;
+  --word-added-hover: #2b7e4b;
   --word-text: #fff;
   --word-ring: rgba(255, 255, 255, 0.85);
   --filler-a: #1c1f25;
@@ -72,6 +78,69 @@
   --alert: var(--overlap);
   --alert-ink: var(--overlap-ink);
   --backdrop: rgba(0, 0, 0, 0.6);
+}
+
+/* Thème clair, choisi par l'icône de l'en-tête : jamais d'après le réglage du système (pas de
+   prefers-color-scheme), jamais mémorisé. Mêmes variables que le sombre, palette de la spec. */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #eef0f3;
+  --panel: #ffffff;
+  --panel-2: #f6f7f9;
+  --border: #d5d9e0;
+  --text: #1b2230;
+  --muted: #586172;
+
+  --code-text: #1f2633;
+  --line-number: #5f6878;
+  --addition: #18793e;
+  --addition-bg: #e1f5e6;
+  --deletion: #bf2930;
+  --deletion-bg: #fde7e7;
+  --modification: #2462d8;
+  --modification-bg: #e4edfc;
+  --deletion-text: #a8222b;
+  --addition-text: #116633;
+  --overlap: #c25700;
+  --overlap-ink: #ffffff;
+  --overlap-bg: #fff0e0;
+  --overlap-bg-hover: #ffe4c7;
+  --overlap-text: #7a3d00;
+  --selection: #1b2230;
+  --selection-wash: rgba(0, 0, 0, 0.035);
+  --hover-row: rgba(0, 0, 0, 0.045);
+  --hover-wash: rgba(0, 0, 0, 0.035);
+  /* Les mots changés gardent les couleurs du code : pas de --word-text (diff-view.css). */
+  --word-removed: #fbd0d0;
+  --word-added: #b4e8c2;
+  --word-removed-hover: #fde0e0;
+  --word-added-hover: #c6efd1;
+  --word-ring: rgba(0, 0, 0, 0.6);
+  --filler-a: #f4f5f7;
+  --filler-b: #e9ebef;
+  --guide: rgba(0, 0, 0, 0.07);
+  --guide-72: rgba(0, 0, 0, 0.17);
+  /* Coloration COBOL du prototype d'affichage ; commentaires et variables hôtes assombris pour tenir
+     4,5:1 sur les mots changés d'une différence sélectionnée. */
+  --syntax-keyword: #1c45ad;
+  --syntax-string: #993611;
+  --syntax-number: #04665f;
+  --syntax-level: #734a00;
+  --syntax-name: #7a3d00;
+  --syntax-comment: #4f5a47;
+  --syntax-copy-tag: #8a1f86;
+  --syntax-pseudo-text: #76289b;
+  --syntax-directive: #5d2f9e;
+  --syntax-host-variable: #276310;
+  --scrollbar-thumb: #7a8394;
+  --scrollbar-thumb-hover: #5f6878;
+
+  --accent-bg: #e3ecff;
+  --accent-wash: rgba(36, 98, 216, 0.06);
+  --accent-text: #1c45ad;
+  --zone-border: #7d8696;
+  --ok-border: #9fd3ae;
+  --backdrop: rgba(0, 0, 0, 0.4);
 }
 
 body {

@@ -207,8 +207,8 @@ test.describe('sélection', () => {
     await app.open();
     await app.pasteChangeSet(PGM0, E010);
     const cell = (await app.line("MOVE 'E001' TO WS-ERR").boundingBox())!;
-    // Dans la marge du code, avant le texte.
-    const point = [cell.x + 4, cell.y + 10] as const;
+    // Dans la marge du code, au-dessus du signe − ou + de la ligne.
+    const point = [cell.x + 4, cell.y + 3] as const;
     expect(await colorAt(page, ...point)).toEqual(rgb('#1a2a45'));
 
     await app.line("MOVE 'E010' TO WS-ERR").click();
@@ -314,12 +314,12 @@ test.describe('survol', () => {
     await app.pasteChangeSet(PGM0, E010);
     const lines = [app.line("MOVE 'E001' TO WS-ERR"), app.line("MOVE 'E010' TO WS-ERR")];
     const textColors = () => Promise.all(lines.map((line) => line.evaluate((e) => getComputedStyle(e).color)));
-    // Dans la marge du code, avant le texte.
+    // Dans la marge du code, au-dessus du signe − ou + de la ligne.
     const backgrounds = () =>
       Promise.all(
         lines.map(async (line) => {
           const box = (await line.boundingBox())!;
-          return colorAt(page, box.x + 4, box.y + 10);
+          return colorAt(page, box.x + 4, box.y + 3);
         }),
       );
     const textBefore = await textColors();

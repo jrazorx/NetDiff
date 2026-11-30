@@ -164,7 +164,7 @@ test.describe('côte à côte', () => {
     await thirty.hover();
 
     expect(await look(thirty)).toEqual({ outline: ring, background: cssColor('#b33b49'), color: cssColor('#ffffff') });
-    expect(await look(fortyFive)).toEqual({ outline: ring, background: cssColor('#2f8550'), color: cssColor('#ffffff') });
+    expect(await look(fortyFive)).toEqual({ outline: ring, background: cssColor('#2b7e4b'), color: cssColor('#ffffff') });
     expect((await look(name)).outline).toMatch(/^none/);
 
     await page.mouse.move(0, 0);
