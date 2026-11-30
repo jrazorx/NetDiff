@@ -8,6 +8,7 @@ import { lexSource } from '../cobol-lexer';
 import { KeyTable, type PreparedText } from './diff-side';
 import type { Alert, Chain, ChangeSet, IncompleteChain, NetDiff, ThirdPartyGap } from './index';
 import { diffPrepared, differencesOf, sameIds, type LineChanges } from './line-diff';
+import { linePairs, NO_TOGGLES } from './line-pairs';
 import { ALIVE, BEFORE_1, changeSetOf, isWorkItem, Weave } from './weave';
 
 export function computeNetDiff(chain: Chain): NetDiff {
@@ -21,14 +22,24 @@ export function computeNetDiff(chain: Chain): NetDiff {
   for (let gap = Math.max(complete, 1); gap < changeSets.length; gap++) {
     thirdPartyGaps.push(gapOutsideNetDiff(gap, changeSets[gap - 1]!.after, changeSets[gap]!.before, table, net));
   }
+  const reconstructedBase = net?.reconstructedBase ?? [];
+  const after = net?.after ?? [];
+  const differences = net?.differences ?? [];
+  const tokens = tokensOf(reconstructedBase, after);
   return {
-    reconstructedBase: net?.reconstructedBase ?? [],
-    after: net?.after ?? [],
-    differences: net?.differences ?? [],
+    reconstructedBase,
+    after,
+    differences,
     thirdPartyGaps,
     alerts: net?.alerts ?? [],
     incomplete: complete < changeSets.length ? incompleteChain(complete + 1) : null,
-    tokens: tokensOf(net?.reconstructedBase ?? [], net?.after ?? []),
+    tokens,
+    pairs: linePairs(
+      differences,
+      { lines: reconstructedBase, tokens: tokens.reconstructedBase },
+      { lines: after, tokens: tokens.after },
+      NO_TOGGLES,
+    ),
   };
 }
 

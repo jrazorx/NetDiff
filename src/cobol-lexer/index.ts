@@ -5,7 +5,8 @@
 // - `lexLine(ligne, état)` : les jetons d'une ligne et l'état suivant (`lexLineInto` les passe à une
 //   fonction au lieu de les allouer) ;
 // - `lexSource(lignes)` : les jetons de toute une source, avec les règles qui portent sur la source
-//   entière (`WITH DEBUGGING MODE`, `DECIMAL-POINT IS COMMA`), en tableaux typés ; `lineTokens` les relit.
+//   entière (`WITH DEBUGGING MODE`, `DECIMAL-POINT IS COMMA`), en tableaux typés ; `lineTokens` les relit ;
+// - `isReservedKind(catégorie)` : vrai pour les mots réservés, que l'appariement ignore.
 
 export {
   INITIAL_STATE,
@@ -19,4 +20,4 @@ export {
   type TokenSink,
 } from './lexer';
 export { lexSource } from './source';
-export { lineTokens, TOKEN_KINDS, type SourceTokens, type Token, type TokenKind } from './tokens';
+export { isReservedKind, lineTokens, TOKEN_KINDS, type SourceTokens, type Token, type TokenKind } from './tokens';

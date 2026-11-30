@@ -66,6 +66,46 @@ export interface NetDiff {
    * est analysé sur son propre texte : ses lignes `D` sont du code seulement s'il a la clause `WITH DEBUGGING MODE`.
    */
   readonly tokens: { readonly reconstructedBase: SourceTokens; readonly after: SourceTokens };
+  /**
+   * Les paires de lignes de chaque différence, par rang (ADR-0005) : dans une modification, les lignes qui se
+   * correspondent d'un côté à l'autre, dans l'ordre, avec les mots qui changent de l'une à l'autre. Aucune
+   * paire pour un ajout ou une suppression. Une modification sans paire est montrée entière, sans surlignage.
+   * L'appariement ne coupe jamais une différence : il ne change que sa présentation.
+   */
+  readonly pairs: readonly (readonly LinePair[])[];
+}
+
+/** Deux lignes qui se correspondent dans une modification, et les mots qui changent de l'une à l'autre. */
+export interface LinePair {
+  /** La ligne de la base reconstituée, en indice à partir de 0. */
+  readonly base: number;
+  /** La ligne de l'Après qui lui correspond. */
+  readonly after: number;
+  /** Les mots retirés de la ligne de la base, dans l'ordre. */
+  readonly removed: readonly ChangedWords[];
+  /** Les mots ajoutés dans la ligne de l'Après, dans l'ordre. */
+  readonly added: readonly ChangedWords[];
+}
+
+/**
+ * Des mots changés, consécutifs dans leur ligne : ses caractères `start` (inclus) à `end` (exclu), en indices
+ * de la chaîne JavaScript, comme les jetons de l'analyseur lexical. Un mot COBOL n'y est jamais coupé.
+ * Les mots retirés et les mots ajoutés d'un même groupe se remplacent l'un l'autre : ils sont entre les
+ * deux mêmes mots communs de la paire.
+ */
+export interface ChangedWords {
+  readonly start: number;
+  readonly end: number;
+  readonly group: number;
+}
+
+/**
+ * Les options de comparaison, c'est-à-dire les toggles « Ignorer les espaces » et « Ignorer la casse ».
+ * Ils n'agissent que hors des littéraux. Le surlignage des mots dans une paire les suit déjà.
+ */
+export interface ComparisonOptions {
+  readonly ignoreWhitespace: boolean;
+  readonly ignoreCase: boolean;
 }
 
 /** Une chaîne incomplète : un change set auquel il manque un texte, le plus souvent son Après. */

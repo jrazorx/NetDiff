@@ -50,6 +50,15 @@ export const TOKEN_KINDS = [
 
 export type TokenKind = (typeof TOKEN_KINDS)[number];
 
+/**
+ * Vrai pour un mot réservé, quel que soit son langage : COBOL aujourd'hui, et les mots de SQL et de CICS
+ * quand ils auront leurs catégories. Ces mots ne disent rien de ce qu'une ligne manipule : l'appariement
+ * des lignes d'une différence les ignore (ADR-0005).
+ */
+export function isReservedKind(kind: TokenKind): boolean {
+  return kind === 'keyword';
+}
+
 /** Un jeton : les caractères `start` (inclus) à `end` (exclu) de la ligne, en indices de la chaîne JavaScript. */
 export interface Token {
   readonly start: number;
