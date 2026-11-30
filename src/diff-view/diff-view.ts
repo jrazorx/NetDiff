@@ -15,10 +15,11 @@ import { step } from './navigation';
 import { Ribbon } from './ribbon';
 import { shortcut } from './shortcuts';
 import { ROW_HEIGHT, renderSideBySide, type RenderedDiff } from './side-by-side';
-import { markerTitle } from './texts';
+import { markerTitle, NET_DIFF_SIDES, type Sides } from './texts';
 import { renderUnified } from './unified';
 
 export type { ViewKind } from './display-items';
+export type { Sides } from './texts';
 
 export interface DiffViewOptions {
   /** La vue affichée : côte à côte par défaut. */
@@ -29,6 +30,8 @@ export interface DiffViewOptions {
   readonly onSelect?: (selection: number | null) => void;
   /** Un avis passager à montrer au relecteur, par exemple quand la navigation fait le tour. */
   readonly onNotice?: (message: string) => void;
+  /** Le nom des deux côtés dans les textes : la base et l'Après du diff net par défaut. */
+  readonly sides?: Sides;
 }
 
 export interface DiffView {
@@ -42,18 +45,19 @@ export interface DiffView {
   destroy(): void;
 }
 
-const RENDERERS: Record<ViewKind, (netDiff: NetDiff, items: readonly DisplayItem[]) => RenderedDiff> = {
+const RENDERERS: Record<ViewKind, (netDiff: NetDiff, items: readonly DisplayItem[], sides: Sides) => RenderedDiff> = {
   'side-by-side': renderSideBySide,
   unified: renderUnified,
 };
 
 export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options: DiffViewOptions = {}): DiffView {
   let viewKind = options.viewKind ?? 'side-by-side';
-  let { root, differences, folds, layout } = RENDERERS[viewKind](netDiff, displayItems(netDiff, viewKind));
+  const sides = options.sides ?? NET_DIFF_SIDES;
+  let { root, differences, folds, layout } = RENDERERS[viewKind](netDiff, displayItems(netDiff, viewKind), sides);
   const scroller = element('div', 'diff-scroller');
   scroller.append(root);
   const ribbon = new Ribbon(
-    netDiff.differences.map(({ kind }, index) => ({ className: kind, title: markerTitle(netDiff.differences, index) })),
+    netDiff.differences.map(({ kind }, index) => ({ className: kind, title: markerTitle(netDiff.differences, index, sides) })),
     (index) => pick(index),
     (fraction) => jump(fraction),
   );
@@ -102,10 +106,18 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
 
   const onKeyDown = (event: KeyboardEvent) => {
     const command = shortcut(event);
-    if (!command) return;
+    if (!command || !inFront()) return;
+    // Rien de sélectionné : Échap garde son effet ordinaire, fermer la fenêtre où est le diff par exemple.
+    if (command === 'deselect' && selection === null) return;
     event.preventDefault();
     if (command === 'deselect') view.select(null);
     else go(command.direction);
+  };
+
+  /** Le diff est au premier plan, et non derrière une fenêtre modale qui ne le contient pas. */
+  const inFront = () => {
+    const modal = document.querySelector('dialog:modal');
+    return !modal || modal.contains(frame);
   };
 
   /** Recale le ruban sur ce qui est affiché. */
@@ -168,7 +180,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
       const top = layout.locate(scroller.scrollTop / ROW_HEIGHT);
       viewKind = next;
       hover(null);
-      ({ root, differences, folds, layout } = RENDERERS[viewKind](netDiff, displayItems(netDiff, viewKind)));
+      ({ root, differences, folds, layout } = RENDERERS[viewKind](netDiff, displayItems(netDiff, viewKind), sides));
       indexElements();
       scroller.replaceChildren(root);
       unfolded.forEach((isUnfolded, index) => isUnfolded && setFolded(index, false));

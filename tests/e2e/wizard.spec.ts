@@ -152,3 +152,67 @@ test('on peut supprimer un change set, et « Annuler » le rétablit', async ({ 
   await expect(app.diff.getByRole('group', { name: /^Différence / })).toHaveCount(1);
   await expect(app.difference(1)).toContainText('ADD 2 TO WS-CPT');
 });
+
+test('on dépose des fichiers locaux par glisser-déposer : le navigateur les lit, rien n’est envoyé', async ({ app, page }) => {
+  await app.open();
+
+  await app.drop(app.zone, [{ name: 'PGM0-AVANT.cbl', text: PGM0 }]);
+  await expect(app.zone).toHaveAccessibleName('Change set 1 — Après');
+  await app.drop(app.zone, [
+    { name: 'PGM0-APRES.cbl', text: ADD_2 },
+    { name: 'AUTRE.cbl', text: PGM0 },
+  ]);
+
+  await expect(page.getByText('23 lignes — fichier PGM0-APRES.cbl ✓')).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('Un seul fichier par zone : PGM0-APRES.cbl retenu.');
+  await app.showNetDiff();
+  await expect(app.difference(1)).toContainText('ADD 2 TO WS-CPT');
+});
+
+test('on colle depuis le presse-papiers avec Ctrl+V, zone après zone', async ({ app, page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const copy = (text: string) => page.evaluate((text) => navigator.clipboard.writeText(text), text);
+  await app.open();
+
+  await copy('');
+  await page.keyboard.press('Control+V');
+  await expect(page.getByRole('status')).toHaveText('Le presse-papiers ne contient pas de texte.');
+  await expect(app.zone).toHaveAccessibleName('Change set 1 — Avant');
+
+  await copy(PGM0);
+  await page.keyboard.press('Control+V');
+  await expect(app.zone).toHaveAccessibleName('Change set 1 — Après');
+  await copy(ADD_2);
+  await page.keyboard.press('Control+V');
+
+  await expect(page.getByText('23 lignes — collé ✓')).toBeVisible();
+  await app.showNetDiff();
+  await expect(app.difference(1)).toContainText('ADD 2 TO WS-CPT');
+});
+
+test('le badge d’un écart tiers ouvre son diff, Après à gauche et Avant suivant à droite', async ({ app, page }) => {
+  await app.open();
+  const tracer = `${ADD_2}       8000-TRACER.\n${B}DISPLAY 'TRACE'\n`;
+  await app.pasteChain([
+    { before: PGM0, after: ADD_2 },
+    { before: tracer, after: tracer.replace('GOBACK', 'STOP RUN') },
+  ]);
+  await expect(app.gap(1)).toHaveText('+2 / −0');
+
+  await app.gap(1).getByRole('button').click();
+
+  const dialog = page.getByRole('dialog', { name: 'Écart tiers entre les change sets 1 et 2' });
+  await expect(dialog.getByText('Après 1', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('Avant 2', { exact: true })).toBeVisible();
+  const difference = dialog.getByRole('group', { name: /^Différence 1 \/ 1 — ajout : lignes 24 à 25 de l'Avant 2/ });
+  await expect(difference).toContainText('8000-TRACER.');
+  // Les raccourcis parcourent le diff de l'écart tiers, pas le diff net derrière la fenêtre.
+  await page.keyboard.press('n');
+  await expect(difference).toHaveAttribute('aria-current', 'true');
+  await page.keyboard.press('Escape');
+  await expect(difference).not.toHaveAttribute('aria-current', 'true');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(app.difference(1)).not.toHaveAttribute('aria-current', 'true');
+  await expect(app.difference(2)).not.toHaveAttribute('aria-current', 'true');
+});

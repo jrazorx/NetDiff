@@ -4,7 +4,8 @@
   La dernière étape, le diff net, est affichée par la page.
 -->
 <script lang="ts">
-  import type { ThirdPartyGap } from '../engine';
+  import type { Chain, ThirdPartyGap } from '../engine';
+  import GapDialog from './GapDialog.svelte';
   import StepCard from './StepCard.svelte';
   import Timeline from './Timeline.svelte';
   import { clear, goTo, removeChangeSet, zoneTitle, type SourceInput } from './source-input';
@@ -13,11 +14,15 @@
     source: SourceInput;
     /** Les écarts tiers du dernier calcul : celui d'indice i suit le change set i + 1. */
     gaps: readonly (ThirdPartyGap | null)[];
+    /** La chaîne de ce calcul, à laquelle renvoient les plages de lignes des écarts tiers. */
+    chain: Chain;
     /** Vrai pendant le calcul du diff net. */
     computing: boolean;
   }
 
-  let { source = $bindable(), gaps, computing }: Props = $props();
+  let { source = $bindable(), gaps, chain, computing }: Props = $props();
+  /** L'écart tiers dont le diff est ouvert. */
+  let openGap = $state.raw<ThirdPartyGap | null>(null);
   let notice = $state('');
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -43,9 +48,23 @@
     if (undoable) source = undoable.before;
     removal = null;
   }
+
+  // Un fichier lâché à côté d'une zone de collage : le navigateur l'ouvrirait à la place de la page, et
+  // toute la saisie serait perdue.
+  function refuseDrop(event: DragEvent) {
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'none';
+  }
 </script>
 
-<Timeline {source} {gaps} {computing} onStep={(step) => (source = goTo(source, step))} onGap={() => {}} />
+<svelte:window ondragover={refuseDrop} ondrop={refuseDrop} />
+
+<Timeline {source} {gaps} {computing} onStep={(step) => (source = goTo(source, step))} onGap={(index) => (openGap = gaps[index] ?? null)} />
+
+{#if openGap}
+  <GapDialog gap={openGap} {chain} onClose={() => (openGap = null)} />
+{/if}
 
 {#if source.step !== 'net'}
   {#key source.step}

@@ -11,11 +11,12 @@
 import type { NetDiff } from '../engine';
 import type { DisplayItem, Row } from './display-items';
 import { element, fill, renderDocument, type RenderedDiff } from './side-by-side';
+import { NET_DIFF_SIDES } from './texts';
 import './unified.css';
 
-export function renderUnified(netDiff: NetDiff, items: readonly DisplayItem[]): RenderedDiff {
+export function renderUnified(netDiff: NetDiff, items: readonly DisplayItem[], sides = NET_DIFF_SIDES): RenderedDiff {
   const rows = new RowBuilder(netDiff);
-  return renderDocument(netDiff, items, {
+  return renderDocument(netDiff, items, sides, {
     className: 'diff-doc unified',
     codeColumns: 1,
     unchanged: (item, k) => rows.unchanged(item.base + k, item.after + k),

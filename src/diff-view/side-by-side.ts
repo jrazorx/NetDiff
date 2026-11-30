@@ -20,7 +20,7 @@
 import type { NetDiff } from '../engine';
 import type { DifferenceItem, DisplayItem, Row, UnchangedItem } from './display-items';
 import { Layout } from './layout';
-import { describeDifference, foldLabel } from './texts';
+import { describeDifference, foldLabel, NET_DIFF_SIDES, type Sides } from './texts';
 
 /** La hauteur de toutes les rangées, en pixels : zones repliées et différences comprises. */
 export const ROW_HEIGHT = 20;
@@ -45,9 +45,9 @@ export interface RenderedDiff {
   readonly layout: Layout;
 }
 
-export function renderSideBySide(netDiff: NetDiff, items: readonly DisplayItem[]): RenderedDiff {
+export function renderSideBySide(netDiff: NetDiff, items: readonly DisplayItem[], sides = NET_DIFF_SIDES): RenderedDiff {
   const rows = new RowBuilder(netDiff);
-  return renderDocument(netDiff, items, {
+  return renderDocument(netDiff, items, sides, {
     className: 'diff-doc',
     codeColumns: 2,
     unchanged: (item, k) => rows.unchanged(item, k),
@@ -69,7 +69,7 @@ export interface Presentation {
 }
 
 /** Le document d'une vue : ses zones inchangées, visibles ou repliées, et ses différences, dans l'ordre. */
-export function renderDocument(netDiff: NetDiff, items: readonly DisplayItem[], presentation: Presentation): RenderedDiff {
+export function renderDocument(netDiff: NetDiff, items: readonly DisplayItem[], sides: Sides, presentation: Presentation): RenderedDiff {
   const root = element('div', presentation.className);
   const differences: HTMLElement[] = [];
   const folds: Fold[] = [];
@@ -77,11 +77,11 @@ export function renderDocument(netDiff: NetDiff, items: readonly DisplayItem[], 
   root.append(guides(presentation.codeColumns));
   for (const item of items) {
     if (item.kind === 'difference') {
-      const difference = differenceElement(netDiff, item, presentation);
+      const difference = differenceElement(netDiff, item, sides, presentation);
       differences.push(difference);
       root.append(difference);
     } else if (item.folded) {
-      const fold = foldElements(item, presentation);
+      const fold = foldElements(item, sides, presentation);
       folds.push(fold);
       root.append(fold.bar, fold.body);
     } else {
@@ -93,19 +93,19 @@ export function renderDocument(netDiff: NetDiff, items: readonly DisplayItem[], 
   return { root, differences, folds, layout: new Layout(items, (item) => item.rows.length) };
 }
 
-function differenceElement(netDiff: NetDiff, item: DifferenceItem, presentation: Presentation): HTMLElement {
+function differenceElement(netDiff: NetDiff, item: DifferenceItem, sides: Sides, presentation: Presentation): HTMLElement {
   const difference = element('div', `diff-difference ${item.difference.kind}`);
   difference.setAttribute('role', 'group');
-  difference.setAttribute('aria-label', describeDifference(netDiff.differences, item.index));
+  difference.setAttribute('aria-label', describeDifference(netDiff.differences, item.index, sides));
   appendSlices(difference, item.rows.length, (k) => presentation.row(item.rows[k]!));
   presentation.decorate?.(difference);
   return difference;
 }
 
-function foldElements(item: UnchangedItem, presentation: Presentation): Fold {
+function foldElements(item: UnchangedItem, sides: Sides, presentation: Presentation): Fold {
   const bar = element('button', 'diff-fold');
   bar.type = 'button';
-  bar.textContent = foldLabel(item);
+  bar.textContent = foldLabel(item, sides);
   const body = element('div', 'diff-fold-body');
   body.hidden = 'until-found';
   appendSlices(body, item.length, (k) => presentation.unchanged(item, k));

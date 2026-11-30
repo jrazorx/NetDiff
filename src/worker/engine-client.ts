@@ -9,14 +9,17 @@ export interface EngineClient {
   compute(chain: Chain): void;
 }
 
-export function createEngineClient(onResult: (netDiff: NetDiff) => void): EngineClient {
+/** Le diff net de la dernière chaîne demandée, avec cette chaîne : les plages de lignes renvoient à ses textes. */
+export function createEngineClient(onResult: (netDiff: NetDiff, chain: Chain) => void): EngineClient {
   const worker = new EngineWorker();
   let latest = 0;
+  let latestChain: Chain = { changeSets: [] };
   worker.onmessage = (event: MessageEvent<EngineResponse>) => {
-    if (event.data.id === latest) onResult(event.data.netDiff);
+    if (event.data.id === latest) onResult(event.data.netDiff, latestChain);
   };
   return {
     compute(chain) {
+      latestChain = chain;
       const request: EngineRequest = { id: ++latest, chain };
       worker.postMessage(request);
     },

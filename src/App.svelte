@@ -6,13 +6,15 @@
   import { mountDiffView, type DiffView, type ViewKind } from './diff-view/diff-view';
   import { describeSelection } from './diff-view/texts';
   import { unifiedDiff } from './diff-view/unified-diff';
-  import type { NetDiff } from './engine';
+  import type { Chain, NetDiff } from './engine';
   import { createEngineClient } from './worker/engine-client';
 
   // La saisie de la source : une valeur immuable, remplacée à chaque geste, sans proxy sur les textes.
   let source = $state.raw(newSource());
   // Résultat volumineux : jamais de proxy profond sur les lignes du diff.
   let netDiff = $state.raw<NetDiff | null>(null);
+  /** La chaîne dont `netDiff` a été calculé : les plages de lignes de ses écarts tiers renvoient à ses textes. */
+  let computedChain = $state.raw<Chain>({ changeSets: [] });
   let computing = $state(false);
   let selection = $state<number | null>(null);
   let expanded = $state(false);
@@ -21,8 +23,9 @@
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
   let view: DiffView | undefined;
 
-  const engine = createEngineClient((result) => {
+  const engine = createEngineClient((result, chain) => {
     netDiff = result;
+    computedChain = chain;
     selection = null;
     computing = false;
   });
@@ -96,7 +99,7 @@
 </header>
 
 <main>
-  <ChainWizard bind:source gaps={netDiff?.thirdPartyGaps ?? []} {computing} />
+  <ChainWizard bind:source gaps={netDiff?.thirdPartyGaps ?? []} chain={computedChain} {computing} />
 
   {#if source.step === 'net'}
   <section class="diff" aria-label="Diff net" aria-busy={computing}>

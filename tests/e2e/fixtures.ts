@@ -153,6 +153,19 @@ export class NetDiffPage {
   }
 
   /**
+   * Dépose des fichiers locaux sur une zone, comme un glisser-déposer depuis l'explorateur : l'application
+   * reçoit dragenter, dragover puis drop, avec les fichiers dans le DataTransfer.
+   */
+  async drop(zone: Locator, files: readonly { readonly name: string; readonly text: string }[]): Promise<void> {
+    const dataTransfer = await this.page.evaluateHandle((files) => {
+      const transfer = new DataTransfer();
+      for (const { name, text } of files) transfer.items.add(new File([text], name, { type: 'text/plain' }));
+      return transfer;
+    }, files);
+    for (const type of ['dragenter', 'dragover', 'drop']) await zone.dispatchEvent(type, { dataTransfer });
+  }
+
+  /**
    * Colle, change set après change set, les Avant et Après d'une chaîne dans l'assistant, qui passe seul
    * d'une zone à la suivante, puis ouvre le diff net.
    */
