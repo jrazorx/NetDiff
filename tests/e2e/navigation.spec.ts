@@ -1,7 +1,7 @@
 // Le ruban de repères le long de l'ascenseur, et la navigation au clavier d'une différence à l'autre.
 
 import type { LaunchOptions, Page } from '@playwright/test';
-import { PGM0_LINES, text } from '../cobol/pgm0.ts';
+import { PGM0_LINES, insertBefore, text } from '../cobol/pgm0.ts';
 import { syntheticChangeSet } from '../cobol/volume.ts';
 import { expect, test as base } from './fixtures.ts';
 import { cssColor, hex, pixels } from './pixels.ts';
@@ -29,6 +29,13 @@ const THREE_KINDS = text([
   '           DISPLAY WS-RC',
   ...PGM0_LINES.slice(22),
 ]);
+
+/** PGM0 dont le change set modifie `PERFORM 1000-INIT` (ligne 3) et ajoute trois lignes avant `END-IF` (ligne 17). */
+const ONE_AND_THREE = text(
+  insertBefore(16, '              MOVE 1 TO WS-RC', '              MOVE 2 TO WS-RS', '              MOVE 3 TO WS-RT').map((line, i) =>
+    i === 2 ? '           PERFORM 1500-INIT' : line,
+  ),
+);
 
 /**
  * Ce qui, dans le ruban, ne correspond pas au document affiché : le ruban doit longer la piste de
@@ -116,5 +123,78 @@ test.describe('ruban de repères', () => {
       expect(center).toBeGreaterThanOrEqual(thumb[0]! - 4);
       expect(center).toBeLessThanOrEqual(thumb.at(-1)! + 4);
     }
+  });
+
+  test('un repère a une hauteur proportionnelle au nombre de lignes de sa différence, et au moins 4 px', async ({ app, page }) => {
+    await app.open();
+    await app.pasteChangeSet(text(PGM0_LINES), ONE_AND_THREE);
+    await expect(app.markers).toHaveCount(2);
+    await expect.poll(() => ribbonMismatches(page)).toEqual([]);
+    const height = async (n: number) => (await app.marker(n).boundingBox())!.height;
+    expect(await height(1)).toBeGreaterThan(4);
+    expect(Math.abs((await height(2)) - 3 * (await height(1)))).toBeLessThanOrEqual(1);
+
+    // Sur une grosse source, une différence d'une ou deux lignes ne ferait pas un pixel de haut.
+    const changeSet = syntheticChangeSet(3000, 10);
+    await app.pasteChangeSet(changeSet.before, changeSet.after);
+    await expect(app.markers).toHaveCount(changeSet.differences);
+    await expect.poll(() => ribbonMismatches(page)).toEqual([]);
+    const heights = await app.markers.evaluateAll((markers) => markers.map((marker) => marker.getBoundingClientRect().height));
+    expect(new Set(heights)).toEqual(new Set([4]));
+  });
+
+  test('un clic sur un repère sélectionne sa différence et la fait défiler à l’écran', async ({ app }) => {
+    const changeSet = syntheticChangeSet(3000, 10);
+    const last = changeSet.differences;
+    await app.open();
+    await app.pasteChangeSet(changeSet.before, changeSet.after);
+    await expect(app.difference(last)).not.toBeInViewport();
+
+    await app.marker(last).click();
+
+    await expect(app.difference(last)).toHaveAttribute('aria-current', 'true');
+    await expect(app.difference(last)).toBeInViewport({ ratio: 1 });
+    await expect(app.selection).toHaveText(new RegExp(`^Différence ${last} / ${last} — `));
+  });
+
+  test('la zone cliquable d’un repère déborde de 3 px', async ({ app, page }) => {
+    await app.open();
+    await app.pasteChangeSet(text(PGM0_LINES), ONE_AND_THREE);
+    await expect.poll(() => ribbonMismatches(page)).toEqual([]);
+
+    const first = (await app.marker(1).boundingBox())!;
+    await page.mouse.click(first.x + first.width / 2, first.y - 2.5);
+    await expect(app.difference(1)).toHaveAttribute('aria-current', 'true');
+
+    const second = (await app.marker(2).boundingBox())!;
+    await page.mouse.click(second.x + second.width + 2.5, second.y + second.height + 2.5);
+    await expect(app.difference(2)).toHaveAttribute('aria-current', 'true');
+  });
+
+  test('un repère survolé prend l’aspect de la sélection et affiche une infobulle en clair', async ({ app }) => {
+    await app.open();
+    await app.pasteChangeSet(text(PGM0_LINES), THREE_KINDS);
+    const look = (n: number) =>
+      app.marker(n).evaluate((element) => {
+        const style = getComputedStyle(element);
+        return `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor} ${style.outlineOffset}`;
+      });
+    const plain = await look(3);
+
+    await app.line('MOVE SPACES TO WS-LIB').click();
+    const selected = await look(1);
+    expect(selected).toContain(cssColor('#f4f6fa'));
+    expect(selected).not.toBe(plain);
+
+    await app.marker(3).hover();
+    expect(await look(3)).toBe(selected);
+    await expect(app.marker(2)).toHaveAttribute(
+      'title',
+      "Différence 2 / 3 — modification · ligne 15 de la base → ligne 14 de l'Après · Cliquer pour la sélectionner",
+    );
+    await expect(app.marker(3)).toHaveAttribute(
+      'title',
+      "Différence 3 / 3 — ajout · ligne 22 de l'Après, insérée après la ligne 22 de la base · Cliquer pour la sélectionner",
+    );
   });
 });

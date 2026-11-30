@@ -34,6 +34,10 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
   const { root, differences, folds, layout } = renderSideBySide(netDiff, displayItems(netDiff));
   const ribbon = new Ribbon(
     netDiff.differences.map(({ kind }, index) => ({ className: kind, title: markerTitle(netDiff.differences, index) })),
+    (index) => {
+      view.select(index);
+      reveal(index);
+    },
   );
   const scroller = element('div', 'diff-scroller');
   scroller.append(root);
@@ -44,6 +48,16 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
   let selection: number | null = null;
   /** La hauteur de la piste de l'ascenseur : celle de la zone visible. */
   let track = 0;
+
+  /**
+   * Fait défiler la différence à l'écran : centrée, ou à 40 px du haut si elle est presque aussi haute
+   * que la zone visible (comme dans le prototype d'affichage).
+   */
+  const reveal = (index: number) => {
+    const top = layout.top(index) * ROW_HEIGHT;
+    const height = layout.rows(index) * ROW_HEIGHT;
+    scroller.scrollTop = height > track - 80 ? top - 40 : top + height / 2 - track / 2;
+  };
 
   /** Recale le ruban sur ce qui est affiché. */
   const placeMarkers = () =>
@@ -81,11 +95,13 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
       if (selection !== null) {
         differences[selection]!.classList.remove('selected');
         differences[selection]!.removeAttribute('aria-current');
+        ribbon.setSelected(selection, false);
       }
       selection = next;
       if (selection !== null) {
         differences[selection]!.classList.add('selected');
         differences[selection]!.setAttribute('aria-current', 'true');
+        ribbon.setSelected(selection, true);
       }
       options.onSelect?.(selection);
     },

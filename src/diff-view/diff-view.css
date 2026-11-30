@@ -313,6 +313,22 @@
   border-radius: 1px;
 }
 
+/* Le repère sélectionné est encadré comme sa différence ; un repère survolé en prend l'aspect, pour
+   savoir sur lequel on va cliquer. */
+.diff-marker:hover,
+.diff-marker.selected {
+  z-index: 3;
+  outline: 2px solid var(--selection);
+  outline-offset: 1px;
+}
+
+/* La zone cliquable déborde de 3 px : un repère de 4 px se vise sans peine. */
+.diff-marker::before {
+  position: absolute;
+  inset: -3px;
+  content: '';
+}
+
 .diff-marker.addition {
   --kind: var(--addition);
 }

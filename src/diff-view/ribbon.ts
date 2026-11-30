@@ -24,7 +24,8 @@ export class Ribbon {
   readonly element: HTMLElement;
   readonly #markers: HTMLElement[];
 
-  constructor(markers: readonly Marker[]) {
+  /** `onPick` : appelé avec le rang du repère cliqué. */
+  constructor(markers: readonly Marker[], onPick: (index: number) => void) {
     this.element = document.createElement('nav');
     this.element.className = 'diff-ribbon';
     this.element.setAttribute('aria-label', 'Ruban de repères');
@@ -36,6 +37,19 @@ export class Ribbon {
       return marker;
     });
     this.element.append(...this.#markers);
+    const indexOf = new Map<Element, number>(this.#markers.map((marker, index) => [marker, index]));
+    this.element.addEventListener('click', (event) => {
+      const marker = (event.target as Element).closest('.diff-marker');
+      if (marker) onPick(indexOf.get(marker)!);
+    });
+  }
+
+  /** Donne au repère de rang `index` l'aspect de la sélection, ou le lui retire. */
+  setSelected(index: number, selected: boolean): void {
+    const marker = this.#markers[index]!;
+    marker.classList.toggle('selected', selected);
+    if (selected) marker.setAttribute('aria-current', 'true');
+    else marker.removeAttribute('aria-current');
   }
 
   /**
