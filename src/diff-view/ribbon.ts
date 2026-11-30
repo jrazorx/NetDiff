@@ -24,8 +24,11 @@ export class Ribbon {
   readonly element: HTMLElement;
   readonly #markers: HTMLElement[];
 
-  /** `onPick` : appelé avec le rang du repère cliqué. */
-  constructor(markers: readonly Marker[], onPick: (index: number) => void) {
+  /**
+   * `onPick` : appelé avec le rang du repère cliqué. `onJump` : appelé, pour un clic entre les repères,
+   * avec la position cliquée, de 0 (en haut du ruban) à 1 (en bas).
+   */
+  constructor(markers: readonly Marker[], onPick: (index: number) => void, onJump: (fraction: number) => void) {
     this.element = document.createElement('nav');
     this.element.className = 'diff-ribbon';
     this.element.setAttribute('aria-label', 'Ruban de repères');
@@ -40,7 +43,9 @@ export class Ribbon {
     const indexOf = new Map<Element, number>(this.#markers.map((marker, index) => [marker, index]));
     this.element.addEventListener('click', (event) => {
       const marker = (event.target as Element).closest('.diff-marker');
-      if (marker) onPick(indexOf.get(marker)!);
+      if (marker) return onPick(indexOf.get(marker)!);
+      const { top, height } = this.element.getBoundingClientRect();
+      if (height > 0) onJump((event.clientY - top) / height);
     });
   }
 
@@ -50,6 +55,11 @@ export class Ribbon {
     marker.classList.toggle('selected', selected);
     if (selected) marker.setAttribute('aria-current', 'true');
     else marker.removeAttribute('aria-current');
+  }
+
+  /** Encadre finement le repère de rang `index`, quand ce qu'il signale est survolé dans le document. */
+  setHovered(index: number, hovered: boolean): void {
+    this.#markers[index]!.classList.toggle('hovered', hovered);
   }
 
   /**

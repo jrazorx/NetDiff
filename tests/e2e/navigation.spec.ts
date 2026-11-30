@@ -229,6 +229,55 @@ test.describe('ruban de repères', () => {
   });
 });
 
+test.describe('ruban de repères, depuis le document', () => {
+  test('une différence survolée encadre finement son repère', async ({ app, page }) => {
+    await app.open();
+    await app.pasteChangeSet(text(PGM0_LINES), THREE_KINDS);
+    const outline = (n: number) =>
+      app.marker(n).evaluate((element) => {
+        const style = getComputedStyle(element);
+        return `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}`;
+      });
+
+    await app.line("MOVE 'E010' TO WS-ERR").hover();
+    expect(await outline(2)).toBe(`solid 1px ${cssColor('#f4f6fa')}`);
+    expect(await outline(1)).toMatch(/^none /);
+
+    await page.mouse.move(0, 0);
+    expect(await outline(2)).toMatch(/^none /);
+  });
+});
+
+test.describe('ruban de repères, hors des repères', () => {
+  test('un clic entre les repères fait défiler le document jusqu’à cet endroit, sans rien sélectionner', async ({ app, page }) => {
+    // Une différence tous les 100 paragraphes : le ruban est presque vide.
+    const changeSet = syntheticChangeSet(3000, 100);
+    await app.open();
+    await app.pasteChangeSet(changeSet.before, changeSet.after);
+    await app.expandAll.click();
+    await expect.poll(() => ribbonMismatches(page)).toEqual([]);
+    const ribbon = (await app.ribbon.boundingBox())!;
+    const markers = await app.markers.evaluateAll((elements) => elements.map((marker) => marker.getBoundingClientRect()));
+    // Le point le plus éloigné de tout repère, entre le premier et le dernier.
+    let y = ribbon.y + ribbon.height / 2;
+    for (let candidate = ribbon.y + 10; candidate < ribbon.y + ribbon.height - 10; candidate++) {
+      const distance = (at: number) => Math.min(...markers.map((m) => Math.max(m.top - at, at - m.bottom)));
+      if (distance(candidate) > distance(y)) y = candidate;
+    }
+
+    await page.mouse.click(ribbon.x + ribbon.width / 2, y);
+
+    const fraction = (y - ribbon.y) / ribbon.height;
+    const center = await app.ribbon.evaluate(() => {
+      let scroller = document.querySelector('[role=group]')!.parentElement!;
+      while (getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement!;
+      return (scroller.scrollTop + scroller.clientHeight / 2) / scroller.scrollHeight;
+    });
+    expect(Math.abs(center - fraction)).toBeLessThan(0.01);
+    await expect(app.selection).toHaveText('Aucune sélection');
+  });
+});
+
 test.describe('clavier', () => {
   test('N et P passent à la différence suivante ou précédente et la font défiler à l’écran, en faisant le tour', async ({
     app,

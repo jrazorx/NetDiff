@@ -295,6 +295,7 @@
   flex: none;
   align-self: flex-start;
   width: 19px;
+  cursor: pointer;
   background: var(--panel-2);
   border-left: 1px solid var(--border);
 }
@@ -311,6 +312,13 @@
   background: var(--kind);
   border: 0;
   border-radius: 1px;
+}
+
+/* Le repère d'une différence survolée dans le document s'encadre finement. */
+.diff-marker.hovered {
+  z-index: 2;
+  outline: 1px solid var(--selection);
+  outline-offset: 1px;
 }
 
 /* Le repère sélectionné est encadré comme sa différence ; un repère survolé en prend l'aspect, pour

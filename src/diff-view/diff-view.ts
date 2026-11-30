@@ -40,6 +40,8 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
   const ribbon = new Ribbon(
     netDiff.differences.map(({ kind }, index) => ({ className: kind, title: markerTitle(netDiff.differences, index) })),
     (index) => pick(index),
+    // Le point cliqué du ruban vient au milieu de l'écran, comme sur la règle d'aperçu de VS Code.
+    (fraction) => (scroller.scrollTop = fraction * Math.max(layout.totalRows * ROW_HEIGHT, track) - track / 2),
   );
   const scroller = element('div', 'diff-scroller');
   scroller.append(root);
@@ -139,6 +141,19 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
       frame.remove();
     },
   };
+
+  // La différence survolée dans le document : son repère s'encadre finement.
+  let hovered: number | null = null;
+  const hover = (target: Element | null) => {
+    const difference = target?.closest('.diff-difference');
+    const rank = difference ? rankOf.get(difference)! : null;
+    if (rank === hovered) return;
+    if (hovered !== null) ribbon.setHovered(hovered, false);
+    hovered = rank;
+    if (hovered !== null) ribbon.setHovered(hovered, true);
+  };
+  root.addEventListener('mouseover', (event) => hover(event.target as Element));
+  root.addEventListener('mouseleave', () => hover(null));
 
   root.addEventListener('click', (event) => {
     const target = event.target as Element;
