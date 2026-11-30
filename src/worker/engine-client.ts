@@ -6,12 +6,15 @@
 // la dernière attend. Dix collages rapides ne font que deux calculs, pas dix à la suite, et le résultat
 // d'un calcul déjà dépassé n'est jamais lu (ni donc recopié dans la page).
 //
+// Chaque texte ne passe qu'une fois au Worker, qui le garde : un Avant identique à l'Après précédent, ou
+// un texte qui n'a pas changé depuis la demande précédente, n'y est qu'un renvoi.
+//
 // Un calcul qui échoue (la mémoire manque près de 100 Mo, par exemple) ne répond pas : le Worker est
 // remplacé par un neuf, et la page en est prévenue, sauf si une demande plus récente attendait déjà.
 
 import type { Chain, ComparisonOptions, NetDiff, ThirdPartyGapLines } from '../engine';
 import EngineWorker from './engine.worker.ts?worker&inline';
-import type { EngineRequest, EngineResponse } from './protocol';
+import { StateTextEncoder, type EngineRequest, type EngineResponse } from './protocol';
 
 export interface EngineClient {
   compute(chain: Chain, options: ComparisonOptions): void;
@@ -33,6 +36,7 @@ interface Demand {
 
 export function createEngineClient({ onResult, onFailure }: EngineCallbacks): EngineClient {
   let worker = start();
+  const states = new StateTextEncoder();
   let latest = 0;
   let latestChain: Chain = { changeSets: [] };
   let busy = false;
@@ -48,7 +52,7 @@ export function createEngineClient({ onResult, onFailure }: EngineCallbacks): En
   const send = ({ chain, options }: Demand) => {
     busy = true;
     latestChain = chain;
-    const request: EngineRequest = { kind: 'net-diff', id: ++latest, chain, options };
+    const request: EngineRequest = { kind: 'net-diff', id: ++latest, states: states.encode(chain), options };
     worker.postMessage(request);
   };
 
@@ -73,6 +77,7 @@ export function createEngineClient({ onResult, onFailure }: EngineCallbacks): En
     event.preventDefault();
     worker.terminate();
     worker = start();
+    states.forget();
     busy = false;
     if (!sendWaiting()) onFailure();
   }

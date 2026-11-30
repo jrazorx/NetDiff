@@ -1,5 +1,6 @@
 import type { Worker } from '@playwright/test';
 import { PGM0, replaceLine, text } from '../cobol/pgm0.ts';
+import { syntheticChangeSet } from '../cobol/volume.ts';
 import { expect, test } from './fixtures.ts';
 
 const AFTER = text(replaceLine(14, "              MOVE 'E010' TO WS-ERR"));
@@ -57,6 +58,50 @@ test('un calcul qui échoue dans le Worker est signalé, sans rester « en cours
   await app.ignoreCase.click();
   await expect(app.status).toHaveText('');
   await expect(app.line("MOVE 'E010' TO WS-ERR")).toBeVisible();
+});
+
+test('un état identique au précédent ne passe qu’une fois au Worker, et un toggle ne lui renvoie aucun texte', async ({ app, page }) => {
+  // Les caractères des textes envoyés au Worker, message par message : une copie par texte envoyé, comme
+  // le clonage structuré de postMessage, qui ne partage pas deux chaînes égales.
+  await page.addInitScript(() => {
+    const sent: number[] = [];
+    Object.assign(window, { __sentToWorker: sent });
+    const characters = (value: unknown): number =>
+      typeof value === 'string' ? value.length : value && typeof value === 'object' ? Object.values(value).reduce((n: number, v) => n + characters(v), 0) : 0;
+    const { prototype } = globalThis.Worker;
+    const post = prototype.postMessage;
+    prototype.postMessage = function (this: typeof prototype, message: unknown, ...rest: [StructuredSerializeOptions?]) {
+      sent.push(characters(message));
+      return post.call(this, message, ...rest);
+    } as typeof post;
+  });
+  const sentSince = async (mark: number) =>
+    page.evaluate((mark) => (window as unknown as { __sentToWorker: number[] }).__sentToWorker.slice(mark).reduce((a, b) => a + b, 0), mark);
+  const messages = () => page.evaluate(() => (window as unknown as { __sentToWorker: number[] }).__sentToWorker.length);
+  const idle = () => expect(app.netDiffStep).not.toHaveAttribute('aria-busy', 'true');
+  const { before, after } = syntheticChangeSet(3_000, 7);
+  await app.open();
+  await app.paste(app.zone, PGM0);
+  await app.paste(app.zone, before);
+  await idle();
+
+  // L'Avant 2, identique à l'Après 1 : les deux change sets sont connectés, et le texte ne passe pas une seconde fois.
+  await app.nextChangeSet();
+  let mark = await messages();
+  await app.paste(app.zone, before);
+  await idle();
+  expect(await sentSince(mark)).toBeLessThan(1_000);
+  await app.paste(app.zone, after);
+  await app.showNetDiff();
+  await expect(app.gap(1)).toHaveText('connectés');
+  await idle();
+
+  // Un toggle relance le calcul sur les mêmes textes : aucun ne repasse.
+  mark = await messages();
+  await app.ignoreCase.click();
+  await idle();
+  expect(await messages()).toBeGreaterThan(mark);
+  expect(await sentSince(mark)).toBeLessThan(1_000);
 });
 
 /** « occupé » si le Worker ne répond pas en 100 ms. */
