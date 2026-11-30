@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
-  import { mountDiffView, type DiffView, type Layout } from './diff-view/diff-view';
+  import { mountDiffView, type DiffView, type ViewKind } from './diff-view/diff-view';
   import { describeSelection } from './diff-view/texts';
   import { unifiedDiff } from './diff-view/unified-diff';
   import type { NetDiff } from './engine';
@@ -14,7 +14,7 @@
   let computing = $state(false);
   let selection = $state<number | null>(null);
   let expanded = $state(false);
-  let layout = $state<Layout>('side-by-side');
+  let viewKind = $state<ViewKind>('side-by-side');
   let notice = $state('');
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
   let view: DiffView | undefined;
@@ -45,13 +45,21 @@
   function diffView(result: NetDiff): Attachment<HTMLElement> {
     return (container) => {
       const mounted = mountDiffView(container, result, {
-        layout: untrack(() => layout),
+        viewKind: untrack(() => viewKind),
         expanded: untrack(() => expanded),
         onSelect: (index) => (selection = index),
+        onNotice: showNotice,
       });
       view = mounted;
       return () => mounted.destroy();
     };
+  }
+
+  /** Un avis passager, dans la ligne de statut. */
+  function showNotice(message: string) {
+    notice = message;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => (notice = ''), 2400);
   }
 
   function toggleExpanded() {
@@ -59,9 +67,9 @@
     view?.setExpanded(expanded);
   }
 
-  function showLayout(next: Layout) {
-    layout = next;
-    view?.setLayout(next);
+  function showView(next: ViewKind) {
+    viewKind = next;
+    view?.setViewKind(next);
   }
 
   // Le presse-papiers est le seul endroit où le code quitte la page, et seulement sur ce clic.
@@ -69,16 +77,10 @@
     if (!netDiff) return;
     try {
       await navigator.clipboard.writeText(unifiedDiff(netDiff));
-      notify('Diff net copié en diff unifié (texte brut).');
+      showNotice('Diff net copié en diff unifié (texte brut).');
     } catch {
-      notify('Copie impossible dans ce navigateur.');
+      showNotice('Copie impossible dans ce navigateur.');
     }
-  }
-
-  function notify(message: string) {
-    notice = message;
-    clearTimeout(noticeTimer);
-    noticeTimer = setTimeout(() => (notice = ''), 4000);
   }
 </script>
 
@@ -102,31 +104,30 @@
   </div>
 
   <section class="diff" aria-label="Diff net" aria-busy={computing}>
-    <p class="status" role="status">{computing ? 'Calcul en cours…' : ''}</p>
+    <p class="status" role="status">{computing ? 'Calcul en cours…' : notice}</p>
     {#if netDiff && (netDiff.reconstructedBase.length > 0 || netDiff.after.length > 0)}
       <div class="toolbar">
         <div class="segmented" role="group" aria-label="Vue">
-          <button type="button" aria-pressed={layout === 'side-by-side'} onclick={() => showLayout('side-by-side')}>
+          <button type="button" aria-pressed={viewKind === 'side-by-side'} onclick={() => showView('side-by-side')}>
             Côte à côte
           </button>
-          <button type="button" aria-pressed={layout === 'unified'} onclick={() => showLayout('unified')}>Unifiée</button>
+          <button type="button" aria-pressed={viewKind === 'unified'} onclick={() => showView('unified')}>Unifiée</button>
         </div>
         <button type="button" aria-pressed={expanded} onclick={toggleExpanded}>Tout déplier</button>
         <button type="button" disabled={netDiff.differences.length === 0} onclick={copyUnified}>Copier en diff unifié</button>
-        <span class="notice" role="status">{notice}</span>
       </div>
       <!-- Hauteur fixe : la décrire ne fait jamais bouger l'écran. -->
       <p class="selection" aria-live="polite" title={selectionText}>{selectionText}</p>
       <!-- Présent dans les deux vues : la bascule ne déplace pas le diff à l'écran. -->
-      <div class="columns" class:unified={layout === 'unified'} aria-hidden="true">
-        {#if layout === 'unified'}
+      <div class="columns" class:unified={viewKind === 'unified'} aria-hidden="true">
+        {#if viewKind === 'unified'}
           <span>Base reconstituée → Après</span>
         {:else}
           <span>Base reconstituée</span>
           <span>Après</span>
         {/if}
       </div>
-      <div class="scroller" {@attach diffView(netDiff)}></div>
+      <div class="view" {@attach diffView(netDiff)}></div>
     {/if}
   </section>
 </main>
@@ -239,12 +240,6 @@
     opacity: 0.5;
   }
 
-  .notice {
-    align-self: center;
-    font-size: 12.5px;
-    color: var(--muted);
-  }
-
   .toolbar button[aria-pressed='true'] {
     color: #cfe0ff;
     background: #2c3f63;
@@ -287,10 +282,10 @@
     padding-left: calc(16px + 12ch);
   }
 
-  .scroller {
+  /* Le cadre du diff : la vue y place la zone qui défile et le ruban de repères. */
+  .view {
+    display: flex;
     flex: 1 1 0;
     min-height: 0;
-    overflow: auto;
-    background: var(--panel);
   }
 </style>

@@ -27,6 +27,9 @@
   --filler-b: #23272e;
   --guide: rgba(255, 255, 255, 0.07);
   --guide-72: rgba(255, 255, 255, 0.16);
+  /* Le curseur de l'ascenseur du diff : 3:1 sur sa piste (--panel-2). */
+  --scrollbar-thumb: #666e7d;
+  --scrollbar-thumb-hover: #8c95a5;
 }
 
 body {

@@ -214,9 +214,7 @@ test.describe('copie en diff unifié', () => {
 
     await app.copyUnified.click();
 
-    await expect(app.diff.getByRole('status').filter({ hasText: 'copié' })).toHaveText(
-      'Diff net copié en diff unifié (texte brut).',
-    );
+    await expect(app.status).toHaveText('Diff net copié en diff unifié (texte brut).');
     expect(await app.clipboard()).toBe(
       text([
         '--- base reconstituée',
@@ -249,7 +247,7 @@ test.describe('copie en diff unifié', () => {
 
     await app.copyUnified.click();
 
-    await expect(app.diff.getByText('Diff net copié en diff unifié (texte brut).')).toBeVisible();
+    await expect(app.status).toHaveText('Diff net copié en diff unifié (texte brut).');
     expect(await app.clipboard()).toBe(
       text([
         '--- base reconstituée',
@@ -290,7 +288,7 @@ test.describe('copie en diff unifié', () => {
 
     await app.copyUnified.click();
 
-    await expect(app.diff.getByText('Diff net copié en diff unifié (texte brut).')).toBeVisible();
+    await expect(app.status).toHaveText('Diff net copié en diff unifié (texte brut).');
     expect(await app.clipboard()).toBe(
       text(['--- base reconstituée', '+++ Après', '@@ -0,0 +1 @@', '+       PROCEDURE DIVISION.']),
     );
@@ -306,7 +304,7 @@ test.describe('copie en diff unifié', () => {
 
     await app.copyUnified.click();
 
-    await expect(app.diff.getByText('Diff net copié en diff unifié (texte brut).')).toBeVisible();
+    await expect(app.status).toHaveText('Diff net copié en diff unifié (texte brut).');
     expect(await app.clipboard()).toBe(
       text([
         '--- base reconstituée',
@@ -332,7 +330,7 @@ test.describe('copie en diff unifié', () => {
 
     await app.copyUnified.click();
 
-    await expect(app.diff.getByText('Copie impossible dans ce navigateur.')).toBeVisible();
+    await expect(app.status).toHaveText('Copie impossible dans ce navigateur.');
   });
 
   test('sans différence, il n’y a rien à copier', async ({ app }) => {

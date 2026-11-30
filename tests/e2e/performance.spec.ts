@@ -1,5 +1,6 @@
 // Performance de l'affichage (spec, « Volumes et performance ») : une source de 45 000 lignes,
-// repliée puis tout dépliée, s'affiche et défile sans à-coups notables, dans l'une et l'autre vue.
+// repliée puis tout dépliée, s'affiche et défile sans à-coups notables, dans l'une et l'autre vue ; sur
+// 50 000 lignes, passer à la différence suivante est immédiat.
 //
 // Tout se mesure dans la page : sur un DOM de cette taille, chaque sélecteur de Playwright (getByRole,
 // getByText) parcourt les 230 000 éléments et coûte lui-même plusieurs secondes.
@@ -20,7 +21,9 @@ interface Frames {
   readonly janks: number;
 }
 
-test('une source de 45 000 lignes s’affiche puis défile sans à-coups, repliée puis tout dépliée', async ({ app, page }) => {
+// Étiquette @perf : ces mesures tournent à part, un seul worker à la fois (script test:e2e), pour qu'aucun
+// autre test ne leur dispute le processeur.
+test('une source de 45 000 lignes s’affiche puis défile sans à-coups, repliée puis tout dépliée', { tag: '@perf' }, async ({ app, page }) => {
   test.setTimeout(120_000);
   const changeSet = syntheticChangeSet(45_000, 37);
   await app.open();
@@ -47,7 +50,7 @@ test('une source de 45 000 lignes s’affiche puis défile sans à-coups, repli�
   }
 });
 
-test('en vue unifiée, la même source s’affiche puis défile sans à-coups, repliée puis tout dépliée', async ({
+test('en vue unifiée, la même source s’affiche puis défile sans à-coups, repliée puis tout dépliée', { tag: '@perf' }, async ({
   app,
   page,
 }) => {
@@ -76,6 +79,66 @@ test('en vue unifiée, la même source s’affiche puis défile sans à-coups, r
     expect(frames.max).toBeLessThan(250);
   }
 });
+
+test('sur 50 000 lignes, passer à la différence suivante prend quelques dizaines de millisecondes au plus', { tag: '@perf' }, async ({
+  app,
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const changeSet = syntheticChangeSet(50_000, 37);
+  await app.open();
+  await app.pasteChangeSet(changeSet.before, changeSet.after);
+  await page.waitForFunction((count) => document.querySelectorAll('[role=group][aria-label^="Différence"]').length === count, changeSet.differences, {
+    timeout: 30_000,
+  });
+
+  // Depuis le haut, sans sélection : N sélectionne la première différence, P fait le tour jusqu'à la
+  // dernière et N revient à la première (deux sauts d'un bout à l'autre), puis N jusqu'à la 18e.
+  const keys = ['n', 'p', 'n', ...Array<string>(17).fill('n')];
+  const folded = await pressKeys(page, keys);
+  await clickAndPaint(page, 'Tout déplier');
+  const expanded = await pressKeys(page, keys);
+
+  const measures = { folded, expanded };
+  console.log(`Différence suivante (${test.info().project.name}) : ${JSON.stringify(measures)}`);
+  test.info().annotations.push({ type: 'performance', description: JSON.stringify(measures) });
+
+  for (const presses of [folded, expanded]) {
+    expect(presses.selected).toMatch(/^Différence 18 \/ /);
+    expect(presses.median).toBeLessThan(50);
+    expect(presses.max).toBeLessThan(100);
+  }
+});
+
+/**
+ * Depuis le haut du diff, sans sélection, appuie sur chaque touche comme le relecteur, et mesure le temps
+ * jusqu'à la peinture suivante ; rend aussi la différence sélectionnée à la fin.
+ */
+async function pressKeys(page: Page, keys: readonly string[]): Promise<{ median: number; max: number; selected: string }> {
+  return page.evaluate(async (keys) => {
+    const press = (key: string) => document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    const nextPaint = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+    let scroller = document.querySelector('[role=group][aria-label^="Différence"]')!.parentElement!;
+    while (getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement!;
+    press('Escape');
+    scroller.scrollTop = 0;
+    await nextPaint();
+    const durations: number[] = [];
+    for (const key of keys) {
+      const start = performance.now();
+      press(key);
+      await nextPaint();
+      durations.push(performance.now() - start);
+    }
+    const sorted = [...durations].sort((a, b) => a - b);
+    const round = (ms: number) => Math.round(ms * 10) / 10;
+    return {
+      median: round(sorted[Math.floor(sorted.length / 2)]!),
+      max: round(sorted.at(-1)!),
+      selected: document.querySelector('[role=group][aria-label^="Différence"][aria-current=true]')?.getAttribute('aria-label') ?? '',
+    };
+  }, keys);
+}
 
 /** Colle l'Après et mesure le temps jusqu'à la première peinture du nouveau diff, et la plus longue tâche de la page. */
 async function pasteAndWait(zone: Locator, text: string): Promise<{ ms: number; longestTask: number }> {

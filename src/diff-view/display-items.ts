@@ -18,7 +18,7 @@ export const MIN_FOLDED_LINES = 3;
  * rangées alignées. Unifiée : une seule colonne, chaque différence montrant ses lignes de la base, puis
  * ses lignes de l'Après.
  */
-export type Layout = 'side-by-side' | 'unified';
+export type ViewKind = 'side-by-side' | 'unified';
 
 /**
  * Une rangée, indices à partir de 0. Côte à côte : une ligne de chaque côté, ou une ligne de remplissage
@@ -50,8 +50,8 @@ export interface DifferenceItem {
 export type DisplayItem = UnchangedItem | DifferenceItem;
 
 /** Les éléments affichés dans une vue, dans l'ordre du document. Les zones inchangées sont les mêmes dans les deux vues. */
-export function displayItems({ reconstructedBase, differences }: NetDiff, layout: Layout = 'side-by-side'): DisplayItem[] {
-  const rowsOf = layout === 'unified' ? stackedRows : alignedRows;
+export function displayItems({ reconstructedBase, differences }: NetDiff, viewKind: ViewKind = 'side-by-side'): DisplayItem[] {
+  const rowsOf = viewKind === 'unified' ? stackedRows : alignedRows;
   const items: DisplayItem[] = [];
   let base = 0;
   let after = 0;
