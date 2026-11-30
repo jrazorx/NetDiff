@@ -261,6 +261,47 @@ describe('H. code déplacé', () => {
     expect(result.reconstructedBase).toEqual([...PGM0_LINES.slice(0, 12), ...PGM0_LINES.slice(20), ...PGM0_LINES.slice(12, 20)]);
     expect(changes(result)).toEqual(['-GOBACK', '+STOP RUN', '-ADD 1 TO WS-CPT', '+ADD 2 TO WS-CPT']);
   });
+
+  /** Le tiers déplace 9000-ERREUR, avec le `*` qui le précède, en tête de la source. */
+  const moveErrorParagraphFirst = (lines: readonly string[]) => [lines[0]!, ...lines.slice(20), lines[19]!, ...lines.slice(1, 19)];
+
+  test('H3 : du code du Work Item déplacé par un tiers lui reste attribué, avec une alerte', () => {
+    const after1 = replaced(PGM0_LINES, 21, zoneB('DISPLAY WS-ERR WS-CODE'));
+    const before2 = moveErrorParagraphFirst(after1);
+
+    const result = computeNetDiff(chainOf(PGM0_LINES, after1, before2, stopRun(before2)));
+
+    // La ligne d'Avant 1 que le change set 1 a remplacée reste à son ancienne place : seules les lignes
+    // vivantes changent de place avec le paragraphe.
+    expect(result.reconstructedBase).toEqual([
+      ...replaced(moveErrorParagraphFirst(PGM0_LINES), 2),
+      zoneB('DISPLAY WS-ERR'),
+    ]);
+    expect(changes(result)).toEqual(['+DISPLAY WS-ERR WS-CODE', '-GOBACK', '+STOP RUN', '-DISPLAY WS-ERR']);
+    expect(result.alerts).toEqual([
+      expect.objectContaining({ kind: 'moved-work-item-code', gap: 1, lines: 1, reattributed: 1 }),
+    ]);
+    expect(result.alerts[0]!.message).toMatch(/code du Work Item déplacé par un tiers/i);
+  });
+
+  test('une ligne du Work Item déplacée par un tiers, mais répétée dans la source, devient du contexte tiers, avec l’alerte', () => {
+    const after1 = inserted(PGM0_LINES, 22, zoneB('MOVE SPACES TO WS-LIB'));
+    const before2 = [after1[0]!, ...after1.slice(20), after1[19]!, ...after1.slice(1, 19)];
+
+    const result = computeNetDiff(chainOf(PGM0_LINES, after1, before2, stopRun(before2)));
+
+    expect(result.reconstructedBase).toEqual(before2);
+    expect(changes(result)).toEqual(['-GOBACK', '+STOP RUN']);
+    expect(result.alerts).toEqual([
+      expect.objectContaining({ kind: 'moved-work-item-code', gap: 1, lines: 1, reattributed: 0 }),
+    ]);
+  });
+
+  test('sans code du Work Item déplacé, aucune alerte', () => {
+    const result = computeNetDiff(chainOf(PGM0_LINES, ADD_2, [...ADD_2, ...TRACER], [...stopRun(ADD_2), ...TRACER]));
+
+    expect(result.alerts).toEqual([]);
+  });
 });
 
 describe('I. réécriture complète', () => {

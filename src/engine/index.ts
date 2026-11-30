@@ -40,6 +40,27 @@ export interface NetDiff {
    * ses colonnes 7 à 72, sans blancs de fin. Hors des différences, les lignes se correspondent une à une.
    */
   readonly differences: readonly Difference[];
+  /** Les alertes sur la chaîne, dans l'ordre de la chaîne. */
+  readonly alerts: readonly Alert[];
+}
+
+/** Une alerte non bloquante sur la chaîne d'une source. */
+export type Alert = MovedWorkItemCodeAlert;
+
+/**
+ * Un écart tiers a supprimé des lignes du Work Item et réinséré à l'identique ailleurs : « code du
+ * Work Item déplacé par un tiers ». Les lignes qui n'apparaissent qu'une fois dans la source restent
+ * attribuées au Work Item ; les autres deviennent du contexte tiers.
+ */
+export interface MovedWorkItemCodeAlert {
+  readonly kind: 'moved-work-item-code';
+  /** L'écart tiers en cause, numéroté comme le change set qui le précède (à partir de 1). */
+  readonly gap: number;
+  /** Les lignes du Work Item déplacées. */
+  readonly lines: number;
+  /** Celles qui restent attribuées au Work Item. */
+  readonly reattributed: number;
+  readonly message: string;
 }
 
 /**

@@ -34,7 +34,8 @@ function diffSides(base: DiffSide, after: DiffSide, idCount: number): LineChange
   return { removed: base.changed, added: after.changed };
 }
 
-function sameIds(a: Int32Array, b: Int32Array): boolean {
+/** Vrai si les deux suites de lignes ont les mêmes clés. */
+export function sameIds(a: Int32Array, b: Int32Array): boolean {
   if (a === b) return true;
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;

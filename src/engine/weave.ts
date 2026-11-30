@@ -9,12 +9,17 @@
 //   suivante, donc après les lignes mortes qui la précèdent, comme dans Bazaar et linelog.
 // Les lignes vivantes du weave, dans l'ordre, sont toujours exactement l'état courant.
 //
+// Code déplacé par un tiers : une ligne qu'un même écart tiers supprime puis réinsère à l'identique,
+// et qui n'apparaît qu'une fois dans la source avant comme après l'écart, garde son origine. La
+// ligne réinsérée est une nouvelle ligne du weave, qui continue l'ancienne (`movedFrom`).
+//
 // Les transitions sont numérotées à partir de 1 : la transition impaire 2k - 1 est le change set k
 // du Work Item (Avant k → Après k), la transition paire 2k est l'écart tiers k (Après k → Avant k + 1).
 // L'origine 0 désigne Avant 1.
 //
 // Le weave ne sert qu'à reconstituer la base et à repérer les chevauchements : il n'est pas affiché.
 
+import type { KeyTable } from './diff-side';
 import type { LineChanges } from './line-diff';
 
 /** L'origine des lignes d'Avant 1. */
@@ -31,6 +36,14 @@ export function isWorkItem(transition: number): boolean {
 /** Le numéro, à partir de 1, du change set d'une transition du Work Item. */
 export function changeSetOf(transition: number): number {
   return (transition + 1) / 2;
+}
+
+/** Ce qu'un écart tiers a fait des lignes du Work Item qu'il a déplacées. */
+export interface MovedWorkItemLines {
+  /** Les lignes du Work Item que l'écart tiers supprime et dont il réinsère une ligne identique, blanches exceptées. */
+  readonly moved: number;
+  /** Celles qui gardent leur origine, parce qu'elles n'apparaissent qu'une fois dans la source. */
+  readonly reattributed: number;
 }
 
 /** Une colonne d'entiers qui s'allonge : un attribut de chaque ligne du weave. */
@@ -64,6 +77,8 @@ export class Weave {
    * qui supprime au moins une ligne du Work Item.
    */
   readonly #overWorkItem = new Column();
+  /** La ligne que celle-ci continue, quand un tiers l'a déplacée sans la changer, -1 sinon. */
+  readonly #movedFrom = new Column();
   /** Le texte de la ligne, tel que collé, dans le dernier état où on l'a suivie. */
   readonly #raw: string[] = [];
   #hunkCount = 0;
@@ -72,14 +87,17 @@ export class Weave {
   #order: Int32Array;
   /** Les lignes vivantes, dans l'ordre : la ligne d'indice i est la ligne i de l'état courant. */
   #alive: Int32Array;
+  /** Les identifiants des clés des lignes de l'état courant. */
+  #aliveIds: Int32Array;
   /** Pour chaque ligne du weave, la modification qui insère ses lignes juste avant elle, -1 sinon. */
   #anchorOf = new Int32Array(0);
 
   /** Le weave d'Avant 1 : ses lignes, toutes d'origine Avant 1. */
   constructor(ids: Int32Array, lines: readonly string[]) {
     this.#order = new Int32Array(ids.length);
-    for (let j = 0; j < ids.length; j++) this.#order[j] = this.#addLine(ids[j]!, BEFORE_1, -1, 0, lines[j]!);
+    for (let j = 0; j < ids.length; j++) this.#order[j] = this.#addLine(ids[j]!, BEFORE_1, -1, 0, -1, lines[j]!);
     this.#alive = this.#order.slice();
+    this.#aliveIds = ids;
   }
 
   get lineCount(): number {
@@ -120,20 +138,33 @@ export class Weave {
     return this.#overWorkItem.data[line] === 1;
   }
 
+  movedFromOf(line: number): number {
+    return this.#movedFrom.data[line]!;
+  }
+
   rawOf(line: number): string {
     return this.#raw[line]!;
   }
 
   /**
    * Fait passer le weave de l'état courant à l'état suivant, par la transition `transition`.
-   * `changes` est le diff de l'état courant vers l'état suivant (`nextIds`, `nextLines`). Avec
-   * `followRaw` à faux, le texte des lignes qui survivent reste celui de l'état courant.
+   * `changes` est le diff de l'état courant vers l'état suivant, dont les clés viennent de `keys`.
+   * Avec `followRaw` à faux, le texte des lignes qui survivent reste celui de l'état courant.
+   * Renvoie, pour un écart tiers, ce qu'il a fait des lignes du Work Item qu'il a déplacées.
    */
-  apply(transition: number, changes: LineChanges, nextIds: Int32Array, nextLines: readonly string[], followRaw: boolean): void {
+  apply(
+    transition: number,
+    changes: LineChanges,
+    next: { readonly ids: Int32Array; readonly lines: readonly string[] },
+    keys: KeyTable,
+    followRaw: boolean,
+  ): MovedWorkItemLines {
     const { removed, added } = changes;
     const current = this.#alive;
-    const next = new Int32Array(added.length);
+    const alive = new Int32Array(added.length);
     const gap = !isWorkItem(transition);
+    const moves = gap ? findMoves(current, this.#aliveIds, next.ids, changes, keys.size) : NO_MOVES;
+    const movedWorkItem = gap ? this.#movedWorkItem(next.ids, changes, moves, keys) : NOTHING_MOVED;
     // Les insertions, par triplets : la ligne avant laquelle insérer (-1 en fin de weave), la première
     // ligne insérée et leur nombre. Les lignes insérées par une modification sont consécutives.
     const insertions: number[] = [];
@@ -143,8 +174,8 @@ export class Weave {
     while (i < removed.length || j < added.length) {
       if (i < removed.length && j < added.length && !removed[i] && !added[j]) {
         const line = current[i]!;
-        next[j] = line;
-        if (followRaw) this.#raw[line] = nextLines[j]!;
+        alive[j] = line;
+        if (followRaw) this.#raw[line] = next.lines[j]!;
         i++;
         j++;
         continue;
@@ -155,21 +186,27 @@ export class Weave {
         const line = current[i]!;
         this.#killer.data[line] = transition;
         this.#killedIn.data[line] = hunk;
-        if (gap && isWorkItem(this.originOf(line))) overWorkItem = 1;
+        if (gap && isWorkItem(this.originOf(line)) && !moves.movedAway[i]) overWorkItem = 1;
       }
       const first = this.#key.length;
       for (; j < added.length && added[j]; j++) {
-        next[j] = this.#addLine(nextIds[j]!, transition, hunk, overWorkItem, nextLines[j]!);
+        const from = gap ? moves.from[j]! : -1;
+        alive[j] =
+          from === -1
+            ? this.#addLine(next.ids[j]!, transition, hunk, overWorkItem, -1, next.lines[j]!)
+            : this.#addLine(next.ids[j]!, this.originOf(from), hunk, this.#overWorkItem.data[from]!, from, next.lines[j]!);
       }
       const count = this.#key.length - first;
       if (count > 0) insertions.push(i < current.length ? current[i]! : -1, first, count);
     }
 
     if (insertions.length > 0) this.#insert(insertions);
-    this.#alive = next;
+    this.#alive = alive;
+    this.#aliveIds = next.ids;
+    return movedWorkItem;
   }
 
-  #addLine(key: number, origin: number, bornIn: number, overWorkItem: number, raw: string): number {
+  #addLine(key: number, origin: number, bornIn: number, overWorkItem: number, movedFrom: number, raw: string): number {
     const line = this.#key.length;
     this.#key.push(key);
     this.#origin.push(origin);
@@ -177,8 +214,30 @@ export class Weave {
     this.#bornIn.push(bornIn);
     this.#killedIn.push(-1);
     this.#overWorkItem.push(overWorkItem);
+    this.#movedFrom.push(movedFrom);
     this.#raw.push(raw);
     return line;
+  }
+
+  /**
+   * Les lignes du Work Item que l'écart tiers supprime et dont il réinsère une ligne identique : toutes
+   * déclenchent l'alerte, seules celles qui n'apparaissent qu'une fois dans la source sont réattribuées.
+   * Les lignes blanches ne comptent pas : en réinsérer une ailleurs ne déplace rien.
+   */
+  #movedWorkItem(nextIds: Int32Array, { removed, added }: LineChanges, moves: Moves, keys: KeyTable): MovedWorkItemLines {
+    const reinserted = new Uint8Array(keys.size);
+    for (let j = 0; j < added.length; j++) if (added[j]) reinserted[nextIds[j]!] = 1;
+    const blankId = keys.blankId;
+    let moved = 0;
+    let reattributed = 0;
+    for (let i = 0; i < removed.length; i++) {
+      if (!removed[i] || !isWorkItem(this.originOf(this.#alive[i]!))) continue;
+      const id = this.#aliveIds[i]!;
+      if (id === blankId || !reinserted[id]) continue;
+      moved++;
+      if (moves.movedAway[i]) reattributed++;
+    }
+    return { moved, reattributed };
   }
 
   /** Insère les lignes nouvelles dans l'ordre du weave, chaque groupe juste avant sa ligne d'ancrage. */
@@ -215,4 +274,49 @@ export class Weave {
     if (atEnd !== -1) emit(atEnd);
     this.#order = grown;
   }
+}
+
+const NOTHING_MOVED: MovedWorkItemLines = { moved: 0, reattributed: 0 };
+
+interface Moves {
+  /** Pour chaque ligne de l'état suivant, la ligne du weave qu'elle continue, -1 sinon. */
+  readonly from: Int32Array;
+  /** Pour chaque ligne de l'état courant, 1 si une ligne de l'état suivant la continue. */
+  readonly movedAway: Uint8Array;
+}
+
+const NO_MOVES: Moves = { from: new Int32Array(0), movedAway: new Uint8Array(0) };
+
+/**
+ * Les lignes supprimées puis réinsérées à l'identique par une même transition, quand chacune
+ * n'apparaît qu'une fois dans l'état courant et une fois dans l'état suivant.
+ */
+function findMoves(
+  current: Int32Array,
+  currentIds: Int32Array,
+  nextIds: Int32Array,
+  { removed, added }: LineChanges,
+  idCount: number,
+): Moves {
+  const from = new Int32Array(added.length).fill(-1);
+  const movedAway = new Uint8Array(removed.length);
+  if (!removed.includes(1) || !added.includes(1)) return { from, movedAway };
+  const currentCount = new Int32Array(idCount);
+  const currentPosition = new Int32Array(idCount);
+  const nextCount = new Int32Array(idCount);
+  for (let i = 0; i < currentIds.length; i++) {
+    currentCount[currentIds[i]!]!++;
+    currentPosition[currentIds[i]!] = i;
+  }
+  for (let j = 0; j < nextIds.length; j++) nextCount[nextIds[j]!]!++;
+  for (let j = 0; j < added.length; j++) {
+    if (!added[j]) continue;
+    const id = nextIds[j]!;
+    if (nextCount[id] !== 1 || currentCount[id] !== 1) continue;
+    const i = currentPosition[id]!;
+    if (!removed[i]) continue;
+    from[j] = current[i]!;
+    movedAway[i] = 1;
+  }
+  return { from, movedAway };
 }
