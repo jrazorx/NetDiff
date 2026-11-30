@@ -2,7 +2,7 @@
 // sur 50 000 lignes en moins de 2 s en usage normal, et un temps borné dans les pires cas.
 
 import { describe, expect, test } from 'vitest';
-import { computeNetDiff, type Chain, type NetDiff } from '../../src/engine/index.ts';
+import { computeNetDiff, type Chain, type ComparisonOptions, type NetDiff } from '../../src/engine/index.ts';
 import { text } from '../cobol/pgm0.ts';
 import { editProgram, seededRandom, statement, syntheticProgram, type Random } from '../cobol/synthetic.ts';
 import { expectValidDiff } from './diff-checks.ts';
@@ -12,8 +12,12 @@ const LINES = 50_000;
 const CHANGE_SETS = 10;
 
 /** La chaîne de 10 change sets dont chaque état (Avant 1, Après 1, Avant 2…) dérive du précédent par `edit`. */
-function chainOf(random: Random, edit: (lines: readonly string[]) => string[]): { chain: Chain; last: string[] } {
-  let state = syntheticProgram(random, LINES);
+function chainOf(
+  random: Random,
+  edit: (lines: readonly string[]) => string[],
+  initial: string[] = syntheticProgram(random, LINES),
+): { chain: Chain; last: string[] } {
+  let state = initial;
   const states = [state];
   for (let k = 1; k < 2 * CHANGE_SETS; k++) states.push((state = edit(state)));
   const changeSets = [];
@@ -21,9 +25,9 @@ function chainOf(random: Random, edit: (lines: readonly string[]) => string[]): 
   return { chain: { changeSets }, last: state };
 }
 
-function timed(chain: Chain): { result: NetDiff; ms: number } {
+function timed(chain: Chain, options?: ComparisonOptions): { result: NetDiff; ms: number } {
   const start = performance.now();
-  const result = computeNetDiff(chain);
+  const result = computeNetDiff(chain, options);
   return { result, ms: performance.now() - start };
 }
 
@@ -60,6 +64,18 @@ describe(`budget : ${CHANGE_SETS} change sets sur ${LINES} lignes en moins de 2 
     const { result, ms } = timed(connected);
 
     expect(result.thirdPartyGaps.every((gap) => gap?.connected)).toBe(true);
+    expect(ms).toBeLessThan(BUDGET_MS);
+  });
+
+  test('N1 avec « Ignorer les espaces » et « Ignorer la casse », sur une source dont presque chaque ligne porte un littéral', () => {
+    const random = seededRandom(26);
+    // Chaque ligne distincte reçoit sa clé de comparaison, et chaque littéral se repère à l'analyseur lexical.
+    const initial = syntheticProgram(random, LINES).map((line, i) => (i > 0 && line.length < 50 ? `${line} 'Ligne ${i}'` : line));
+    const { chain, last } = chainOf(random, (lines) => editProgram(random, lines, 200), initial);
+
+    const { result, ms } = timed(chain, { ignoreSpaces: true, ignoreCase: true });
+
+    expect(result.after).toEqual(last);
     expect(ms).toBeLessThan(BUDGET_MS);
   });
 });

@@ -6,16 +6,17 @@
 
 import { lexSource } from '../cobol-lexer';
 import { KeyTable, type PreparedText } from './diff-side';
-import type { Alert, Chain, ChangeSet, IncompleteChain, NetDiff, ThirdPartyGap } from './index';
+import type { Alert, Chain, ChangeSet, ComparisonOptions, IncompleteChain, NetDiff, ThirdPartyGap } from './index';
 import { diffPrepared, differencesOf, sameIds, type LineChanges } from './line-diff';
 import { ALIVE, BEFORE_1, changeSetOf, isWorkItem, Weave } from './weave';
 
-export function computeNetDiff(chain: Chain): NetDiff {
+export function computeNetDiff(chain: Chain, options?: ComparisonOptions): NetDiff {
   const { changeSets } = chain;
   let complete = 0;
   while (complete < changeSets.length && isComplete(changeSets[complete]!)) complete++;
 
-  const table = new KeyTable();
+  // Une seule table, donc une seule clé de comparaison, pour tout le calcul (ADR-0003).
+  const table = new KeyTable(options);
   const net = complete > 0 ? attributedNetDiff(changeSets.slice(0, complete) as CompleteChangeSet[], table) : null;
   const thirdPartyGaps: (ThirdPartyGap | null)[] = net ? [...net.thirdPartyGaps] : [];
   for (let gap = Math.max(complete, 1); gap < changeSets.length; gap++) {
