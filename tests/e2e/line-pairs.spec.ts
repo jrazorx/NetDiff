@@ -105,6 +105,26 @@ test.describe('côte à côte', () => {
     expect(await background(debug)).toBe(cssColor('#16301f'));
   });
 
+  test('une différence appariée n’est jamais coupée : un seul élément, un seul repère, un seul arrêt de navigation', async ({
+    app,
+    page,
+  }) => {
+    await app.open();
+    await app.pasteChangeSet(DEBUG_LINE_ABOVE_MOVE.before, DEBUG_LINE_ABOVE_MOVE.after);
+
+    await expect(app.markers).toHaveCount(1);
+    const difference = app.difference(1);
+    for (const line of ['move ws-mt-ht to ws-edit-mt', "D    display 'p0420 mt-ht=' ws-mt-ht", 'move ws-mt-ht to ws-edit-mt-ht']) {
+      await expect(difference.getByText(line, { exact: true })).toBeVisible();
+    }
+    expect((await difference.boundingBox())!.height).toBe(40);
+
+    await page.keyboard.press('n');
+    await expect(app.selection).toHaveText(/^Différence 1 \/ 1 — /);
+    await page.keyboard.press('n');
+    await expect(app.status).toHaveText('Retour à la première différence.');
+  });
+
   test('les mots retirés sont surlignés en rouge, les mots ajoutés en vert, en blanc et sans soulignement', async ({
     app,
   }) => {
