@@ -1,74 +1,105 @@
 // Module « affichage du diff » : TypeScript pur sur le DOM. Svelte ne fait que lui confier un
 // conteneur, par {@attach}, et lui transmettre les commandes de la barre d'outils.
 //
-// mountDiffView construit tout le document d'un coup, zones repliées comprises (elles restent dans le
-// DOM pour que Ctrl+F les trouve), puis gère la sélection, le repli, le passage d'une vue à l'autre et
-// la navigation, au clavier ou par le ruban de repères. Dans le conteneur :
+// mountDiffView construit tout le document d'un coup, zones repliées et bandeaux compris (ils restent
+// dans le DOM pour que Ctrl+F les trouve), puis gère la sélection, le repli, les bandeaux, le passage
+// d'une vue à l'autre et la navigation, au clavier ou par le ruban de repères. Dans le conteneur :
 //   div.diff-view
 //     div.diff-scroller        la zone qui défile, avec le document de la vue affichée
 //     nav.diff-ribbon          le ruban de repères, juste à droite de l'ascenseur
+//
+// La sélection est une différence, un chevauchement, ou les deux : sélectionner un chevauchement situé
+// dans une différence sélectionne aussi la différence (spec, story 63).
 
 import type { NetDiff } from '../engine';
 import './diff-view.css';
-import { displayItems, type DisplayItem, type ViewKind } from './display-items';
-import { step } from './navigation';
+import { displayItems, overlapPlaces, type DisplayItem, type ViewKind } from './display-items';
+import type { Place } from './layout';
+import { step, type Screen } from './navigation';
 import { Ribbon } from './ribbon';
-import { shortcut } from './shortcuts';
+import { shortcut, type Target } from './shortcuts';
 import { ROW_HEIGHT, renderSideBySide, type RenderedDiff } from './side-by-side';
-import { markerTitle } from './texts';
+import { markerTitle, overlapMarkerTitle, type Selection } from './texts';
 import { renderUnified } from './unified';
 
 export type { ViewKind } from './display-items';
+export type { Selection } from './texts';
 
 export interface DiffViewOptions {
   /** La vue affichée : côte à côte par défaut. */
   readonly viewKind?: ViewKind;
   /** Zones inchangées toutes dépliées dès l'affichage (« Tout déplier »). */
   readonly expanded?: boolean;
-  /** Appelé à chaque changement de sélection, avec le rang de la différence sélectionnée (à partir de 0) ou null. */
-  readonly onSelect?: (selection: number | null) => void;
+  /** Appelé à chaque changement de sélection. */
+  readonly onSelect?: (selection: Selection) => void;
   /** Un avis passager à montrer au relecteur, par exemple quand la navigation fait le tour. */
   readonly onNotice?: (message: string) => void;
 }
 
 export interface DiffView {
-  /** Le rang de la différence sélectionnée, à partir de 0, ou null. */
-  readonly selection: number | null;
-  select(selection: number | null): void;
+  readonly selection: Selection;
+  /** Sélectionne une différence, par rang, ou rien (null). */
+  select(difference: number | null): void;
+  /** Sélectionne un chevauchement, par rang, et la différence où il se trouve. */
+  selectOverlap(overlap: number): void;
   /** Déplie toutes les zones inchangées, ou les replie toutes, y compris celles dépliées à la main. */
   setExpanded(expanded: boolean): void;
-  /** Passe dans l'autre vue, en gardant la sélection, les zones dépliées et la ligne en haut de l'écran. */
+  /** Passe dans l'autre vue, en gardant la sélection, les zones dépliées, les bandeaux ouverts et la ligne en haut de l'écran. */
   setViewKind(viewKind: ViewKind): void;
   destroy(): void;
 }
+
+/** Rien de sélectionné. */
+const NOTHING: Selection = { difference: null, overlap: null };
+
+/** La place qu'occupe le losange d'un chevauchement dans le ruban : un carré de 5 px tourné de 45°. */
+const DIAMOND_SIZE = 7;
 
 const RENDERERS: Record<ViewKind, (netDiff: NetDiff, items: readonly DisplayItem[]) => RenderedDiff> = {
   'side-by-side': renderSideBySide,
   unified: renderUnified,
 };
 
+/** Le document d'une vue, et la place de chaque chevauchement dans ses éléments. */
+function render(netDiff: NetDiff, viewKind: ViewKind): RenderedDiff & { readonly places: readonly Place[] } {
+  const items = displayItems(netDiff, viewKind);
+  return { ...RENDERERS[viewKind](netDiff, items), places: overlapPlaces(netDiff, items) };
+}
+
 export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options: DiffViewOptions = {}): DiffView {
   let viewKind = options.viewKind ?? 'side-by-side';
-  let { root, differences, folds, layout } = RENDERERS[viewKind](netDiff, displayItems(netDiff, viewKind));
+  let { root, differences, folds, banners, overlaps, layout, places } = render(netDiff, viewKind);
   const scroller = element('div', 'diff-scroller');
   scroller.append(root);
+  // Les repères des différences, puis les losanges des chevauchements.
+  const differenceCount = netDiff.differences.length;
   const ribbon = new Ribbon(
-    netDiff.differences.map(({ kind }, index) => ({ className: kind, title: markerTitle(netDiff.differences, index) })),
-    (index) => pick(index),
+    [
+      ...netDiff.differences.map(({ kind }, index) => ({ className: kind, title: markerTitle(netDiff.differences, index) })),
+      ...netDiff.overlaps.map((_, index) => ({ className: 'overlap', title: overlapMarkerTitle(netDiff, index), size: DIAMOND_SIZE })),
+    ],
+    (index) => (index < differenceCount ? pick(index) : pickOverlap(index - differenceCount)),
     (fraction) => jump(fraction),
   );
   const frame = element('div', 'diff-view');
   frame.append(scroller, ribbon.element);
   let rankOf = new Map<Element, number>();
   let foldOf = new Map<Element, number>();
+  let bannerOf = new Map<Element, number>();
+  let overlapOf = new Map<Element, number>();
   const indexElements = () => {
     rankOf = new Map(differences.map((element, rank) => [element, rank]));
     foldOf = new Map(folds.flatMap((fold, index) => [[fold.bar, index] as const, [fold.body, index] as const]));
+    bannerOf = new Map(banners.flatMap((banner, index) => [[banner.bar, index] as const, [banner.body, index] as const]));
+    overlapOf = new Map(overlaps.flatMap(({ markers }, index) => markers.map((marker) => [marker, index] as const)));
   };
   indexElements();
-  let selection: number | null = null;
+  let selection = NOTHING;
   /** La hauteur de la piste de l'ascenseur : celle de la zone visible. */
   let track = 0;
+
+  /** La rangée d'un chevauchement : celle de sa première ligne, ou de la barre de son bandeau. */
+  const overlapRow = (index: number) => layout.rowOf(places[index]!);
 
   /**
    * Fait défiler la différence à l'écran : centrée, ou à 40 px du haut si elle est presque aussi haute
@@ -78,6 +109,11 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     const top = layout.top(index) * ROW_HEIGHT;
     const height = layout.rows(index) * ROW_HEIGHT;
     scroller.scrollTop = height > track - 80 ? top - 40 : top + height / 2 - track / 2;
+  };
+
+  /** Centre la rangée d'un chevauchement à l'écran. */
+  const revealOverlap = (index: number) => {
+    scroller.scrollTop = (overlapRow(index) + 0.5) * ROW_HEIGHT - track / 2;
   };
 
   /** Amène au milieu de l'écran le point du document cliqué sur le ruban, comme la règle d'aperçu de VS Code. */
@@ -91,13 +127,46 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     reveal(index);
   };
 
-  /** Passe à la différence suivante ou précédente. */
-  const go = (direction: 1 | -1) => {
-    const screen = { top: scroller.scrollTop / ROW_HEIGHT, bottom: (scroller.scrollTop + track) / ROW_HEIGHT };
-    const next = step(differences.length, (index) => layout.top(index), selection, direction, screen);
+  /** Sélectionne un chevauchement et le fait défiler à l'écran. */
+  const pickOverlap = (index: number) => {
+    view.selectOverlap(index);
+    revealOverlap(index);
+  };
+
+  /**
+   * Passe à la différence, ou au chevauchement, suivant ou précédent : depuis celui qui est sélectionné ;
+   * sinon depuis l'autre cible sélectionnée (un chevauchement hors des différences, une différence) ;
+   * sinon depuis l'écran.
+   */
+  const go = (target: Target, direction: 1 | -1) => {
+    const isOverlap = target === 'overlap';
+    const count = isOverlap ? overlaps.length : differences.length;
+    if (isOverlap && count === 0) return options.onNotice?.('Aucun chevauchement dans cette source.');
+    const top = isOverlap ? overlapRow : (index: number) => layout.top(index);
+    const current = isOverlap ? selection.overlap : selection.difference;
+    const other = isOverlap
+      ? selection.difference === null
+        ? null
+        : layout.top(selection.difference)
+      : selection.overlap === null
+        ? null
+        : overlapRow(selection.overlap);
+    const from: Screen =
+      other === null
+        ? { top: scroller.scrollTop / ROW_HEIGHT, bottom: (scroller.scrollTop + track) / ROW_HEIGHT }
+        : { top: other, bottom: other };
+    const next = step(count, top, current, direction, from);
     if (!next) return;
-    if (next.wrapped) options.onNotice?.(direction > 0 ? 'Retour à la première différence.' : 'Retour à la dernière différence.');
-    pick(next.index);
+    if (next.wrapped) {
+      const first = direction > 0;
+      options.onNotice?.(
+        isOverlap
+          ? `Retour au ${first ? 'premier' : 'dernier'} chevauchement.`
+          : `Retour à la ${first ? 'première' : 'dernière'} différence.`,
+      );
+    }
+    if (isOverlap) pickOverlap(next.index);
+    else pick(next.index);
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -105,15 +174,16 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     if (!command) return;
     event.preventDefault();
     if (command === 'deselect') view.select(null);
-    else go(command.direction);
+    else go(command.target, command.direction);
   };
 
   /** Recale le ruban sur ce qui est affiché. */
   const placeMarkers = () =>
-    ribbon.place(track, layout.totalRows * ROW_HEIGHT, (index) => ({
-      top: layout.top(index) * ROW_HEIGHT,
-      height: layout.rows(index) * ROW_HEIGHT,
-    }));
+    ribbon.place(track, layout.totalRows * ROW_HEIGHT, (index) =>
+      index < differenceCount
+        ? { top: layout.top(index) * ROW_HEIGHT, height: layout.rows(index) * ROW_HEIGHT }
+        : { top: overlapRow(index - differenceCount) * ROW_HEIGHT, height: ROW_HEIGHT },
+    );
 
   // Un seul recalage pour tous les replis d'une même action (« Tout déplier »), avant la peinture suivante.
   let placing = false;
@@ -126,7 +196,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     });
   };
 
-  /** Le seul endroit où ce qui est affiché change de hauteur, avec le passage d'une vue à l'autre. */
+  /** Avec l'ouverture des bandeaux, le seul endroit où ce qui est affiché change de hauteur, hors du passage d'une vue à l'autre. */
   const setFolded = (index: number, folded: boolean) => {
     const { bar, body } = folds[index]!;
     bar.hidden = !folded;
@@ -135,44 +205,80 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     layoutChanged();
   };
 
-  const markSelected = (index: number, selected: boolean) => {
+  /** Ouvre ou ferme un bandeau : ouvert, il montre ses lignes, barrées côté base. */
+  const setOpen = (index: number, open: boolean) => {
+    const { bar, body } = banners[index]!;
+    bar.setAttribute('aria-expanded', String(open));
+    body.hidden = open ? false : 'until-found';
+    layout.setOpen(index, open);
+    layoutChanged();
+  };
+  const isOpen = (index: number) => banners[index]!.bar.getAttribute('aria-expanded') === 'true';
+
+  const markDifference = (index: number, selected: boolean) => {
     differences[index]!.classList.toggle('selected', selected);
     if (selected) differences[index]!.setAttribute('aria-current', 'true');
     else differences[index]!.removeAttribute('aria-current');
+  };
+
+  const markOverlap = (index: number, selected: boolean) => {
+    const { markers, cells } = overlaps[index]!;
+    for (const marker of markers) {
+      marker.classList.toggle('selected', selected);
+      if (selected) marker.setAttribute('aria-current', 'true');
+      else marker.removeAttribute('aria-current');
+    }
+    for (const cell of cells) cell.classList.toggle('overlap-selected', selected);
+  };
+
+  /** Pose ou retire, dans le document et sur le ruban, les marques de la sélection. */
+  const mark = ({ difference, overlap }: Selection, selected: boolean) => {
+    if (difference !== null) {
+      markDifference(difference, selected);
+      ribbon.setSelected(difference, selected);
+    }
+    if (overlap !== null) {
+      markOverlap(overlap, selected);
+      ribbon.setSelected(differenceCount + overlap, selected);
+    }
+  };
+
+  const setSelection = (next: Selection) => {
+    if (next.difference === selection.difference && next.overlap === selection.overlap) return;
+    mark(selection, false);
+    selection = next;
+    mark(selection, true);
+    options.onSelect?.(selection);
   };
 
   const view: DiffView = {
     get selection() {
       return selection;
     },
-    select(next) {
-      if (next === selection) return;
-      if (selection !== null) {
-        markSelected(selection, false);
-        ribbon.setSelected(selection, false);
-      }
-      selection = next;
-      if (selection !== null) {
-        markSelected(selection, true);
-        ribbon.setSelected(selection, true);
-      }
-      options.onSelect?.(selection);
+    select(difference) {
+      setSelection({ difference, overlap: null });
+    },
+    selectOverlap(overlap) {
+      setSelection({ difference: netDiff.overlaps[overlap]!.difference, overlap });
     },
     setExpanded(expanded) {
       folds.forEach((_, index) => setFolded(index, !expanded));
     },
     setViewKind(next) {
       if (next === viewKind) return;
-      // Les zones inchangées sont les mêmes dans les deux vues : seules les différences changent de hauteur.
+      // Les zones inchangées et les bandeaux sont les mêmes dans les deux vues : seules les différences changent de hauteur.
       const unfolded = folds.map(({ bar }) => bar.hidden);
+      const open = banners.map((_, index) => isOpen(index));
       const top = layout.locate(scroller.scrollTop / ROW_HEIGHT);
       viewKind = next;
       hover(null);
-      ({ root, differences, folds, layout } = RENDERERS[viewKind](netDiff, displayItems(netDiff, viewKind)));
+      ({ root, differences, folds, banners, overlaps, layout, places } = render(netDiff, viewKind));
       indexElements();
       scroller.replaceChildren(root);
       unfolded.forEach((isUnfolded, index) => isUnfolded && setFolded(index, false));
-      if (selection !== null) markSelected(selection, true);
+      open.forEach((isOpened, index) => isOpened && setOpen(index, true));
+      if (selection.difference !== null) markDifference(selection.difference, true);
+      if (selection.overlap !== null) markOverlap(selection.overlap, true);
       scroller.scrollTop = layout.rowOf(top) * ROW_HEIGHT;
       placeMarkers();
     },
@@ -201,13 +307,23 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     const target = event.target as Element;
     const bar = target.closest('.diff-fold');
     if (bar) return setFolded(foldOf.get(bar)!, false);
+    const bannerBar = target.closest('.diff-banner-bar');
+    if (bannerBar) {
+      const index = bannerOf.get(bannerBar)!;
+      setOpen(index, !isOpen(index));
+      return view.selectOverlap(banners[index]!.overlap);
+    }
+    const marker = target.closest('.diff-overlap-marker');
+    if (marker) return view.selectOverlap(overlapOf.get(marker)!);
     const difference = target.closest('.diff-difference');
     if (difference) view.select(rankOf.get(difference)!);
   });
-  // Ctrl+F a trouvé du texte dans une zone repliée : le navigateur la montre, la barre disparaît.
+  // Ctrl+F a trouvé du texte dans une zone repliée, ou dans un bandeau fermé : le navigateur le montre.
   scroller.addEventListener('beforematch', (event) => {
     const fold = foldOf.get(event.target as Element);
-    if (fold !== undefined) setFolded(fold, false);
+    if (fold !== undefined) return setFolded(fold, false);
+    const banner = bannerOf.get(event.target as Element);
+    if (banner !== undefined) setOpen(banner, true);
   });
   // La piste de l'ascenseur change avec la fenêtre, et quand un ascenseur horizontal apparaît.
   const resize = new ResizeObserver(() => {

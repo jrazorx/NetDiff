@@ -10,16 +10,19 @@
 
 import type { NetDiff } from '../engine';
 import type { DisplayItem, Row } from './display-items';
-import { element, fill, renderDocument, sides, type RenderedDiff, type Side } from './side-by-side';
+import { OverlapMarks } from './overlap-marks';
+import { element, fill, renderDocument, sides, visibleColumns, type RenderedDiff, type Side } from './side-by-side';
 import './unified.css';
 
 export function renderUnified(netDiff: NetDiff, items: readonly DisplayItem[]): RenderedDiff {
-  const rows = new RowBuilder(netDiff);
-  return renderDocument(netDiff, items, {
+  const marks = new OverlapMarks(netDiff);
+  const rows = new RowBuilder(netDiff, marks);
+  return renderDocument(netDiff, items, marks, {
     className: 'diff-doc unified',
     codeColumns: 1,
     unchanged: (item, k) => rows.unchanged(item.base + k, item.after + k),
     row: (row) => rows.changed(row),
+    bannerLine: (line) => rows.struck(line),
   });
 }
 
@@ -27,10 +30,12 @@ export function renderUnified(netDiff: NetDiff, items: readonly DisplayItem[]): 
 class RowBuilder {
   readonly #base: Side;
   readonly #after: Side;
+  readonly #marks: OverlapMarks;
   readonly #template: HTMLElement;
 
-  constructor(netDiff: NetDiff) {
+  constructor(netDiff: NetDiff, marks: OverlapMarks) {
     ({ base: this.#base, after: this.#after } = sides(netDiff));
+    this.#marks = marks;
     this.#template = element('div', 'diff-row');
     this.#template.append(element('span', 'number base'), element('span', 'number after'), element('span', 'code'));
   }
@@ -40,6 +45,7 @@ class RowBuilder {
     const [row, baseNumber, afterNumber, code] = this.#clone();
     baseNumber.setAttribute('data-line', String(base + 1));
     fill(afterNumber, code, this.#after, after);
+    this.#marks.decorate(row, base, after, code, code);
     return row;
   }
 
@@ -53,6 +59,15 @@ class RowBuilder {
       code.classList.add('after');
       fill(afterNumber, code, this.#after, after);
     }
+    this.#marks.decorate(row, base, after, after === null ? code : null, after === null ? null : code);
+    return row;
+  }
+
+  /** Une ligne d'un bandeau : barrée, sans numéro. */
+  struck(line: string): HTMLElement {
+    const [row, , , code] = this.#clone();
+    code.classList.add('struck');
+    code.textContent = visibleColumns(line);
     return row;
   }
 

@@ -3,7 +3,7 @@
   import type { Attachment } from 'svelte/attachments';
   import ChainInput from './chain-input/ChainInput.svelte';
   import { chainOf, hasPastedText, type PastedChangeSet } from './chain-input/pasted-chain';
-  import { mountDiffView, type DiffView, type ViewKind } from './diff-view/diff-view';
+  import { mountDiffView, type DiffView, type Selection, type ViewKind } from './diff-view/diff-view';
   import { describeSelection } from './diff-view/texts';
   import { unifiedDiff } from './diff-view/unified-diff';
   import type { NetDiff } from './engine';
@@ -13,7 +13,8 @@
   // Résultat volumineux : jamais de proxy profond sur les lignes du diff.
   let netDiff = $state.raw<NetDiff | null>(null);
   let computing = $state(false);
-  let selection = $state<number | null>(null);
+  const NOTHING: Selection = { difference: null, overlap: null };
+  let selection = $state.raw<Selection>(NOTHING);
   let expanded = $state(false);
   let viewKind = $state<ViewKind>('side-by-side');
   let notice = $state('');
@@ -22,7 +23,7 @@
 
   const engine = createEngineClient((result) => {
     netDiff = result;
-    selection = null;
+    selection = NOTHING;
     computing = false;
   });
 
@@ -48,7 +49,7 @@
       const mounted = mountDiffView(container, result, {
         viewKind: untrack(() => viewKind),
         expanded: untrack(() => expanded),
-        onSelect: (index) => (selection = index),
+        onSelect: (next) => (selection = next),
         onNotice: showNotice,
       });
       view = mounted;

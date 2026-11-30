@@ -18,6 +18,10 @@
   grid-column: 4;
 }
 
+.diff-doc.unified .diff-row > .diff-overlap-marker {
+  grid-column: 1;
+}
+
 /* Repères des colonnes 8, 12 et 72 : trois traits, sur l'unique colonne de code. */
 .diff-doc.unified .diff-guides > i:nth-child(1) {
   left: calc(var(--margin) + 2 * var(--number) + 3ch - 1px);

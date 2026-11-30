@@ -19,6 +19,13 @@
   --deletion-bg: #3b1c21;
   --modification: #6ea8ff;
   --modification-bg: #1a2a45;
+  /* Chevauchements : marqueur et repère (--overlap, avec sa lettre en --overlap-ink), bandeau (--overlap-bg,
+     texte en --overlap-text, survolé en --overlap-bg-hover). */
+  --overlap: #ff9a3c;
+  --overlap-ink: #1d1000;
+  --overlap-bg: #3a2614;
+  --overlap-bg-hover: #4a3119;
+  --overlap-text: #ffcf8f;
   --selection: #f4f6fa;
   --selection-wash: rgba(255, 255, 255, 0.045);
   --hover-row: rgba(255, 255, 255, 0.05);
