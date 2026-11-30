@@ -93,6 +93,18 @@ export function chainScript(maxChangeSets = 5, maxOps = 4): fc.Arbitrary<ChainSc
   });
 }
 
+/**
+ * Une chaîne d'au moins deux change sets dont l'écart tiers k est vide (`position` choisit k), et la même
+ * chaîne où les change sets connectés k et k + 1 sont collés en une seule paire, Avant k et Après k + 1.
+ */
+export function mergedConnected(script: ChainScript, position: number, options: ModelOptions = {}): { model: ModelChain; merged: Chain } {
+  // L'écart tiers k est la transition 2k, d'indice 2k - 1.
+  const k = 1 + (position % ((script.transitions.length - 1) / 2));
+  const model = runModel({ ...script, transitions: script.transitions.with(2 * k - 1, []) }, options);
+  const { changeSets } = model.chain;
+  return { model, merged: { changeSets: changeSets.toSpliced(k - 1, 2, { before: changeSets[k - 1]!.before, after: changeSets[k]!.after }) } };
+}
+
 export function runModel(script: ChainScript, options: ModelOptions = {}): ModelChain {
   const model = new Model(options);
   model.start(script.initial);

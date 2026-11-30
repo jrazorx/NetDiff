@@ -5,7 +5,7 @@
 import { fc, test } from '@fast-check/vitest';
 import { describe, expect } from 'vitest';
 import { computeNetDiff, type Chain, type NetDiff } from '../../src/engine/index.ts';
-import { chainScript, runModel } from '../cobol/chain-model.ts';
+import { chainScript, mergedConnected, runModel } from '../cobol/chain-model.ts';
 import { seededRandom } from '../cobol/synthetic.ts';
 import { expectValidDiff } from './diff-checks.ts';
 
@@ -51,6 +51,40 @@ function withCosmeticNoise(lines: readonly string[], seed: number): string {
   return noisy.join(end) + (random() < 0.5 ? end : '');
 }
 
+/**
+ * La base, sans l'ordre indécidable du piège 2 (lignes toutes distinctes) : chaque suite de lignes que le Work
+ * Item a supprimées ou qu'un tiers a insérées y devient deux parties, ses lignes non tierces dans l'ordre, puis
+ * l'ensemble trié de ses lignes tierces. Toute autre ligne garde sa place.
+ */
+function undecidableOrder(states: readonly (readonly string[])[]): (base: readonly string[]) => string[][] {
+  const removedByWorkItem = new Set<string>();
+  const insertedByThirdParty = new Set<string>();
+  for (let i = 0; i + 1 < states.length; i++) {
+    const [current, next] = [new Set(states[i]), new Set(states[i + 1])];
+    // L'état 2k - 2 est l'Avant k : de lui à l'état suivant, le change set k du Work Item ; de l'Après k à l'Avant k + 1, l'écart tiers k.
+    if (i % 2 === 0) for (const line of current) if (!next.has(line)) removedByWorkItem.add(line);
+    if (i % 2 === 1) for (const line of next) if (!current.has(line)) insertedByThirdParty.add(line);
+  }
+  return (base) => {
+    const parts: string[][] = [];
+    let run: string[] = [];
+    const close = () => {
+      if (run.length === 0) return;
+      parts.push(run.filter((line) => !insertedByThirdParty.has(line)), run.filter((line) => insertedByThirdParty.has(line)).sort());
+      run = [];
+    };
+    for (const line of base) {
+      if (removedByWorkItem.has(line) || insertedByThirdParty.has(line)) run.push(line);
+      else {
+        close();
+        parts.push([line]);
+      }
+    }
+    close();
+    return parts;
+  };
+}
+
 describe('sur toute chaîne', () => {
   test.prop([chainScript(), fc.boolean()])(
     'le côté droit du diff net est l’Après du dernier change set, et le côté gauche la base reconstituée',
@@ -89,13 +123,13 @@ describe('sur toute chaîne', () => {
   test.prop([chainScript(), fc.boolean(), fc.nat()])('un change set vide inséré n’importe où ne change rien', (script, overlaps, position) => {
     const model = runModel(script, { overlaps });
     const { changeSets } = model.chain;
-    const at = position % changeSets.length;
-    const after = changeSets[at]!.after;
-    const withEmpty: Chain = { changeSets: changeSets.toSpliced(at + 1, 0, { before: after, after }) };
+    // Inséré à la place `at`, de 0 (avant le change set 1, sur son Avant) à n (après le dernier, sur son Après).
+    const at = position % (changeSets.length + 1);
+    const state = at === 0 ? changeSets[0]!.before : changeSets[at - 1]!.after;
+    const withEmpty: Chain = { changeSets: changeSets.toSpliced(at, 0, { before: state, after: state }) };
 
     expect(essence(computeNetDiff(withEmpty))).toEqual(essence(computeNetDiff(model.chain)));
   });
-
 
   test.prop([chainScript(), fc.boolean(), fc.nat()])(
     'les bruits cosmétiques (colonnes 1-6 et 73-80, blancs de fin, CRLF, fin de ligne finale) ne changent rien',
@@ -188,22 +222,19 @@ describe('avec des lignes toutes distinctes', () => {
   });
 
   test.prop([chainScript(), fc.boolean(), fc.nat()])(
-    'fusionner deux change sets connectés en un seul ne change pas le contenu de la base',
+    'fusionner deux change sets connectés en un seul ne change pas la base, à l’ordre près des lignes tierces posées là où le Work Item a supprimé des lignes',
     (script, overlaps, position) => {
       fc.pre(script.transitions.length >= 3);
-      // L'écart tiers k (transition 2k) est vidé : les change sets k et k + 1 sont connectés.
-      const k = 1 + (position % ((script.transitions.length - 1) / 2));
-      const model = runModel({ ...script, transitions: script.transitions.with(2 * k - 1, []) }, { distinct: true, overlaps });
-      const { changeSets } = model.chain;
-      const merged: Chain = {
-        changeSets: changeSets.toSpliced(k - 1, 2, { before: changeSets[k - 1]!.before, after: changeSets[k]!.after }),
-      };
+      const { model, merged } = mergedConnected(script, position, { distinct: true, overlaps });
 
-      // L'ordre peut changer (recherche, piège 2) : une ligne que le Work Item a remplacée et une ligne
-      // qu'un tiers a insérée juste avant la remplaçante n'ont pas d'ordre décidable une fois fusionnés
-      // les change sets qui disaient si la remplaçante précédait la ligne remplacée.
-      const content = (netDiff: NetDiff) => netDiff.reconstructedBase.toSorted();
-      expect(content(computeNetDiff(merged))).toEqual(content(computeNetDiff(model.chain)));
+      // Mêmes lignes, dans le même ordre, sauf (recherche, piège 2) l'ordre d'une ligne qu'un tiers insère là
+      // où le Work Item a supprimé des lignes, par rapport à elles : il dépend de la place de la remplaçante, au
+      // début de la modification qui l'écrit, et une fois fusionnés les deux change sets, cette modification
+      // n'est plus la même. Ces lignes ne sont alors comparées qu'en ensemble, dans chaque suite où elles se
+      // côtoient. Avec des lignes répétitives, la fusion peut aussi changer l'attribution : c'est une métrique
+      // (net-diff-metrics.test.ts).
+      const order = undecidableOrder(model.states);
+      expect(order(computeNetDiff(merged).reconstructedBase)).toEqual(order(computeNetDiff(model.chain).reconstructedBase));
     },
   );
 });

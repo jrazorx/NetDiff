@@ -9,11 +9,15 @@
 //
 // Les chevauchements aussi (spec : chevauchements manqués ≤ 2 %, taux de chevauchements ambigus suivi) :
 // avec des lignes répétitives, quel `END-IF` un diff a supprimé est parfois indécidable.
+//
+// Et la relation « fusionner deux change sets connectés en un seul ne change pas la base » : avec des
+// lignes répétitives, le diff du change set fusionné peut garder un autre `.` que les deux diffs qu'il
+// remplace, et la base change alors de lignes, pas seulement d'ordre.
 
 import fc from 'fast-check';
 import { describe, expect, test } from 'vitest';
 import { computeNetDiff } from '../../src/engine/index.ts';
-import { chainScript, runModel, type ModelOptions } from '../cobol/chain-model.ts';
+import { chainScript, mergedConnected, runModel, type ModelOptions } from '../cobol/chain-model.ts';
 
 /** 1 200 chaînes de 1 à 5 change sets, de 0 à 4 opérations par transition. */
 const SAMPLE = [1, 2, 3].flatMap((seed) => fc.sample(chainScript(5, 4), { seed, numRuns: 400 }));
@@ -96,5 +100,35 @@ describe('chevauchements sur lignes répétitives', () => {
 
     console.log(`Chevauchements ambigus : ${ambiguous} sur ${overlaps} (${(rate * 100).toFixed(1)} %)`);
     expect(rate).toBeLessThanOrEqual(AMBIGUOUS_CEILING);
+  });
+});
+
+/** Seuil de non-régression de la base inchangée par la fusion, mesurée à 99,2 % sans chevauchement et à 98,9 % avec, sur 946 chaînes. */
+const MERGE_THRESHOLD = 0.97;
+
+/** La part des chaînes d'au moins deux change sets dont la base ne change pas, ordre compris, quand on fusionne deux change sets connectés. */
+function unchangedByMergeRate(options: ModelOptions): { rate: number; chains: number } {
+  let unchanged = 0;
+  let chains = 0;
+  SAMPLE.forEach((script, index) => {
+    if (script.transitions.length < 3) return;
+    chains++;
+    const { model, merged } = mergedConnected(script, index, options);
+    const base = computeNetDiff(model.chain).reconstructedBase;
+    const mergedBase = computeNetDiff(merged).reconstructedBase;
+    if (mergedBase.length === base.length && mergedBase.every((line, i) => line === base[i])) unchanged++;
+  });
+  return { rate: unchanged / chains, chains };
+}
+
+describe('fusion de deux change sets connectés sur lignes répétitives', () => {
+  test.each([
+    ['sans chevauchement', { overlaps: false }],
+    ['avec chevauchements', { overlaps: true }],
+  ] as const)(`%s : la base ne change pas, ordre compris, dans au moins ${MERGE_THRESHOLD * 100} % des chaînes`, (label, options) => {
+    const { rate, chains } = unchangedByMergeRate(options);
+
+    console.log(`Base inchangée par la fusion, ${label} : ${(rate * 100).toFixed(1)} % de ${chains} chaînes`);
+    expect(rate).toBeGreaterThanOrEqual(MERGE_THRESHOLD);
   });
 });
