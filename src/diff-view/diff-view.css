@@ -158,6 +158,29 @@
   outline: 1px solid var(--word-ring);
 }
 
+/* Le signe de chaque ligne d'une différence, dans les 2ch qui précèdent le code, dans les deux vues : −
+   pour une ligne de la base, + pour une ligne de l'Après. Hors du texte, il n'est ni copié avec la ligne
+   ni trouvé par Ctrl+F. */
+.diff-difference .diff-row > .code:not(.filler) {
+  position: relative;
+}
+
+.diff-difference .diff-row > .code:not(.filler)::before {
+  position: absolute;
+  left: 0.5ch;
+  font-weight: 700;
+}
+
+.diff-difference .diff-row > .code.base:not(.filler)::before {
+  color: var(--deletion-text);
+  content: '−';
+}
+
+.diff-difference .diff-row > .code.after:not(.filler)::before {
+  color: var(--addition-text);
+  content: '+';
+}
+
 /* Un trait pointillé, dans le cadre de chaque côté, sépare les lignes modifiées des lignes ajoutées ou
    supprimées. Posé par-dessus la rangée, il ne change pas sa hauteur. */
 .diff-row.cut {
@@ -516,7 +539,7 @@
   position: absolute;
   left: 0.5ch;
   font-weight: 700;
-  color: var(--overlap);
+  color: var(--overlap-text);
   text-decoration: none;
   content: '×';
 }

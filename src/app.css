@@ -19,8 +19,12 @@
   --deletion-bg: #3b1c21;
   --modification: #6ea8ff;
   --modification-bg: #1a2a45;
+  /* Les signes − et + d'une ligne de différence : 4,5:1 sur tous les fonds du diff, survolés et
+     sélectionnés (le trait de la suppression n'y suffit pas). */
+  --deletion-text: #ff8f97;
+  --addition-text: #4cc276;
   /* Chevauchements : marqueur et repère (--overlap, avec sa lettre en --overlap-ink), bandeau (--overlap-bg,
-     texte en --overlap-text, survolé en --overlap-bg-hover). */
+     texte et signe × en --overlap-text, survolé en --overlap-bg-hover). */
   --overlap: #ff9a3c;
   --overlap-ink: #1d1000;
   --overlap-bg: #3a2614;
@@ -94,6 +98,8 @@
   --deletion-bg: #fde7e7;
   --modification: #2462d8;
   --modification-bg: #e4edfc;
+  --deletion-text: #a8222b;
+  --addition-text: #116633;
   --overlap: #c25700;
   --overlap-ink: #ffffff;
   --overlap-bg: #fff0e0;
