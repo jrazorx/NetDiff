@@ -18,7 +18,7 @@ export function computeNetDiff(chain: Chain): NetDiff {
   const net = complete > 0 ? attributedNetDiff(changeSets.slice(0, complete) as CompleteChangeSet[], table) : null;
   const thirdPartyGaps: (ThirdPartyGap | null)[] = net ? [...net.thirdPartyGaps] : [];
   for (let gap = Math.max(complete, 1); gap < changeSets.length; gap++) {
-    thirdPartyGaps.push(lonelyGap(gap, changeSets[gap - 1]!.after, changeSets[gap]!.before, table, net));
+    thirdPartyGaps.push(gapOutsideNetDiff(gap, changeSets[gap - 1]!.after, changeSets[gap]!.before, table, net));
   }
   return {
     reconstructedBase: net?.reconstructedBase ?? [],
@@ -100,7 +100,7 @@ function attributedNetDiff(changeSets: readonly CompleteChangeSet[], table: KeyT
 }
 
 /** Un écart tiers hors de la partie complète de la chaîne : connu si ses deux textes sont collés. */
-function lonelyGap(
+function gapOutsideNetDiff(
   gap: number,
   after: string | undefined,
   before: string | undefined,
