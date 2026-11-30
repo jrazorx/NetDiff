@@ -164,9 +164,11 @@ export class OverlapDetector {
     }
     return overlaps.map(({ place, events }) => {
       const published = events.sort((a, b) => a.transition - b.transition).map((event) => this.#published(event));
+      // Les lignes d'un bandeau : celles que ses modifications touchent, chacune une fois.
+      const touched = [...new Set(events.flatMap((event) => event.lines))];
       return {
         nature: strongest(published.map((event) => event.nature)),
-        place: place.kind === 'banner' ? { ...place, lines: events.flatMap((event) => event.lines.map((line) => this.#weave.rawOf(line))) } : place,
+        place: place.kind === 'banner' ? { ...place, lines: touched.map((line) => this.#weave.rawOf(line)) } : place,
         difference: places.differenceOf(place),
         events: published,
       };

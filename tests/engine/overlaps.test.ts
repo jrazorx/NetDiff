@@ -261,15 +261,9 @@ describe('chevauchements dans du travail annulé, du code déplacé, une réécr
 
     const result = computeNetDiff(chainOf(PGM0_LINES, ADD_2, before2, after2));
 
-    const removed = changes(result).filter((line) => line.startsWith('-') && !line.startsWith('-ADD'));
-    expect(removed).toEqual(TRACER.map((line) => `-${code(line)}`));
-    expect(overlapsOf(result)).toEqual([
-      {
-        nature: '!',
-        at: removed.map((line) => line.slice(1)).join(' / ').replace(/^/, '-'),
-        events: [`(iii) change set 2 : ${removed.map((line) => line.slice(1)).join(' / ')}`],
-      },
-    ]);
+    const tracer = TRACER.map(code).join(' / ');
+    expect(changes(result).filter((line) => line.startsWith('-') && !line.startsWith('-ADD'))).toEqual(TRACER.map((line) => `-${code(line)}`));
+    expect(overlapsOf(result)).toEqual([{ nature: '!', at: `-${tracer}`, events: [`(iii) change set 2 : ${tracer}`] }]);
   });
 
   test('I2 : une source réécrite par un tiers fait disparaître la ligne du Work Item, signalée par un bandeau', () => {
@@ -371,5 +365,26 @@ describe('G. lignes identiques : chevauchements ambigus, signalés, jamais tranc
     const result = computeNetDiff(chainOf(PGM0_LINES, after1, before2, stopRun(before2)));
 
     expect(overlapsOf(result).map((overlap) => overlap.nature)).toEqual(['!']);
+  });
+});
+
+describe('chevauchements sans ligne affichée', () => {
+  test('une ligne tierce écrite sur du code du Work Item, puis supprimée par lui avant le dernier change set, laisse un bandeau', () => {
+    // R10 écarte la ligne tierce de la base : rien ne reste à l'écran, mais le chevauchement a eu lieu.
+    const after1 = inserted(PGM0_LINES, 10, zoneB('MOVE ZERO TO WS-TOTAL'));
+    const before2 = replaced(after1, 10, zoneB('INITIALIZE WS-TOTAL'));
+
+    const before3 = [...PGM0_LINES, ...TRACER];
+
+    const result = computeNetDiff(chainOf(PGM0_LINES, after1, before2, PGM0_LINES, before3, stopRun(before3)));
+
+    expect(changes(result)).toEqual(['-GOBACK', '+STOP RUN']);
+    expect(overlapsOf(result)).toEqual([
+      {
+        nature: '!',
+        at: '×MOVE ZERO TO WS-TOTAL / INITIALIZE WS-TOTAL',
+        events: ['(i) écart 1 : MOVE ZERO TO WS-TOTAL → INITIALIZE WS-TOTAL', '(iii) change set 2 : INITIALIZE WS-TOTAL'],
+      },
+    ]);
   });
 });
