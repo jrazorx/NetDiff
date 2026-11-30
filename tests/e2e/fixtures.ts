@@ -118,8 +118,13 @@ export interface Frame {
 
 /** L'écran de NetDiff, vu par le relecteur. */
 export class NetDiffPage {
+  /** Les zones de collage de l'Avant et de l'Après du change set 1, quand l'assistant les demande. */
   readonly before: Locator;
   readonly after: Locator;
+  /** La zone de collage de l'étape en cours, quand elle attend un texte : « Change set 2 — Avant »… */
+  readonly zone: Locator;
+  /** La frise de la chaîne : un point par état, l'écart tiers entre deux change sets, l'étape « Diff net ». */
+  readonly timeline: Locator;
   readonly diff: Locator;
   readonly page: Page;
 
@@ -127,6 +132,8 @@ export class NetDiffPage {
     this.page = page;
     this.before = page.getByLabel('Change set 1 — Avant', { exact: true });
     this.after = page.getByLabel('Change set 1 — Après', { exact: true });
+    this.zone = page.getByRole('textbox', { name: /^Change set \d+ — (Avant|Après)$/ });
+    this.timeline = page.getByRole('list', { name: 'Chaîne' });
     this.diff = page.getByRole('region', { name: 'Diff net' });
   }
 
@@ -145,28 +152,68 @@ export class NetDiffPage {
     }, text);
   }
 
-  /** Les zones de saisie de l'Avant et de l'Après du change set `n` (à partir de 1). */
-  changeSet(n: number): { before: Locator; after: Locator } {
-    return {
-      before: this.page.getByLabel(`Change set ${n} — Avant`, { exact: true }),
-      after: this.page.getByLabel(`Change set ${n} — Après`, { exact: true }),
-    };
+  /**
+   * Colle, change set après change set, les Avant et Après d'une chaîne dans l'assistant, qui passe seul
+   * d'une zone à la suivante, puis ouvre le diff net.
+   */
+  async pasteChain(changeSets: readonly { readonly before: string; readonly after: string }[]): Promise<void> {
+    for (const [index, { before, after }] of changeSets.entries()) {
+      if (index > 0) await this.nextChangeSet();
+      await this.paste(this.zone, before);
+      await this.paste(this.zone, after);
+    }
+    await this.showNetDiff();
   }
 
-  /** Ajoute un change set à la fin de la chaîne. */
-  async addChangeSet(): Promise<void> {
-    await this.page.getByRole('button', { name: 'Ajouter un change set' }).click();
-  }
-
-  /** Le résumé de l'écart tiers qui suit le change set `n` : « +12 / −3 » ou « connectés ». */
-  gap(n: number): Locator {
-    return this.page.getByRole('listitem', { name: `Écart tiers entre les change sets ${n} et ${n + 1}` });
-  }
-
-  /** Colle l'Avant puis l'Après d'un change set. */
+  /** Colle l'Avant puis l'Après du change set 1, puis ouvre le diff net. */
   async pasteChangeSet(before: string, after: string): Promise<void> {
-    await this.paste(this.before, before);
-    await this.paste(this.after, after);
+    await this.pasteChain([{ before, after }]);
+  }
+
+  /** Remplace un texte déjà collé : un clic sur son point de la frise, « remplacer », puis le collage. */
+  async replace(n: number, side: 'Avant' | 'Après', text: string): Promise<void> {
+    await this.state(n, side).click();
+    await this.page.getByRole('button', { name: 'remplacer' }).click();
+    await this.paste(this.zone, text);
+  }
+
+  /** L'Avant 1 vide d'une source créée par le Work Item. */
+  async emptyBefore(): Promise<void> {
+    await this.page.getByRole('button', { name: 'Avant 1 vide : source créée par le Work Item' }).click();
+  }
+
+  /** Après un Après : « Coller l'Avant suivant ». */
+  async nextChangeSet(): Promise<void> {
+    await this.page.getByRole('button', { name: "Coller l'Avant suivant" }).click();
+  }
+
+  /** Après le dernier Après : « Voir le diff net → ». */
+  async showNetDiff(): Promise<void> {
+    await this.page.getByRole('button', { name: 'Voir le diff net →' }).click();
+    // Le diff prend la place de l'étape : le pointeur laissé là le survolerait.
+    await this.page.mouse.move(0, 0);
+  }
+
+  /** Remplace l'Avant et l'Après du change set 1 par ceux d'un autre change set, puis ouvre le diff net. */
+  async replaceChangeSet(before: string, after: string): Promise<void> {
+    await this.replace(1, 'Avant', before);
+    await this.replace(1, 'Après', after);
+    await this.showNetDiff();
+  }
+
+  /** Le point de la frise d'un état : `state(2, 'Avant')`. */
+  state(n: number, side: 'Avant' | 'Après'): Locator {
+    return this.timeline.getByRole('button', { name: new RegExp(`^Change set ${n} — ${side}(,|$)`) });
+  }
+
+  /** La dernière étape de la frise, « Diff net ». */
+  get netDiffStep(): Locator {
+    return this.timeline.getByRole('button', { name: /^Diff net/ });
+  }
+
+  /** L'écart tiers qui suit le change set `n`, dans la frise : son badge « +12 / −3 » ou « connectés ». */
+  gap(n: number): Locator {
+    return this.timeline.getByRole('listitem', { name: `Écart tiers entre les change sets ${n} et ${n + 1}` });
   }
 
   /** La ligne du diff qui contient exactement `text` (aux blancs près). */

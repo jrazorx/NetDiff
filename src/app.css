@@ -30,6 +30,17 @@
   /* Le curseur de l'ascenseur du diff : 3:1 sur sa piste (--panel-2). */
   --scrollbar-thumb: #666e7d;
   --scrollbar-thumb-hover: #8c95a5;
+
+  /* Assistant de saisie : l'étape en cours, une zone de collage, une zone remplie, une alerte. */
+  --accent: #6ea8ff;
+  --accent-bg: #2c3f63;
+  --accent-wash: rgba(110, 168, 255, 0.06);
+  --accent-text: #cfe0ff;
+  --zone-border: #6b7587;
+  --ok: #4cc276;
+  --ok-bg: #16301f;
+  --ok-border: #2b5a3b;
+  --alert: #ff9a3c;
 }
 
 body {

@@ -138,7 +138,7 @@ test.describe('ruban de repères', () => {
 
     // Sur une grosse source, une différence d'une ou deux lignes ne ferait pas un pixel de haut.
     const changeSet = syntheticChangeSet(3000, 10);
-    await app.pasteChangeSet(changeSet.before, changeSet.after);
+    await app.replaceChangeSet(changeSet.before, changeSet.after);
     await expect(app.markers).toHaveCount(changeSet.differences);
     await expect.poll(() => ribbonMismatches(page)).toEqual([]);
     const heights = await app.markers.evaluateAll((markers) => markers.map((marker) => marker.getBoundingClientRect().height));
@@ -351,11 +351,17 @@ test.describe('clavier', () => {
     await expect(app.difference(20)).toHaveAttribute('aria-current', 'true');
   });
 
-  test('les raccourcis ne s’appliquent pas pendant la saisie de l’Avant ou de l’Après', async ({ app, page }) => {
+  test('les raccourcis ne s’appliquent pas pendant une saisie', async ({ app, page }) => {
     await app.open();
     await app.pasteChangeSet(text(PGM0_LINES), THREE_KINDS);
     await app.line('DISPLAY WS-RC').click();
-    await app.before.focus();
+    // Les zones de collage de l'assistant ne côtoient pas le diff net : un champ de saisie en tient lieu.
+    await page.evaluate(() => {
+      const input = document.createElement('input');
+      input.setAttribute('aria-label', 'Champ de saisie');
+      document.querySelector('header')!.append(input);
+    });
+    await page.getByLabel('Champ de saisie').focus();
 
     await page.keyboard.press('Control+.');
     await page.keyboard.press('Escape');
@@ -379,7 +385,7 @@ test.describe('en vue unifiée', () => {
     expect(Math.abs(2 * (await height(2)) - 3 * (await height(1)))).toBeLessThanOrEqual(1);
 
     const changeSet = syntheticChangeSet(3000, 10);
-    await app.pasteChangeSet(changeSet.before, changeSet.after);
+    await app.replaceChangeSet(changeSet.before, changeSet.after);
     await expect(app.markers).toHaveCount(changeSet.differences);
     await expect(app.unified).toHaveAttribute('aria-pressed', 'true');
     await expect.poll(() => ribbonMismatches(page)).toEqual([]);

@@ -15,8 +15,7 @@ test('le lien « Version hors-ligne » télécharge le fichier publié, jamais u
   baseURL,
 }) => {
   await app.open();
-  await app.paste(app.before, PGM0);
-  await app.paste(app.after, text(replaceLine(14, "              MOVE 'E010' TO WS-ERR")));
+  await app.pasteChangeSet(PGM0, text(replaceLine(14, "              MOVE 'E010' TO WS-ERR")));
   await expect(app.line("MOVE 'E010' TO WS-ERR")).toBeVisible();
   expect(guard.drain(), 'aucune requête avant le clic').toEqual(noSignals());
 

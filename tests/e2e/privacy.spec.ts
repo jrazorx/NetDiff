@@ -12,8 +12,7 @@ test.describe('aucune requête', () => {
     guard,
   }) => {
     await app.open();
-    await app.paste(app.before, PGM0);
-    await app.paste(app.after, AFTER);
+    await app.pasteChangeSet(PGM0, AFTER);
     await expect(app.line("MOVE 'E010' TO WS-ERR")).toBeVisible();
 
     expect(guard.drain()).toEqual(noSignals());
@@ -50,8 +49,7 @@ test('après un parcours, rien n’est conservé : ni localStorage, ni sessionSt
   context,
 }) => {
   await app.open();
-  await app.paste(app.before, PGM0);
-  await app.paste(app.after, AFTER);
+  await app.pasteChangeSet(PGM0, AFTER);
   await expect(app.line("MOVE 'E010' TO WS-ERR")).toBeVisible();
 
   expect(await storedData(page)).toEqual({ localStorage: 0, sessionStorage: 0, indexedDB: [], cookie: '' });
@@ -63,8 +61,7 @@ test.describe('Trusted Types', () => {
     const hostile = '      * <img src=x onerror="document.title=1"><b>gras</b>';
     await app.open();
 
-    await app.paste(app.before, PGM0);
-    await app.paste(app.after, text([hostile, ...PGM0_LINES]));
+    await app.pasteChangeSet(PGM0, text([hostile, ...PGM0_LINES]));
 
     await expect(app.line('* <img src=x onerror="document.title=1"><b>gras</b>')).toBeVisible();
     await expect(app.diff.locator('img, b')).toHaveCount(0);

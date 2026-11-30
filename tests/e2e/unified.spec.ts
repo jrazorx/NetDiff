@@ -283,7 +283,9 @@ test.describe('copie en diff unifié', () => {
 
   test('une source créée par le Work Item, d’Avant vide : la base n’a aucune ligne', async ({ app }) => {
     await app.open();
+    await app.emptyBefore();
     await app.paste(app.after, text([PGM0_LINES[0]]));
+    await app.showNetDiff();
     await expect(app.difference(1)).toBeVisible();
 
     await app.copyUnified.click();

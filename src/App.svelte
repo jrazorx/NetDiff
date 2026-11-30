@@ -1,15 +1,16 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
-  import ChainInput from './chain-input/ChainInput.svelte';
-  import { chainOf, hasPastedText, type PastedChangeSet } from './chain-input/pasted-chain';
+  import ChainWizard from './chain-input/ChainWizard.svelte';
+  import { chainOf, hasText, newSource } from './chain-input/source-input';
   import { mountDiffView, type DiffView, type ViewKind } from './diff-view/diff-view';
   import { describeSelection } from './diff-view/texts';
   import { unifiedDiff } from './diff-view/unified-diff';
   import type { NetDiff } from './engine';
   import { createEngineClient } from './worker/engine-client';
 
-  let changeSets = $state<PastedChangeSet[]>([{ before: '', after: '' }]);
+  // La saisie de la source : une valeur immuable, remplacée à chaque geste, sans proxy sur les textes.
+  let source = $state.raw(newSource());
   // Résultat volumineux : jamais de proxy profond sur les lignes du diff.
   let netDiff = $state.raw<NetDiff | null>(null);
   let computing = $state(false);
@@ -26,7 +27,9 @@
     computing = false;
   });
 
-  const pasted = $derived(hasPastedText(changeSets));
+  const pasted = $derived(hasText(source));
+  // Changer d'étape ne relance pas le calcul : seul un changement de la chaîne le fait.
+  const changeSets = $derived(source.changeSets);
   const selectionText = $derived(netDiff ? describeSelection(netDiff, selection) : '');
 
   // Pas de bouton « Calculer » : chaque collage relance le calcul, dans le Worker.
@@ -93,8 +96,9 @@
 </header>
 
 <main>
-  <ChainInput bind:changeSets gaps={netDiff?.thirdPartyGaps ?? []} />
+  <ChainWizard bind:source gaps={netDiff?.thirdPartyGaps ?? []} {computing} />
 
+  {#if source.step === 'net'}
   <section class="diff" aria-label="Diff net" aria-busy={computing}>
     <p class="status" role="status">{computing ? 'Calcul en cours…' : notice}</p>
     {#if netDiff && pasted}
@@ -130,6 +134,7 @@
       <div class="view" {@attach diffView(netDiff)}></div>
     {/if}
   </section>
+  {/if}
 </main>
 
 <style>

@@ -98,7 +98,8 @@ test.describe('zones inchangées', () => {
     await app.pasteChangeSet(PGM0, E010);
     await app.expandAll.click();
 
-    await app.paste(app.after, text(replaceLine(17, '           ADD 2 TO WS-CPT')));
+    await app.replace(1, 'Après', text(replaceLine(17, '           ADD 2 TO WS-CPT')));
+    await app.showNetDiff();
 
     await expectOnBothSides(app.line('1000-INIT.'), 'visible');
     await expect(app.folds).toHaveCount(0);

@@ -1,0 +1,154 @@
+// L'assistant de saisie pas à pas (variante B du prototype de saisie) : un seul texte demandé à la fois,
+// dans l'ordre de la chaîne, une frise de la chaîne, l'étiquette compacte d'une zone remplie, et le
+// diff net au bout. COBOL synthétique uniquement (ADR-0002).
+
+import { PGM0, PGM0_LINES, text } from '../cobol/pgm0.ts';
+import { expect, test } from './fixtures.ts';
+
+const B = '           ';
+
+/** PGM0 dont `ADD 1 TO WS-CPT` (ligne 18) devient `ADD 2 TO WS-CPT`. */
+const ADD_2 = text(PGM0_LINES.map((line, i) => (i === 17 ? `${B}ADD 2 TO WS-CPT` : line)));
+
+test('l’assistant demande un seul texte à la fois, dans l’ordre de la chaîne, et passe seul au suivant', async ({ app, page }) => {
+  await app.open();
+  const question = page.getByText('Ce Work Item a-t-il un autre change set sur cette source ?');
+
+  await expect(app.zone).toHaveCount(1);
+  await expect(app.zone).toHaveAccessibleName('Change set 1 — Avant');
+  await expect(app.zone).toBeFocused();
+  await app.paste(app.zone, PGM0);
+
+  await expect(app.zone).toHaveAccessibleName('Change set 1 — Après');
+  await expect(app.zone).toBeFocused();
+  await expect(question).toHaveCount(0);
+  await app.paste(app.zone, ADD_2);
+
+  await expect(app.zone).toHaveCount(0);
+  await expect(question).toBeVisible();
+  await app.nextChangeSet();
+
+  await expect(app.zone).toHaveAccessibleName('Change set 2 — Avant');
+  await expect(app.zone).toBeFocused();
+  await app.paste(app.zone, ADD_2);
+
+  await expect(app.zone).toHaveAccessibleName('Change set 2 — Après');
+  await app.paste(app.zone, ADD_2.replace('GOBACK', 'STOP RUN'));
+
+  await expect(question).toBeVisible();
+  await app.showNetDiff();
+
+  await expect(app.zone).toHaveCount(0);
+  await expect(app.diff.getByRole('group', { name: /^Différence / })).toHaveCount(2);
+});
+
+test('la frise montre un point par état, l’écart tiers entre deux change sets et l’étape « Diff net »', async ({ app }) => {
+  await app.open();
+  const states = app.timeline.getByRole('button', { name: /^Change set \d+ — / });
+
+  await expect(states).toHaveText(['Avant', 'Après']);
+  await expect(app.state(1, 'Avant')).toHaveAccessibleName('Change set 1 — Avant, à coller');
+  await expect(app.state(1, 'Avant')).toHaveAttribute('aria-current', 'step');
+  await expect(app.netDiffStep).toBeVisible();
+
+  await app.paste(app.zone, PGM0);
+  await expect(app.state(1, 'Avant')).toHaveAccessibleName('Change set 1 — Avant, collé');
+  await expect(app.state(1, 'Après')).toHaveAttribute('aria-current', 'step');
+  await app.paste(app.zone, ADD_2);
+  await app.nextChangeSet();
+
+  await expect(states).toHaveCount(4);
+  await expect(app.gap(1)).toHaveText('?');
+  // Un tiers ajoute un paragraphe en fin de source.
+  await app.paste(app.zone, `${ADD_2}       8000-TRACER.\n${B}DISPLAY 'TRACE'\n`);
+  await expect(app.gap(1)).toHaveText('+2 / −0');
+
+  // Un clic sur un point ramène à son étape.
+  await app.state(1, 'Avant').click();
+  await expect(app.state(1, 'Avant')).toHaveAttribute('aria-current', 'step');
+  await expect(app.page.getByRole('heading', { name: 'Change set 1 — Avant' })).toBeVisible();
+  await app.netDiffStep.click();
+  await expect(app.netDiffStep).toHaveAttribute('aria-current', 'step');
+  await expect(app.diff.getByText("Change set 2 incomplet : ce diff net s'arrête à l'Après 1")).toBeVisible();
+});
+
+test('une zone remplie se réduit en étiquette compacte, avec voir, remplacer et ✕', async ({ app, page }) => {
+  await app.open();
+  await app.paste(app.zone, PGM0);
+  await app.state(1, 'Avant').click();
+
+  await expect(app.zone).toHaveCount(0);
+  await expect(page.getByText('23 lignes — collé ✓')).toBeVisible();
+  // Le texte collé n'est pas dans la page.
+  await expect(page.getByText('2000-TRAITER.')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'voir', exact: true }).click();
+  const view = page.getByRole('dialog', { name: 'Change set 1 — Avant (23 lignes)' });
+  await expect(view.getByRole('textbox')).toHaveValue(PGM0);
+  await page.keyboard.press('Escape');
+  await expect(view).toBeHidden();
+
+  await page.getByRole('button', { name: 'Vider la zone' }).click();
+  await expect(app.zone).toHaveAccessibleName('Change set 1 — Avant');
+  await expect(app.state(1, 'Avant')).toHaveAccessibleName('Change set 1 — Avant, à coller');
+});
+
+test('remplacer garde l’ancien texte jusqu’au nouveau collage, et « Annuler » le garde', async ({ app, page }) => {
+  await app.open();
+  await app.pasteChangeSet(PGM0, ADD_2);
+  await expect(app.difference(1)).toContainText('ADD 2 TO WS-CPT');
+
+  await app.state(1, 'Après').click();
+  await page.getByRole('button', { name: 'remplacer' }).click();
+  await expect(app.zone).toHaveAccessibleName('Change set 1 — Après');
+  await expect(app.zone).toBeFocused();
+  // L'ancien texte reste en place tant que rien n'est collé.
+  await expect(app.state(1, 'Après')).toHaveAccessibleName('Change set 1 — Après, collé');
+  await page.getByRole('button', { name: 'Annuler', exact: true }).click();
+  await expect(page.getByText('23 lignes — collé ✓')).toBeVisible();
+  await app.netDiffStep.click();
+  await expect(app.difference(1)).toContainText('ADD 2 TO WS-CPT');
+
+  await app.state(1, 'Après').click();
+  await page.getByRole('button', { name: 'remplacer' }).click();
+  await app.paste(app.zone, `${ADD_2}${B}DISPLAY WS-CPT\n`);
+  await expect(page.getByText('24 lignes — collé ✓')).toBeVisible();
+  await app.showNetDiff();
+  await expect(app.difference(2)).toContainText('DISPLAY WS-CPT');
+});
+
+test('un Avant 1 vide est accepté : la source est créée par le Work Item', async ({ app, page }) => {
+  await app.open();
+
+  await page.getByRole('button', { name: 'Avant 1 vide : source créée par le Work Item' }).click();
+
+  await expect(app.state(1, 'Avant')).toHaveAccessibleName('Change set 1 — Avant, vide');
+  await expect(app.zone).toHaveAccessibleName('Change set 1 — Après');
+  await app.paste(app.zone, PGM0);
+  await app.showNetDiff();
+  await expect(app.diff.getByRole('group', { name: /^Différence / })).toHaveCount(1);
+  await expect(app.difference(1)).toContainText('PROCEDURE DIVISION.');
+});
+
+test('on peut supprimer un change set, et « Annuler » le rétablit', async ({ app, page }) => {
+  const states = app.timeline.getByRole('button', { name: /^Change set \d+ — / });
+  await app.open();
+  await expect(page.getByRole('button', { name: /^Supprimer le change set/ })).toHaveCount(0);
+  await app.pasteChain([
+    { before: PGM0, after: ADD_2 },
+    { before: ADD_2, after: ADD_2.replace('GOBACK', 'STOP RUN') },
+  ]);
+
+  await app.state(2, 'Avant').click();
+  await page.getByRole('button', { name: 'Supprimer le change set 2' }).click();
+  await expect(states).toHaveCount(2);
+  await expect(page.getByRole('status')).toContainText('Change set 2 supprimé.');
+  await page.getByRole('button', { name: 'Annuler', exact: true }).click();
+  await expect(states).toHaveCount(4);
+  await expect(app.gap(1)).toHaveText('connectés');
+
+  await page.getByRole('button', { name: 'Supprimer le change set 2' }).click();
+  await app.showNetDiff();
+  await expect(app.diff.getByRole('group', { name: /^Différence / })).toHaveCount(1);
+  await expect(app.difference(1)).toContainText('ADD 2 TO WS-CPT');
+});

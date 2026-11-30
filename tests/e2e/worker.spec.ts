@@ -20,15 +20,16 @@ test('le calcul tourne dans un Web Worker, et l’interface reste réactive pend
   await app.paste(app.before, PGM0);
   await app.paste(app.after, AFTER);
 
-  // La page répond pendant que le Worker calcule : les textes collés sont là, le calcul est signalé…
-  await expect(app.after).toHaveValue(AFTER);
-  await expect(page.getByRole('status')).toHaveText('Calcul en cours…');
+  // La page répond pendant que le Worker calcule : l'assistant a pris les deux textes, le calcul est signalé…
+  await expect(page.getByText('23 lignes — collé ✓')).toBeVisible();
+  await app.showNetDiff();
+  await expect(app.status).toHaveText('Calcul en cours…');
   // … et le diff attend le Worker.
   await expect(app.line("MOVE 'E010' TO WS-ERR")).toHaveCount(0);
 
   await busy;
   await expect(app.line("MOVE 'E010' TO WS-ERR")).toBeVisible();
-  await expect(page.getByRole('status')).toHaveText('');
+  await expect(app.status).toHaveText('');
 });
 
 /** « occupé » si le Worker ne répond pas en 100 ms. */

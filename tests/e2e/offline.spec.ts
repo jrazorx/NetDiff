@@ -8,8 +8,7 @@ test('le fichier construit, ouvert en file:// réseau coupé, fonctionne, Worker
   await app.open(FILE_URL);
   expect((await created).url()).toMatch(/^blob:null\//);
 
-  await app.paste(app.before, PGM0);
-  await app.paste(app.after, text(replaceLine(14, "              MOVE 'E010' TO WS-ERR")));
+  await app.pasteChangeSet(PGM0, text(replaceLine(14, "              MOVE 'E010' TO WS-ERR")));
 
   await expect(app.line("MOVE 'E001' TO WS-ERR")).toBeVisible();
   await expect(app.line("MOVE 'E010' TO WS-ERR")).toBeVisible();

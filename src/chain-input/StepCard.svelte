@@ -1,0 +1,247 @@
+<!--
+  L'étape en cours de l'assistant : la zone qu'il demande, ou son étiquette compacte une fois remplie.
+  Après l'Après du dernier change set, la question d'un autre change set sur cette source.
+-->
+<script lang="ts">
+  import Dialog from './Dialog.svelte';
+  import PasteZone from './PasteZone.svelte';
+  import {
+    addChangeSet,
+    cancelReplacing,
+    fill,
+    fillEmptyBefore,
+    goTo,
+    startReplacing,
+    textOf,
+    zoneCount,
+    zoneOf,
+    zoneTitle,
+    type Origin,
+    type SourceInput,
+    type ZoneText,
+  } from './source-input';
+
+  interface Props {
+    source: SourceInput;
+    /** La zone de l'étape. */
+    zone: number;
+    onNotice: (message: string) => void;
+    /** ✕ : vider la zone. */
+    onClear: (zone: number) => void;
+    onRemoveChangeSet: (changeSet: number) => void;
+  }
+
+  let { source = $bindable(), zone, onNotice, onClear, onRemoveChangeSet }: Props = $props();
+  let viewing = $state(false);
+
+  const title = $derived(zoneTitle(zone));
+  const { changeSet, side } = $derived(zoneOf(zone));
+  const text = $derived(textOf(source, zone));
+  const zones = $derived(zoneCount(source));
+  const lastAfter = $derived(zone === zones - 1);
+  const replacing = $derived(source.replacing === zone);
+  const placeholder = $derived(
+    `Colle ici l'${side === 'before' ? 'Avant' : 'Après'} du change set ${changeSet + 1} (Ctrl+V), ou dépose un fichier`,
+  );
+
+  function received(pasted: string, origin: Origin) {
+    source = fill(source, zone, pasted, origin);
+  }
+
+  const focus = (button: HTMLButtonElement) => button.focus();
+
+  /** « 30 000 lignes ». */
+  function count(lines: number): string {
+    return `${lines.toLocaleString('fr-FR')} ${lines > 1 ? 'lignes' : 'ligne'}`;
+  }
+
+  /** L'étiquette compacte : « 30 000 lignes — collé ✓ ». */
+  function describe({ lines, origin }: ZoneText): string {
+    if (origin.kind === 'empty') return 'Vide — source créée par le Work Item ✓';
+    return `${count(lines)} — ${origin.kind === 'file' ? `fichier ${origin.name}` : 'collé'} ✓`;
+  }
+</script>
+
+<section class="step">
+  <p class="kicker">Étape {zone + 1} sur {zones}</p>
+  <h2>{title}</h2>
+
+  {#if text && !replacing}
+    <div class="filled">
+      <span class="label">{describe(text)}</span>
+      {#if text.origin.kind !== 'empty'}
+        <button type="button" class="ghost" title="Voir le texte" onclick={() => (viewing = true)}>voir</button>
+      {/if}
+      <button
+        type="button"
+        class="ghost"
+        title="Remplacer le texte : il reste en place jusqu'au nouveau collage"
+        onclick={() => (source = startReplacing(source, zone))}>remplacer</button
+      >
+      <button type="button" class="ghost" aria-label="Vider la zone" title="Vider la zone" onclick={() => onClear(zone)}>✕</button>
+    </div>
+  {:else}
+    <PasteZone label={title} {placeholder} onText={received} {onNotice} />
+    {#if replacing}
+      <div class="actions">
+        <button type="button" onclick={() => (source = cancelReplacing(source))}>Annuler</button>
+      </div>
+    {:else if zone === 0}
+      <div class="actions">
+        <button type="button" onclick={() => (source = fillEmptyBefore(source))}>Avant 1 vide : source créée par le Work Item</button>
+      </div>
+    {/if}
+  {/if}
+
+  {#if lastAfter && text && !replacing}
+    <div class="decide">
+      <p><strong>Change set {changeSet + 1} complet.</strong> Ce Work Item a-t-il un autre change set sur cette source ?</p>
+      <button type="button" class="primary" onclick={() => (source = addChangeSet(source))} {@attach focus}>Coller l'Avant suivant</button>
+      <button type="button" onclick={() => (source = goTo(source, 'net'))}>Voir le diff net →</button>
+    </div>
+  {/if}
+
+  <nav class="step-nav" aria-label="Étapes">
+    <button type="button" class="ghost" disabled={zone === 0} onclick={() => (source = goTo(source, zone - 1))}>← Précédent</button>
+    <span class="grow"></span>
+    {#if source.changeSets.length > 1}
+      <button type="button" class="ghost" onclick={() => onRemoveChangeSet(changeSet)}>Supprimer le change set {changeSet + 1}</button>
+    {/if}
+    {#if !lastAfter}
+      <button type="button" disabled={!text} onclick={() => (source = goTo(source, zone + 1))}>Suivant →</button>
+    {/if}
+  </nav>
+</section>
+
+{#if viewing && text}
+  <Dialog title="{title} ({count(text.lines)})" onClose={() => (viewing = false)}>
+    <textarea class="view" readonly wrap="off" spellcheck="false" value={text.text}></textarea>
+  </Dialog>
+{/if}
+
+<style>
+  .step {
+    box-sizing: border-box;
+    width: min(780px, 100%);
+    margin: 1.5rem auto;
+    padding: 1.25rem 1.5rem;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+
+  .kicker {
+    margin: 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  h2 {
+    margin: 0.25rem 0 0.75rem;
+    font-size: 20px;
+  }
+
+  .filled {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    min-height: 54px;
+    margin: 0;
+    padding: 0 0.75rem;
+    background: var(--ok-bg);
+    border: 1px solid var(--ok-border);
+    border-radius: 8px;
+  }
+
+  .label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  button.ghost {
+    padding: 0.2rem 0.6rem;
+    font-size: 13px;
+    background: transparent;
+    border-color: transparent;
+  }
+
+  button.ghost:hover {
+    background: var(--hover-row);
+    border-color: var(--border);
+  }
+
+  .actions {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+  }
+
+  .step-nav {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    margin-top: 1.25rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border);
+  }
+
+  .grow {
+    flex: 1;
+  }
+
+  button:disabled {
+    cursor: default;
+    opacity: 0.45;
+  }
+
+  .view {
+    flex: 1;
+    /* 30 000 lignes sans retour à la ligne : la fenêtre ne remesure pas la page. */
+    contain: strict;
+    font: 13px/20px var(--mono);
+    color: var(--code-text);
+    resize: none;
+    background: var(--panel);
+    border: 1px solid var(--border);
+  }
+
+  .decide {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: center;
+    margin-top: 1rem;
+    padding: 0.9rem 1rem;
+    background: var(--panel-2);
+    border-radius: 10px;
+  }
+
+  .decide p {
+    flex-basis: 100%;
+    margin: 0;
+  }
+
+  button {
+    padding: 0.4rem 0.9rem;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+
+  .decide button {
+    padding: 0.6rem 1.1rem;
+    font-size: 15px;
+  }
+
+  button.primary {
+    color: var(--accent-text);
+    background: var(--accent-bg);
+    border-color: var(--accent);
+  }
+</style>

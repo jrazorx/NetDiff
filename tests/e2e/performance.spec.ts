@@ -29,7 +29,7 @@ test('une source de 45 000 lignes s’affiche puis défile sans à-coups, repli�
   await app.open();
   await app.paste(app.before, changeSet.before);
   // Sans Après, la chaîne est incomplète : le Worker répond sans diff net.
-  await expect(app.diff).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
+  await expect(app.netDiffStep).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
 
   const display = await pasteAndWait(app.after, changeSet.after);
   const folded = await scroll(page);
@@ -141,19 +141,27 @@ async function pressKeys(page: Page, keys: readonly string[]): Promise<{ median:
   }, keys);
 }
 
-/** Colle l'Après et mesure le temps jusqu'à la première peinture du nouveau diff, et la plus longue tâche de la page. */
+/**
+ * Colle l'Après, va aussitôt au diff net, et mesure le temps jusqu'à la première peinture du nouveau
+ * diff, et la plus longue tâche de la page.
+ */
 async function pasteAndWait(zone: Locator, text: string): Promise<{ ms: number; longestTask: number }> {
   return zone.evaluate(async (textarea: HTMLTextAreaElement, text) => {
-    const section = textarea.ownerDocument.querySelector('section[aria-busy]')!;
+    const document = textarea.ownerDocument;
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 1));
     const tasks: number[] = [];
     const observer = new PerformanceObserver((list) => list.getEntries().forEach((entry) => tasks.push(entry.duration)));
     observer.observe({ type: 'longtask' });
     const start = performance.now();
     textarea.value = text;
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
-    // aria-busy passe à true au lancement du calcul, puis à false quand le diff est construit.
-    while (section.getAttribute('aria-busy') !== 'true') await new Promise((resolve) => setTimeout(resolve, 1));
-    while (section.getAttribute('aria-busy') !== 'false') await new Promise((resolve) => setTimeout(resolve, 1));
+    // L'assistant demande s'il y a un autre change set : « Voir le diff net → ».
+    const showNetDiff = () => [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Voir le diff net →');
+    while (!showNetDiff()) await tick();
+    showNetDiff()!.click();
+    // aria-busy passe à false quand le calcul est fini ; le diff est construit dans la foulée.
+    const built = () => document.querySelector('section[aria-busy="false"] [role=group][aria-label^="Différence"]');
+    while (!built()) await tick();
     await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
     const ms = Math.round(performance.now() - start);
     await new Promise((resolve) => setTimeout(resolve, 100));
