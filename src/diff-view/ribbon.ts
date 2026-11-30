@@ -37,6 +37,8 @@ export class Ribbon {
       marker.type = 'button';
       marker.className = `diff-marker ${className}`;
       marker.title = title;
+      // Hors de l'ordre de tabulation : au clavier, N et P parcourent déjà les différences.
+      marker.tabIndex = -1;
       return marker;
     });
     this.element.append(...this.#markers);

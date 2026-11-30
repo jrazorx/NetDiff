@@ -37,14 +37,13 @@ export interface DiffView {
 
 export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options: DiffViewOptions = {}): DiffView {
   const { root, differences, folds, layout } = renderSideBySide(netDiff, displayItems(netDiff));
+  const scroller = element('div', 'diff-scroller');
+  scroller.append(root);
   const ribbon = new Ribbon(
     netDiff.differences.map(({ kind }, index) => ({ className: kind, title: markerTitle(netDiff.differences, index) })),
     (index) => pick(index),
-    // Le point cliqué du ruban vient au milieu de l'écran, comme sur la règle d'aperçu de VS Code.
-    (fraction) => (scroller.scrollTop = fraction * Math.max(layout.totalRows * ROW_HEIGHT, track) - track / 2),
+    (fraction) => jump(fraction),
   );
-  const scroller = element('div', 'diff-scroller');
-  scroller.append(root);
   const frame = element('div', 'diff-view');
   frame.append(scroller, ribbon.element);
   const rankOf = new Map<Element, number>(differences.map((element, rank) => [element, rank]));
@@ -61,6 +60,11 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     const top = layout.top(index) * ROW_HEIGHT;
     const height = layout.rows(index) * ROW_HEIGHT;
     scroller.scrollTop = height > track - 80 ? top - 40 : top + height / 2 - track / 2;
+  };
+
+  /** Amène au milieu de l'écran le point du document cliqué sur le ruban, comme la règle d'aperçu de VS Code. */
+  const jump = (fraction: number) => {
+    scroller.scrollTop = fraction * Math.max(layout.totalRows * ROW_HEIGHT, track) - track / 2;
   };
 
   /** Sélectionne une différence et la fait défiler à l'écran. */
@@ -104,7 +108,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     });
   };
 
-  /** Les seuls endroits où ce qui est affiché change de hauteur. */
+  /** Le seul endroit où ce qui est affiché change de hauteur. */
   const setFolded = (index: number, folded: boolean) => {
     const { bar, body } = folds[index]!;
     bar.hidden = !folded;

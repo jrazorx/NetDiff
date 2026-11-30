@@ -12,14 +12,15 @@ const KIND: Record<DifferenceKind, string> = {
 
 /** « Différence 3 / 8 — modification : ligne 177 de la base → lignes 181 à 183 de l'Après ». */
 export function describeDifference(differences: readonly Difference[], index: number): string {
-  const difference = differences[index]!;
-  return `Différence ${index + 1} / ${differences.length} — ${KIND[difference.kind]} : ${where(difference)}`;
+  return `${heading(differences, index)} : ${where(differences[index]!)}`;
 }
 
-/** L'infobulle d'un repère : « Différence 5 / 10 — modification · ligne 177 de la base → lignes 181 à 183 de l'Après · Cliquer pour la sélectionner ». */
+/**
+ * L'infobulle d'un repère du ruban, qui lui sert aussi de nom : « Différence 5 / 10 — modification ·
+ * ligne 177 de la base → lignes 181 à 183 de l'Après · Cliquer pour la sélectionner ».
+ */
 export function markerTitle(differences: readonly Difference[], index: number): string {
-  const difference = differences[index]!;
-  return `Différence ${index + 1} / ${differences.length} — ${KIND[difference.kind]} · ${where(difference)} · Cliquer pour la sélectionner`;
+  return `${heading(differences, index)} · ${where(differences[index]!)} · Cliquer pour la sélectionner`;
 }
 
 /** La ligne d'état : la différence sélectionnée, ou l'absence de sélection. */
@@ -34,6 +35,11 @@ export function foldLabel({ base, after, length }: UnchangedItem): string {
     `⋯ ${count(length, 'ligne inchangée', 'lignes inchangées')} · base ${base + 1}–${base + length}` +
     ` · Après ${after + 1}–${after + length} — cliquer pour déplier`
   );
+}
+
+/** « Différence 3 / 8 — modification ». */
+function heading(differences: readonly Difference[], index: number): string {
+  return `Différence ${index + 1} / ${differences.length} — ${KIND[differences[index]!.kind]}`;
 }
 
 function where({ kind, base, after }: Difference): string {
