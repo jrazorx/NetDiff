@@ -4,8 +4,9 @@
   « Diff net » y mène ; un clic sur le badge d'un écart tiers ouvre son diff.
 -->
 <script lang="ts">
-  import type { ThirdPartyGap } from '../engine';
-  import { textOf, zoneOf, zoneTitle, type SourceInput, type Step } from './source-input';
+  import { sideName, type ThirdPartyGap } from '../engine';
+  import { textOf, type SourceInput, type Step } from './source-input';
+  import { zoneAt, zoneOf, zoneTitle } from './zones';
 
   interface Props {
     source: SourceInput;
@@ -36,7 +37,7 @@
     onclick={() => onStep(zone)}
   >
     <span class="dot"></span>
-    <span class="side">{zoneOf(zone).side === 'before' ? 'Avant' : 'Après'}</span>
+    <span class="side">{sideName(zoneOf(zone).side)}</span>
   </button>
 {/snippet}
 
@@ -62,9 +63,9 @@
     <li class="change-set">
       <span class="name">Change set {index + 1}</span>
       <span class="states">
-        {@render state(2 * index)}
+        {@render state(zoneAt(index, 'before'))}
         <span class="link"></span>
-        {@render state(2 * index + 1)}
+        {@render state(zoneAt(index, 'after'))}
       </span>
     </li>
   {/each}

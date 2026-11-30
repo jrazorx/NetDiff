@@ -5,7 +5,7 @@
   import ChainWizard from './chain-input/ChainWizard.svelte';
   import { addSource, currentSource, newSession, removeSource, selectSource, updateSource, type Session } from './chain-input/session';
   import { sourceAlerts, volumeAlert, type SourceAlerts, type VolumeAlert } from './chain-input/source-alerts';
-  import { hasText, type SourceInput } from './chain-input/source-input';
+  import { hasText, type Computation, type SourceInput } from './chain-input/source-input';
   import { sourceNaming, type SourceNaming } from './chain-input/source-naming';
   import SourcePills, { type SourcePill } from './chain-input/SourcePills.svelte';
   import { mountDiffView, type DiffView, type Selection, type ViewKind } from './diff-view/diff-view';
@@ -15,12 +15,10 @@
   import Help from './help/Help.svelte';
   import SourceEngine from './worker/SourceEngine.svelte';
 
-  /** Le dernier calcul d'une source : son diff net, et la chaîne dont il a été calculé. */
+  /** Où en est le calcul d'une source : le dernier abouti, et celui qui est en cours ou qui a échoué. */
   interface Computed {
     /** Résultat volumineux : jamais de proxy profond sur les lignes du diff. */
-    readonly netDiff: NetDiff | null;
-    /** Les plages de lignes des écarts tiers, et les noms détectés, renvoient aux textes de cette chaîne. */
-    readonly chain: Chain;
+    readonly last: Computation | null;
     readonly computing: boolean;
     /** Le dernier calcul a échoué : le diff net affiché, s'il y en a un, est celui du calcul précédent. */
     readonly failed: boolean;
@@ -62,7 +60,7 @@
 
   const source = $derived(currentSource(session));
   const current = $derived(computed.get(source.id));
-  const netDiff = $derived(current?.netDiff ?? null);
+  const netDiff = $derived(current?.last?.netDiff ?? null);
   const computing = $derived(current?.computing ?? false);
   const failed = $derived(current?.failed ?? false);
   const selection = $derived(selections.get(source.id) ?? NOTHING);
@@ -77,13 +75,13 @@
   const pills = $derived(session.sources.map((input) => pillOf(input, states.get(input.id)!, computed.get(input.id))));
 
   function stateOf(input: SourceInput, result: Computed | undefined, volume: VolumeAlert | null): SourceState {
-    const netDiff = result?.netDiff ?? null;
-    const naming = sourceNaming(input, netDiff && { chain: result!.chain, names: netDiff.names });
-    return { naming, alerts: sourceAlerts(input, naming, netDiff && { netDiff, chain: result!.chain }, volume) };
+    const last = result?.last ?? null;
+    const naming = sourceNaming(input, last);
+    return { naming, alerts: sourceAlerts(input, naming, last, volume) };
   }
 
   function pillOf(input: SourceInput, { naming, alerts }: SourceState, result: Computed | undefined): SourcePill {
-    const diff = result?.netDiff;
+    const diff = result?.last?.netDiff;
     // Le diff net existe dès le premier change set complet.
     const available = diff != null && diff.incomplete?.lastCompleteChangeSet !== 0;
     let added = 0;
@@ -102,8 +100,7 @@
   }
 
   function computeStarted(id: number) {
-    const previous = computed.get(id);
-    computed = new Map(computed).set(id, { netDiff: previous?.netDiff ?? null, chain: previous?.chain ?? NO_CHAIN, computing: true, failed: false });
+    computed = new Map(computed).set(id, { last: computed.get(id)?.last ?? null, computing: true, failed: false });
   }
 
   /** Le calcul a échoué : le précédent reste affiché, et la ligne de statut le dit jusqu'au calcul suivant. */
@@ -116,7 +113,7 @@
   // Le nouveau diff net est affiché par une nouvelle vue : les zones dépliées à la main s'y referment.
   function computeEnded(id: number, netDiff: NetDiff, chain: Chain) {
     if (!session.sources.some((input) => input.id === id)) return;
-    computed = new Map(computed).set(id, { netDiff, chain, computing: false, failed: false });
+    computed = new Map(computed).set(id, { last: { netDiff, chain }, computing: false, failed: false });
     if (selections.has(id)) {
       const next = new Map(selections);
       next.delete(id);
@@ -228,8 +225,11 @@
 </header>
 
 {#each session.sources as input (input.id)}
+  <!-- Ses change sets seuls : une nouvelle valeur seulement quand la chaîne change, pas quand le relecteur
+       change d'étape ou de nom. Chaque nouvelle valeur relance le calcul. -->
+  {@const changeSets = input.changeSets}
   <SourceEngine
-    changeSets={input.changeSets}
+    {changeSets}
     {ignoreWhitespace}
     {ignoreCase}
     onCompute={() => computeStarted(input.id)}
@@ -244,7 +244,7 @@
     <ChainWizard
       bind:source={() => source, (next) => (session = updateSource(session, next))}
       gaps={netDiff?.thirdPartyGaps ?? []}
-      chain={current?.chain ?? NO_CHAIN}
+      chain={current?.last?.chain ?? NO_CHAIN}
       {computing}
       {naming}
       alerts={alerts.zones}

@@ -2,9 +2,10 @@
 // celles de toute la chaîne. Le relecteur les retrouve en point orange sur l'état concerné dans la frise
 // et sur la pastille de la source. Quand c'est possible, une alerte porte sa correction en un clic.
 
-import type { Alert, Chain, NetDiff } from '../engine';
-import { swapChangeSets, swapSides, textOf, zoneCount, zoneOf, type SourceInput } from './source-input';
+import type { Alert } from '../engine';
+import { computedOn, swapChangeSets, swapSides, textOf, zoneCount, type Computation, type SourceInput } from './source-input';
 import type { SourceNaming } from './source-naming';
+import { zoneOfState } from './zones';
 
 /** Une alerte telle que la page la montre. */
 export interface ShownAlert {
@@ -27,12 +28,6 @@ export interface SourceAlerts {
   readonly zones: readonly (readonly ShownAlert[])[];
   /** Toutes celles qui restent sur la chaîne, une fois chacune : un point orange sur la pastille. */
   readonly all: readonly ShownAlert[];
-}
-
-/** Le dernier calcul d'une source : son diff net, et la chaîne dont il a été calculé. */
-export interface ComputedChain {
-  readonly netDiff: NetDiff;
-  readonly chain: Chain;
 }
 
 /** L'alerte de volume d'une session : sur la zone dont le texte fait passer le volume total collé au-delà de 100 Mo. */
@@ -58,29 +53,22 @@ export const MAX_VOLUME = 100_000_000;
 export function sourceAlerts(
   source: SourceInput,
   naming: SourceNaming,
-  computed: ComputedChain | null,
+  computation: Computation | null,
   volume: VolumeAlert | null = null,
 ): SourceAlerts {
   const zones: ShownAlert[][] = Array.from({ length: zoneCount(source) }, () => []);
   naming.warnings.forEach((warning, zone) => {
     if (warning !== undefined) zones[zone]?.push({ message: warning });
   });
-  for (const alert of computed?.netDiff.alerts ?? []) {
-    const alertZones = alert.states.map(({ changeSet, side }) => 2 * (changeSet - 1) + (side === 'after' ? 1 : 0));
-    if (!alertZones.every((zone) => isCurrent(source, computed!.chain, zone))) continue;
+  for (const alert of computation?.netDiff.alerts ?? []) {
+    const alertZones = alert.states.map(zoneOfState);
+    if (!alertZones.every((zone) => computedOn(source, computation!.chain, zone))) continue;
     if (alert.kind === 'low-resemblance' && alertZones.some((zone) => naming.warnings[zone] ?? naming.warnings[zone - 1])) continue;
     const shown: ShownAlert = { message: alert.message, fix: fixOf(alert) };
     for (const zone of alertZones) zones[zone]!.push(shown);
   }
   if (volume?.source === source.id) zones[volume.zone]?.push({ message: volume.message });
   return { zones, all: [...new Set(zones.flat())] };
-}
-
-/** Vrai si le texte d'une zone est toujours celui du calcul. */
-function isCurrent(source: SourceInput, chain: Chain, zone: number): boolean {
-  const { changeSet, side } = zoneOf(zone);
-  const text = textOf(source, zone);
-  return text !== undefined && chain.changeSets[changeSet]?.[side] === text.text;
 }
 
 function fixOf(alert: Alert): AlertFix | undefined {

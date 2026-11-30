@@ -2,11 +2,11 @@
 // où en est le relecteur et la zone qu'il remplace. Des valeurs immuables : chaque geste rend une
 // nouvelle saisie, que la page garde sans proxy profond (les textes collés pèsent des mégaoctets).
 //
-// Les zones d'une chaîne de n change sets sont numérotées dans l'ordre où l'assistant les demande :
-// Avant 1 (zone 0), Après 1 (zone 1), Avant 2 (zone 2)… Après n (zone 2n − 1). Une étape est une zone,
-// ou le diff net, la dernière étape.
+// Les zones d'une chaîne de n change sets sont numérotées dans l'ordre où l'assistant les demande (zones.ts).
+// Une étape est une zone, ou le diff net, la dernière étape.
 
-import type { Chain } from '../engine';
+import type { Chain, NetDiff } from '../engine';
+import { zoneAt, zoneOf } from './zones';
 
 /** D'où vient le texte d'une zone. */
 export type Origin =
@@ -49,17 +49,6 @@ export function newSource(id: number): SourceInput {
   return { id, name: null, changeSets: [{}], step: 0, replacing: null };
 }
 
-/** Le change set d'une zone, à partir de 0, et son côté. */
-export function zoneOf(zone: number): { readonly changeSet: number; readonly side: 'before' | 'after' } {
-  return { changeSet: zone >> 1, side: zone % 2 === 0 ? 'before' : 'after' };
-}
-
-/** « Change set 2 — Avant ». */
-export function zoneTitle(zone: number): string {
-  const { changeSet, side } = zoneOf(zone);
-  return `Change set ${changeSet + 1} — ${side === 'before' ? 'Avant' : 'Après'}`;
-}
-
 export function zoneCount(source: SourceInput): number {
   return source.changeSets.length * 2;
 }
@@ -72,6 +61,22 @@ export function textOf(source: SourceInput, zone: number): ZoneText | undefined 
 /** La chaîne à confier au moteur : un texte absent n'est pas encore collé. */
 export function chainOf(changeSets: SourceInput['changeSets']): Chain {
   return { changeSets: changeSets.map(({ before, after }) => ({ before: before?.text, after: after?.text })) };
+}
+
+/**
+ * Le dernier calcul d'une source : son diff net, et la chaîne dont il a été calculé. Les plages de lignes
+ * de ses écarts tiers, ses noms détectés et ses alertes renvoient aux textes de cette chaîne.
+ */
+export interface Computation {
+  readonly netDiff: NetDiff;
+  readonly chain: Chain;
+}
+
+/** Vrai si le texte d'une zone est toujours celui de la chaîne du calcul : ce que le calcul en dit vaut encore. */
+export function computedOn(source: SourceInput, chain: Chain, zone: number): boolean {
+  const text = textOf(source, zone);
+  const { changeSet, side } = zoneOf(zone);
+  return text !== undefined && chain.changeSets[changeSet]?.[side] === text.text;
 }
 
 /** Vrai dès qu'une zone est remplie : il faut alors prévenir avant de fermer l'onglet. */
@@ -151,7 +156,8 @@ export function fillEmptyBefore(source: SourceInput): SourceInput {
 export function removeChangeSet(source: SourceInput, changeSet: number): SourceInput {
   const changeSets = source.changeSets.toSpliced(changeSet, 1);
   if (changeSets.length === 0) return { ...newSource(source.id), name: source.name };
-  return { ...source, changeSets, step: changeSet < changeSets.length ? 2 * changeSet : 2 * changeSets.length - 1, replacing: null };
+  const step = changeSet < changeSets.length ? zoneAt(changeSet, 'before') : zoneAt(changeSets.length - 1, 'after');
+  return { ...source, changeSets, step, replacing: null };
 }
 
 /** « Échanger Avant et Après » : l'Avant et l'Après d'un change set (à partir de 0) échangent leurs textes. */

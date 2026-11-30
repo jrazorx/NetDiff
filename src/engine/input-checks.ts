@@ -2,7 +2,7 @@
 // signalées par des alertes qui ne bloquent jamais le calcul. Chaque alerte nomme les états de la chaîne
 // qu'elle concerne : la page y pose un point orange dans la frise.
 
-import { stateAt, type ChainStates } from './chain-states';
+import { sideName, stateAt, type ChainStates } from './chain-states';
 import type { ChainState, InputAlert, TextLines } from './index';
 
 /** La dernière colonne du format fixe que la comparaison lit : au-delà, la zone d'identification est ignorée. */
@@ -337,7 +337,7 @@ function emptyChangeSet(changeSet: number): InputAlert {
 
 /** « Avant 2 », « Après 1 ». */
 function stateName({ changeSet, side }: ChainState): string {
-  return `${side === 'before' ? 'Avant' : 'Après'} ${changeSet}`;
+  return `${sideName(side)} ${changeSet}`;
 }
 
 /** « ligne 4 », ou « ligne 4, … » quand d'autres lignes suivent. */

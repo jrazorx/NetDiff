@@ -9,6 +9,7 @@
   import { createEngineClient } from './engine-client';
 
   interface Props {
+    /** Les change sets de la source : chaque nouvelle valeur relance le calcul. */
     changeSets: SourceInput['changeSets'];
     ignoreWhitespace: boolean;
     ignoreCase: boolean;
@@ -23,13 +24,11 @@
   let { changeSets, ignoreWhitespace, ignoreCase, onCompute, onResult, onFailure }: Props = $props();
 
   const engine = createEngineClient({ onResult: (netDiff, chain) => onResult(netDiff, chain), onFailure: () => onFailure() });
-  // Changer d'étape ou de nom ne relance pas le calcul : seul un changement de la chaîne le fait.
-  const chain = $derived(changeSets);
 
   // Pas de bouton « Calculer » : chaque collage, et chaque toggle, relance le calcul dans le Worker.
   $effect(() => {
     untrack(onCompute);
-    engine.compute(chainOf(chain), { ignoreWhitespace, ignoreCase });
+    engine.compute(chainOf(changeSets), { ignoreWhitespace, ignoreCase });
   });
 
   onDestroy(() => engine.dispose());

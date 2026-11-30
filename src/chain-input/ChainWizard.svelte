@@ -10,8 +10,9 @@
   import StepCard from './StepCard.svelte';
   import Timeline from './Timeline.svelte';
   import type { AlertFix, ShownAlert } from './source-alerts';
-  import { clear, goTo, removeChangeSet, rename, zoneTitle, type SourceInput } from './source-input';
+  import { clear, goTo, removeChangeSet, rename, type SourceInput } from './source-input';
   import type { SourceNaming } from './source-naming';
+  import { zoneTitle } from './zones';
 
   interface Props {
     source: SourceInput;

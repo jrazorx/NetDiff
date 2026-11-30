@@ -3,6 +3,7 @@
   Après l'Après du dernier change set, la question d'un autre change set sur cette source.
 -->
 <script lang="ts">
+  import { sideName } from '../engine';
   import AlertLine from './AlertLine.svelte';
   import Dialog from './Dialog.svelte';
   import PasteZone from './PasteZone.svelte';
@@ -15,14 +16,13 @@
     startReplacing,
     textOf,
     zoneCount,
-    zoneOf,
-    zoneTitle,
     type Origin,
     type SourceInput,
     type ZoneText,
   } from './source-input';
   import type { AlertFix, ShownAlert } from './source-alerts';
   import type { SourceNaming } from './source-naming';
+  import { zoneOf, zoneTitle } from './zones';
 
   interface Props {
     source: SourceInput;
@@ -50,7 +50,7 @@
   const lastAfter = $derived(zone === zones - 1);
   const replacing = $derived(source.replacing === zone);
   const placeholder = $derived(
-    `Colle ici l'${side === 'before' ? 'Avant' : 'Après'} du change set ${changeSet + 1} (Ctrl+V), ou dépose un fichier`,
+    `Colle ici l'${sideName(side)} du change set ${changeSet + 1} (Ctrl+V), ou dépose un fichier`,
   );
 
   function received(pasted: string, origin: Origin) {

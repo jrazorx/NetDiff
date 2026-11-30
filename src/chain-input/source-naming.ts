@@ -2,14 +2,8 @@
 // texte collé qui en porte un (spec, stories 31 à 35). Et l'avertissement de chaque texte qui porte un
 // autre nom : un texte collé dans la mauvaise source.
 
-import type { Chain, DetectedNames } from '../engine';
-import { textOf, zoneCount, zoneOf, type SourceInput } from './source-input';
-
-/** Les noms détectés au dernier calcul d'une source, avec la chaîne de ce calcul. */
-export interface Detection {
-  readonly chain: Chain;
-  readonly names: readonly DetectedNames[];
-}
+import { computedOn, textOf, zoneCount, type Computation, type SourceInput } from './source-input';
+import { zoneOf } from './zones';
 
 /**
  * D'où vient le nom : tapé par le relecteur, détecté, détecté ou tapé mais à compléter (des `?` à la place
@@ -28,8 +22,9 @@ export interface SourceNaming {
   readonly warnings: readonly (string | undefined)[];
 }
 
-export function sourceNaming(source: SourceInput, detection: Detection | null): SourceNaming {
-  const zones = Array.from({ length: zoneCount(source) }, (_, zone) => detectedName(source, zone, detection));
+/** Le nom d'une source et de chacun de ses textes, d'après les noms détectés au dernier calcul. */
+export function sourceNaming(source: SourceInput, computation: Computation | null): SourceNaming {
+  const zones = Array.from({ length: zoneCount(source) }, (_, zone) => detectedName(source, zone, computation));
   const detected = zones.find((name) => typeof name === 'string') ?? null;
   const typed = source.name === null ? null : source.name.trim().toUpperCase();
   const name = typed ?? detected ?? '';
@@ -42,12 +37,10 @@ export function sourceNaming(source: SourceInput, detection: Detection | null): 
 }
 
 /** Le nom détecté du texte d'une zone, s'il a été calculé sur ce texte-là. */
-function detectedName(source: SourceInput, zone: number, detection: Detection | null): string | null | undefined {
-  const text = textOf(source, zone);
-  if (!text || !detection) return undefined;
+function detectedName(source: SourceInput, zone: number, computation: Computation | null): string | null | undefined {
+  if (!computation || !computedOn(source, computation.chain, zone)) return undefined;
   const { changeSet, side } = zoneOf(zone);
-  if (detection.chain.changeSets[changeSet]?.[side] !== text.text) return undefined;
-  return detection.names[changeSet]?.[side] ?? null;
+  return computation.netDiff.names[changeSet]?.[side] ?? null;
 }
 
 function stateOf(source: SourceInput, name: string, typed: boolean, zones: readonly (string | null | undefined)[]): NameState {

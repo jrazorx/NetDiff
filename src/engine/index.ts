@@ -393,6 +393,7 @@ export interface MovedWorkItemCodeAlert {
  * set vers l'Avant du suivant. Calculés à la demande, quand le relecteur ouvre ce diff, et non avec le diff net :
  * colorer à chaque calcul les deux textes de chaque écart tiers coûterait presque autant que le diff net lui-même.
  * `splitLines` : le découpage d'un texte collé en lignes, auquel renvoient les plages de lignes du résultat.
+ * `sideName` : le nom d'un côté d'un change set dans les textes, « Avant » ou « Après », comme dans les alertes.
  */
 export { computeNetDiff, thirdPartyGapLines } from './chain';
-export { splitLines } from './chain-states';
+export { sideName, splitLines } from './chain-states';

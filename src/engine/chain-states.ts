@@ -126,6 +126,11 @@ export class ChainStates {
   }
 }
 
+/** Le nom d'un côté d'un change set dans les textes : « Avant » ou « Après ». */
+export function sideName(side: ChainState['side']): 'Avant' | 'Après' {
+  return side === 'before' ? 'Avant' : 'Après';
+}
+
 /** Le rang d'un état dans la chaîne. */
 export function stateIndex({ changeSet, side }: ChainState): number {
   return 2 * (changeSet - 1) + (side === 'after' ? 1 : 0);
