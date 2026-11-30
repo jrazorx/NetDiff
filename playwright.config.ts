@@ -36,7 +36,7 @@ export default defineConfig({
   ],
   // Le fichier construit, servi tel quel, comme sur GitHub Pages.
   webServer: {
-    command: `npm run preview -- --port ${PORT} --strictPort`,
+    command: `npm run preview -- --port ${PORT}`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
   },
