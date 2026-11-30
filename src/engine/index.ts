@@ -1,8 +1,6 @@
 // Module « moteur du diff net » : TypeScript pur, sans DOM, exécuté dans le Worker.
 // C'est le point de test 1 de la spec : on l'appelle directement sous Node avec Vitest.
 
-import { diffLines } from './line-diff';
-
 /** Un change set, connu par ses états complets Avant et Après, tels que les montre le comparateur RDz. */
 export interface ChangeSet {
   readonly before: string;
@@ -45,20 +43,7 @@ export interface NetDiff {
 }
 
 /**
- * Le diff net d'une source. Pour l'instant, seul le premier change set de la chaîne compte :
- * la base reconstituée est son Avant, comparé à son Après. L'attribution des lignes sur toute
- * la chaîne (ADR-0003) viendra s'insérer ici, sans changer cette interface.
+ * Le diff net d'une source : la base reconstituée, l'Après du dernier change set, et le diff ligne à
+ * ligne de l'une vers l'autre.
  */
-export function computeNetDiff(chain: Chain): NetDiff {
-  const changeSet = chain.changeSets[0];
-  if (!changeSet) return { reconstructedBase: [], after: [], differences: [] };
-  const reconstructedBase = splitLines(changeSet.before);
-  const after = splitLines(changeSet.after);
-  return { reconstructedBase, after, differences: diffLines(reconstructedBase, after) };
-}
-
-function splitLines(text: string): string[] {
-  const lines = text.split(/\r?\n/);
-  if (lines.at(-1) === '') lines.pop();
-  return lines;
-}
+export { computeNetDiff } from './chain';

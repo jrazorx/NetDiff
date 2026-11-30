@@ -2,18 +2,43 @@
 // des différences. Tout passe par des tableaux typés : une ligne n'y est qu'un entier.
 
 import { compact, type Rediff } from './compaction';
-import { prepareSides } from './diff-side';
+import { prepareSides, sideOf, type DiffSide, type PreparedText } from './diff-side';
 import { histogramDiff } from './histogram';
 import type { Difference, DifferenceKind } from './index';
 import { myersDiff } from './myers';
 
+/** Les lignes changées d'un diff : 1 pour une ligne supprimée de la base, ou ajoutée dans l'Après. */
+export interface LineChanges {
+  readonly removed: Uint8Array;
+  readonly added: Uint8Array;
+}
+
 /** Compare deux suites de lignes sur leurs clés et renvoie leurs différences, dans l'ordre. */
 export function diffLines(baseLines: readonly string[], afterLines: readonly string[]): Difference[] {
   const { base, after, idCount } = prepareSides(baseLines, afterLines);
-  histogramDiff(base, after, idCount);
-  compact(base, after, rediffWithMyers);
-  compact(after, base, rediffWithMyers);
-  return differencesOf(base.changed, after.changed);
+  const { removed, added } = diffSides(base, after, idCount);
+  return differencesOf(removed, added);
+}
+
+/** Compare deux textes préparés par la même table de clés, qui compte `idCount` clés. */
+export function diffPrepared(base: PreparedText, after: PreparedText, idCount: number): LineChanges {
+  return diffSides(sideOf(base), sideOf(after), idCount);
+}
+
+function diffSides(base: DiffSide, after: DiffSide, idCount: number): LineChanges {
+  if (!sameIds(base.ids, after.ids)) {
+    histogramDiff(base, after, idCount);
+    compact(base, after, rediffWithMyers);
+    compact(after, base, rediffWithMyers);
+  }
+  return { removed: base.changed, added: after.changed };
+}
+
+function sameIds(a: Int32Array, b: Int32Array): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
 }
 
 /** Re-diffe par Myers un groupe déplacé par la compaction contre son vis-à-vis (git e417277). */
@@ -24,7 +49,7 @@ const rediffWithMyers: Rediff = (side, sideStart, sideEnd, other, otherStart, ot
 };
 
 /** Les différences d'un diff, d'après les lignes changées de chaque côté. */
-function differencesOf(removed: Uint8Array, added: Uint8Array): Difference[] {
+export function differencesOf(removed: Uint8Array, added: Uint8Array): Difference[] {
   const differences: Difference[] = [];
   let i = 0;
   let j = 0;

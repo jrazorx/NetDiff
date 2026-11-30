@@ -1,0 +1,203 @@
+// L'attribution des lignes le long de la chaîne (ADR-0003), à la manière d'un *weave* : SCCS
+// (« interleaved deltas », Rochkind 1975), le weave de Bazaar et le linelog de Mercurial.
+//
+// Le weave garde toutes les lignes qui ont existé dans un des états de la chaîne, mortes comprises,
+// dans un seul ordre. On le nourrit transition par transition, du diff de chaque état vers le suivant
+// (Avant 1 → Après 1 → Avant 2 → … → Après n) :
+// - une ligne supprimée par la transition reçoit son tueur : la transition, et la modification où elle meurt ;
+// - une ligne ajoutée naît avec pour origine la transition. Elle s'insère juste avant la ligne vivante
+//   suivante, donc après les lignes mortes qui la précèdent, comme dans Bazaar et linelog.
+// Les lignes vivantes du weave, dans l'ordre, sont toujours exactement l'état courant.
+//
+// Les transitions sont numérotées à partir de 1 : la transition impaire 2k - 1 est le change set k
+// du Work Item (Avant k → Après k), la transition paire 2k est l'écart tiers k (Après k → Avant k + 1).
+// L'origine 0 désigne Avant 1.
+//
+// Le weave ne sert qu'à reconstituer la base et à repérer les chevauchements : il n'est pas affiché.
+
+import type { LineChanges } from './line-diff';
+
+/** L'origine des lignes d'Avant 1. */
+export const BEFORE_1 = 0;
+
+/** Le tueur d'une ligne encore vivante. */
+export const ALIVE = 0;
+
+/** Vrai pour une transition du Work Item (un change set), faux pour un écart tiers ou pour Avant 1. */
+export function isWorkItem(transition: number): boolean {
+  return transition % 2 === 1;
+}
+
+/** Le numéro, à partir de 1, du change set d'une transition du Work Item. */
+export function changeSetOf(transition: number): number {
+  return (transition + 1) / 2;
+}
+
+/** Une colonne d'entiers qui s'allonge : un attribut de chaque ligne du weave. */
+class Column {
+  data = new Int32Array(1024);
+  length = 0;
+
+  push(value: number): void {
+    if (this.length === this.data.length) {
+      const grown = new Int32Array(this.data.length * 2);
+      grown.set(this.data);
+      this.data = grown;
+    }
+    this.data[this.length++] = value;
+  }
+}
+
+export class Weave {
+  /** L'identifiant de la clé de chaque ligne du weave. */
+  readonly #key = new Column();
+  /** La transition qui a ajouté la ligne, BEFORE_1 pour une ligne d'Avant 1. */
+  readonly #origin = new Column();
+  /** La transition qui a supprimé la ligne, ALIVE si elle est vivante. */
+  readonly #killer = new Column();
+  /** La modification où la ligne est née, -1 pour une ligne d'Avant 1 ; une modification regroupe les lignes supprimées et ajoutées d'une différence d'une transition. */
+  readonly #bornIn = new Column();
+  /** La modification où la ligne est morte, -1 si elle est vivante. */
+  readonly #killedIn = new Column();
+  /** Le texte de la ligne, tel que collé, dans le dernier état où on l'a suivie. */
+  readonly #raw: string[] = [];
+  #hunkCount = 0;
+
+  /** Les lignes du weave, dans son ordre. */
+  #order: Int32Array;
+  /** Les lignes vivantes, dans l'ordre : la ligne d'indice i est la ligne i de l'état courant. */
+  #alive: Int32Array;
+  /** Pour chaque ligne du weave, la modification qui insère ses lignes juste avant elle, -1 sinon. */
+  #anchorOf = new Int32Array(0);
+
+  /** Le weave d'Avant 1 : ses lignes, toutes d'origine Avant 1. */
+  constructor(ids: Int32Array, lines: readonly string[]) {
+    this.#order = new Int32Array(ids.length);
+    for (let j = 0; j < ids.length; j++) this.#order[j] = this.#addLine(ids[j]!, BEFORE_1, -1, lines[j]!);
+    this.#alive = this.#order.slice();
+  }
+
+  get lineCount(): number {
+    return this.#key.length;
+  }
+
+  /** Les lignes du weave, dans son ordre. */
+  get order(): Int32Array {
+    return this.#order;
+  }
+
+  /** Les lignes vivantes de l'état courant, dans l'ordre. */
+  get alive(): Int32Array {
+    return this.#alive;
+  }
+
+  keyOf(line: number): number {
+    return this.#key.data[line]!;
+  }
+
+  originOf(line: number): number {
+    return this.#origin.data[line]!;
+  }
+
+  killerOf(line: number): number {
+    return this.#killer.data[line]!;
+  }
+
+  bornInOf(line: number): number {
+    return this.#bornIn.data[line]!;
+  }
+
+  killedInOf(line: number): number {
+    return this.#killedIn.data[line]!;
+  }
+
+  rawOf(line: number): string {
+    return this.#raw[line]!;
+  }
+
+  /**
+   * Fait passer le weave de l'état courant à l'état suivant, par la transition `transition`.
+   * `changes` est le diff de l'état courant vers l'état suivant (`nextIds`, `nextLines`). Avec
+   * `followRaw` à faux, le texte des lignes qui survivent reste celui de l'état courant.
+   */
+  apply(transition: number, changes: LineChanges, nextIds: Int32Array, nextLines: readonly string[], followRaw: boolean): void {
+    const { removed, added } = changes;
+    const current = this.#alive;
+    const next = new Int32Array(added.length);
+    // Les insertions, par triplets : la ligne avant laquelle insérer (-1 en fin de weave), la première
+    // ligne insérée et leur nombre. Les lignes insérées par une modification sont consécutives.
+    const insertions: number[] = [];
+
+    let i = 0;
+    let j = 0;
+    while (i < removed.length || j < added.length) {
+      if (i < removed.length && j < added.length && !removed[i] && !added[j]) {
+        const line = current[i]!;
+        next[j] = line;
+        if (followRaw) this.#raw[line] = nextLines[j]!;
+        i++;
+        j++;
+        continue;
+      }
+      const hunk = this.#hunkCount++;
+      for (; i < removed.length && removed[i]; i++) {
+        const line = current[i]!;
+        this.#killer.data[line] = transition;
+        this.#killedIn.data[line] = hunk;
+      }
+      const first = this.#key.length;
+      for (; j < added.length && added[j]; j++) next[j] = this.#addLine(nextIds[j]!, transition, hunk, nextLines[j]!);
+      const count = this.#key.length - first;
+      if (count > 0) insertions.push(i < current.length ? current[i]! : -1, first, count);
+    }
+
+    if (insertions.length > 0) this.#insert(insertions);
+    this.#alive = next;
+  }
+
+  #addLine(key: number, origin: number, bornIn: number, raw: string): number {
+    const line = this.#key.length;
+    this.#key.push(key);
+    this.#origin.push(origin);
+    this.#killer.push(ALIVE);
+    this.#bornIn.push(bornIn);
+    this.#killedIn.push(-1);
+    this.#raw.push(raw);
+    return line;
+  }
+
+  /** Insère les lignes nouvelles dans l'ordre du weave, chaque groupe juste avant sa ligne d'ancrage. */
+  #insert(insertions: readonly number[]): void {
+    if (this.#anchorOf.length < this.#key.length) {
+      this.#anchorOf = new Int32Array(Math.max(this.#key.length, 2 * this.#anchorOf.length)).fill(-1);
+    }
+    const anchorOf = this.#anchorOf;
+    let inserted = 0;
+    let atEnd = -1;
+    for (let k = 0; k < insertions.length; k += 3) {
+      inserted += insertions[k + 2]!;
+      if (insertions[k] === -1) atEnd = k;
+      else anchorOf[insertions[k]!] = k;
+    }
+
+    const order = this.#order;
+    const grown = new Int32Array(order.length + inserted);
+    let n = 0;
+    const emit = (k: number) => {
+      const first = insertions[k + 1]!;
+      const end = first + insertions[k + 2]!;
+      for (let line = first; line < end; line++) grown[n++] = line;
+    };
+    for (let p = 0; p < order.length; p++) {
+      const line = order[p]!;
+      const k = anchorOf[line]!;
+      if (k !== -1) {
+        emit(k);
+        anchorOf[line] = -1;
+      }
+      grown[n++] = line;
+    }
+    if (atEnd !== -1) emit(atEnd);
+    this.#order = grown;
+  }
+}

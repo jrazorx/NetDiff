@@ -1,0 +1,324 @@
+// La chaîne de change sets et le diff net (ADR-0003) : les scénarios du catalogue de la recherche
+// (docs/research/diff-net-algorithme-et-cas-de-test.md, §4), hors chevauchements, avec les résultats
+// attendus mis à jour selon les ADR : diff affiché direct de la base reconstituée vers l'Après n,
+// exception R10, code du Work Item déplacé par un tiers réattribué.
+// Repères dans PGM0 (indices à partir de 0) : 4 GOBACK, 8 MOVE SPACES TO WS-LIB, 9 MOVE ZERO TO WS-CPT,
+// 16 END-IF, 17 ADD 1 TO WS-CPT, 21 DISPLAY WS-ERR.
+
+import { describe, expect, test } from 'vitest';
+import { computeNetDiff } from '../../src/engine/index.ts';
+import { PGM0_LINES } from '../cobol/pgm0.ts';
+import { chainOf, changes, inserted, nested, replaced, zoneB } from './chain-notation.ts';
+
+/** Un paragraphe qu'un tiers ajoute en fin de source. */
+const TRACER = ['      *', '       8000-TRACER.', "           DISPLAY 'TRACE' WS-CPT", '           .'];
+
+/** PGM0 après le change set le plus courant des scénarios : `ADD 1 TO WS-CPT` devient `ADD 2 TO WS-CPT`. */
+const ADD_2 = replaced(PGM0_LINES, 17, zoneB('ADD 2 TO WS-CPT'));
+
+/** Un change set « éloigné » : une modification sans rapport, `GOBACK` devient `STOP RUN`. */
+function stopRun(lines: readonly string[]): string[] {
+  return lines.map((line) => (line === zoneB('GOBACK') ? zoneB('STOP RUN') : line));
+}
+
+describe('A. cas de base', () => {
+  test('A1 : un seul change set donne le diff de son Avant vers son Après', () => {
+    const after1 = replaced(PGM0_LINES, 14, nested("MOVE 'E010' TO WS-ERR"));
+
+    const result = computeNetDiff(chainOf(PGM0_LINES, after1));
+
+    expect(result.reconstructedBase).toEqual(PGM0_LINES);
+    expect(changes(result)).toEqual(["-MOVE 'E001' TO WS-ERR", "+MOVE 'E010' TO WS-ERR"]);
+  });
+
+  test('A2 : deux change sets connectés donnent le diff de l’Avant 1 vers l’Après 2, sur la base Avant 1', () => {
+    const after1 = inserted(PGM0_LINES, 10, zoneB('MOVE ZERO TO WS-TOTAL'));
+    const after2 = replaced(after1, 18, zoneB('ADD 1 TO WS-CPT WS-TOTAL'));
+
+    const result = computeNetDiff(chainOf(PGM0_LINES, after1, after1, after2));
+
+    expect(result.reconstructedBase).toEqual(PGM0_LINES);
+    expect(changes(result)).toEqual(['+MOVE ZERO TO WS-TOTAL', '-ADD 1 TO WS-CPT', '+ADD 1 TO WS-CPT WS-TOTAL']);
+  });
+
+  test('A3 : un Avant 1 vide donne une base vide : toute la source est un ajout du Work Item', () => {
+    const after1 = PGM0_LINES.slice(0, 7);
+
+    const result = computeNetDiff(chainOf([], after1));
+
+    expect(result.reconstructedBase).toEqual([]);
+    expect(changes(result)).toHaveLength(7);
+    expect(changes(result).every((line) => line.startsWith('+'))).toBe(true);
+  });
+
+  test('A4 : sur un Avant 1 vide, la seule ligne d’un tiers forme la base et reste du contexte', () => {
+    const after1 = PGM0_LINES.slice(0, 7);
+    const before2 = [...after1, '      *AJOUT TIERS'];
+    const after2 = inserted(before2, 5, zoneB('DISPLAY WS-LIB'));
+
+    const result = computeNetDiff(chainOf([], after1, before2, after2));
+
+    expect(result.reconstructedBase).toEqual(['      *AJOUT TIERS']);
+    expect(changes(result)).toEqual([
+      '+PROCEDURE DIVISION.',
+      '+0000-PRINCIPAL.',
+      '+PERFORM 1000-INIT',
+      '+PERFORM 2000-TRAITER',
+      '+GOBACK',
+      '+DISPLAY WS-LIB',
+      '+.',
+      '+*',
+    ]);
+  });
+
+  test('A5 : un change set vide au milieu de la chaîne ne change rien', () => {
+    const before2 = [...ADD_2, ...TRACER];
+    const after3 = replaced(before2, 21, zoneB('DISPLAY WS-ERR WS-CODE'));
+
+    const withEmpty = computeNetDiff(chainOf(PGM0_LINES, ADD_2, before2, before2, before2, after3));
+    const without = computeNetDiff(chainOf(PGM0_LINES, ADD_2, before2, after3));
+
+    expect(withEmpty.reconstructedBase).toEqual(without.reconstructedBase);
+    expect(withEmpty.differences).toEqual(without.differences);
+    expect(withEmpty.reconstructedBase).toEqual([...PGM0_LINES, ...TRACER]);
+    expect(changes(withEmpty)).toEqual(['-ADD 1 TO WS-CPT', '+ADD 2 TO WS-CPT', '-DISPLAY WS-ERR', '+DISPLAY WS-ERR WS-CODE']);
+  });
+
+  test('A6 : des change sets tous vides ne montrent rien, et la base est l’Après n', () => {
+    const before2 = inserted(PGM0_LINES, 10, zoneB('MOVE ZERO TO WS-TIERS'));
+
+    const result = computeNetDiff(chainOf(PGM0_LINES, PGM0_LINES, before2, before2));
+
+    expect(result.reconstructedBase).toEqual(before2);
+    expect(result.differences).toEqual([]);
+  });
+});
+
+describe('B. écarts tiers sans chevauchement', () => {
+  test('B1 : un paragraphe ajouté par un tiers entre dans la base, et reste du contexte, jamais un ajout', () => {
+    const before2 = [...ADD_2, ...TRACER];
+    const after2 = inserted(before2, 10, zoneB('MOVE ZERO TO WS-TOTAL'));
+
+    const result = computeNetDiff(chainOf(PGM0_LINES, ADD_2, before2, after2));
+
+    expect(result.reconstructedBase).toEqual([...PGM0_LINES, ...TRACER]);
+    expect(changes(result)).toEqual(['+MOVE ZERO TO WS-TOTAL', '-ADD 1 TO WS-CPT', '+ADD 2 TO WS-CPT']);
+  });
+
+  test('B2 : une ligne modifiée par un tiers n’est ni supprimée ni ajoutée : la base montre sa version tierce', () => {
+    const before2 = replaced(ADD_2, 21, zoneB('DISPLAY WS-ERR UPON CONSOLE'));
+
+    const result = computeNetDiff(chainOf(PGM0_LINES, ADD_2, before2, stopRun(before2)));
+
+    expect(result.reconstructedBase).toEqual(replaced(PGM0_LINES, 21, zoneB('DISPLAY WS-ERR UPON CONSOLE')));
+    expect(changes(result)).toEqual(['-GOBACK', '+STOP RUN', '-ADD 1 TO WS-CPT', '+ADD 2 TO WS-CPT']);
+  });
+
+  test('B3 : une ligne supprimée par un tiers est absente des deux côtés', () => {
+    const before2 = replaced(ADD_2, 8);
+
+    const result = computeNetDiff(chainOf(PGM0_LINES, ADD_2, before2, stopRun(before2)));
+
+    expect(result.reconstructedBase).toEqual(replaced(PGM0_LINES, 8));
+    expect(changes(result)).toEqual(['-GOBACK', '+STOP RUN', '-ADD 1 TO WS-CPT', '+ADD 2 TO WS-CPT']);
+  });
+
+  test('B4 : une ligne insérée par un tiers juste après une ligne du Work Item reste du contexte', () => {
+    const after1 = inserted(PGM0_LINES, 18, zoneB('ADD 1 TO WS-TOTAL'));
+    const before2 = inserted(after1, 19, zoneB('ADD 1 TO WS-TIERS'));
+
+    const result = computeNetDiff(chainOf(PGM0_LINES, after1, before2, stopRun(before2)));
+
+    expect(result.reconstructedBase).toEqual(inserted(PGM0_LINES, 18, zoneB('ADD 1 TO WS-TIERS')));
+    expect(changes(result)).toEqual(['-GOBACK', '+STOP RUN', '+ADD 1 TO WS-TOTAL']);
+  });
+
+  test('B5 : une ligne du Work Item garde sa place sous une ligne voisine modifiée par un tiers', () => {
+    const after1 = inserted(PGM0_LINES, 10, zoneB('MOVE ZERO TO WS-TOTAL'));
+    const before2 = replaced(after1, 9, zoneB('INITIALIZE WS-CPT'));
+
+    const result = computeNetDiff(chainOf(PGM0_LINES, after1, before2, stopRun(before2)));
+
+    expect(result.reconstructedBase).toEqual(replaced(PGM0_LINES, 9, zoneB('INITIALIZE WS-CPT')));
+    expect(changes(result)).toEqual(['-GOBACK', '+STOP RUN', '+MOVE ZERO TO WS-TOTAL']);
+    expect(result.after.slice(9, 11)).toEqual([zoneB('INITIALIZE WS-CPT'), zoneB('MOVE ZERO TO WS-TOTAL')]);
+  });
+});
+
+describe('F. travail annulé', () => {
+  test('F1 : une ligne ajoutée puis retirée par le Work Item n’apparaît pas', () => {
+    const after1 = inserted(PGM0_LINES, 10, zoneB('MOVE ZERO TO WS-TOTAL'));
+
+    const result = computeNetDiff(chainOf(PGM0_LINES, after1, after1, PGM0_LINES));
+
+    expect(result.differences).toEqual([]);
+  });
+
+  test('F2 : une ligne modifiée deux fois ne montre que sa version finale', () => {
+    const after2 = replaced(PGM0_LINES, 17, zoneB('ADD 3 TO WS-CPT'));
+
+    const result = computeNetDiff(chainOf(PGM0_LINES, ADD_2, ADD_2, after2));
+
+    expect(changes(result)).toEqual(['-ADD 1 TO WS-CPT', '+ADD 3 TO WS-CPT']);
+  });
+
+  test('F3 : ADD 1 → ADD 2 → ADD 1 ne montre rien', () => {
+    const result = computeNetDiff(chainOf(PGM0_LINES, ADD_2, ADD_2, PGM0_LINES));
+
+    expect(result.differences).toEqual([]);
+  });
+
+  test('F4 : une ligne supprimée puis rétablie par le Work Item ne montre rien, à côté d’une modification tierce', () => {
+    const after1 = replaced(PGM0_LINES, 8);
+    const before2 = replaced(after1, 20, zoneB('DISPLAY WS-ERR UPON CONSOLE'));
+    const after2 = inserted(before2, 8, PGM0_LINES[8]);
+
+    const result = computeNetDiff(chainOf(PGM0_LINES, after1, before2, after2));
+
+    expect(result.reconstructedBase).toEqual(replaced(PGM0_LINES, 21, zoneB('DISPLAY WS-ERR UPON CONSOLE')));
+    expect(result.differences).toEqual([]);
+  });
+
+  test('F5 : quand le Work Item retire son paragraphe, la ligne qu’un tiers y avait modifiée reste seule en suppression', () => {
+    const after1 = [...inserted(PGM0_LINES, 4, zoneB('PERFORM 3000-CONTROLER')), ...PARA_3000];
+    const before2 = after1.map((line) => line.replace("'E002'", "'E099'"));
+
+    const result = computeNetDiff(chainOf(PGM0_LINES, after1, before2, PGM0_LINES));
+
+    expect(result.reconstructedBase).toEqual([...PGM0_LINES, nested("MOVE 'E099' TO WS-ERR")]);
+    expect(changes(result)).toEqual(["-MOVE 'E099' TO WS-ERR"]);
+  });
+
+  test('F6 : une ligne du Work Item qu’il modifie ensuite n’apparaît que dans sa version finale', () => {
+    const after1 = inserted(PGM0_LINES, 10, zoneB('MOVE ZERO TO WS-TOTAL'));
+    const after2 = inserted(PGM0_LINES, 10, zoneB('INITIALIZE WS-TOTAL'));
+
+    const result = computeNetDiff(chainOf(PGM0_LINES, after1, after1, after2));
+
+    expect(changes(result)).toEqual(['+INITIALIZE WS-TOTAL']);
+  });
+});
+
+/** Le paragraphe que le Work Item ajoute en fin de source, avec un appel après PERFORM 2000-TRAITER. */
+const PARA_3000 = [
+  '      *',
+  '       3000-CONTROLER.',
+  '           IF WS-MONTANT < ZERO',
+  nested("MOVE 'E002' TO WS-ERR"),
+  nested('PERFORM 9000-ERREUR'),
+  '           END-IF',
+  '           .',
+];
+
+describe('G. lignes répétitives', () => {
+  test('G5 : deux lignes identiques ajoutées l’une par le Work Item, l’autre par un tiers, gardent chacune leur origine', () => {
+    const after1 = inserted(PGM0_LINES, 10, zoneB('PERFORM 9000-ERREUR'));
+    const before2 = inserted(after1, 23, zoneB('PERFORM 9000-ERREUR'));
+
+    const result = computeNetDiff(chainOf(PGM0_LINES, after1, before2, stopRun(before2)));
+
+    expect(result.reconstructedBase).toEqual(inserted(PGM0_LINES, 22, zoneB('PERFORM 9000-ERREUR')));
+    expect(changes(result)).toEqual(['-GOBACK', '+STOP RUN', '+PERFORM 9000-ERREUR']);
+    expect(result.differences.at(-1)!.after).toEqual({ start: 10, end: 11 });
+  });
+
+  test('G8 : un END-IF supprimé par un tiers n’est pas confondu avec celui d’un bloc ajouté par le Work Item', () => {
+    const block = ['           IF WS-CPT > 100', nested('PERFORM 9000-ERREUR'), '           END-IF'];
+    const after1 = inserted(PGM0_LINES, 17, ...block);
+    const before2 = replaced(after1, 16);
+
+    const result = computeNetDiff(chainOf(PGM0_LINES, after1, before2, stopRun(before2)));
+
+    expect(result.reconstructedBase).toEqual(replaced(PGM0_LINES, 16));
+    expect(changes(result)).toEqual(['-GOBACK', '+STOP RUN', '+IF WS-CPT > 100', '+PERFORM 9000-ERREUR', '+END-IF']);
+  });
+
+  test('G9 : une ligne insérée par un tiers là où le Work Item a supprimé une ligne se place après la ligne supprimée', () => {
+    const after1 = replaced(PGM0_LINES, 8);
+    const before2 = inserted(after1, 8, zoneB('MOVE LOW-VALUE TO WS-LIB2'));
+
+    const result = computeNetDiff(chainOf(PGM0_LINES, after1, before2, stopRun(before2)));
+
+    expect(result.reconstructedBase.slice(7, 11)).toEqual([
+      '       1000-INIT.',
+      zoneB('MOVE SPACES TO WS-LIB'),
+      zoneB('MOVE LOW-VALUE TO WS-LIB2'),
+      zoneB('MOVE ZERO TO WS-CPT'),
+    ]);
+    expect(changes(result)).toEqual(['-GOBACK', '+STOP RUN', '-MOVE SPACES TO WS-LIB']);
+  });
+});
+
+describe('H. code déplacé', () => {
+  test('H2 : un paragraphe déplacé par un tiers garde son identité, et la modification du Work Item y reste', () => {
+    // Le tiers déplace 2000-TRAITER (8 lignes) après 9000-ERREUR : histogram garde le gros bloc en
+    // place et voit 9000-ERREUR (3 lignes) changer de place.
+    const before2 = [...ADD_2.slice(0, 12), ...ADD_2.slice(20), ...ADD_2.slice(12, 20)];
+    const after2 = stopRun(before2);
+
+    const result = computeNetDiff(chainOf(PGM0_LINES, ADD_2, before2, after2));
+
+    expect(result.reconstructedBase).toEqual([...PGM0_LINES.slice(0, 12), ...PGM0_LINES.slice(20), ...PGM0_LINES.slice(12, 20)]);
+    expect(changes(result)).toEqual(['-GOBACK', '+STOP RUN', '-ADD 1 TO WS-CPT', '+ADD 2 TO WS-CPT']);
+  });
+});
+
+describe('I. réécriture complète', () => {
+  test('I2 : une source réécrite par un tiers devient le contexte, et seul l’ajout final du Work Item apparaît', () => {
+    const after1 = inserted(PGM0_LINES, 10, zoneB('MOVE ZERO TO WS-TOTAL'));
+    const before2 = ['       PROCEDURE DIVISION.', '       0000-PRINCIPAL.', zoneB('CALL "SOUSPGM"'), zoneB('GOBACK'), zoneB('.')];
+    const after2 = inserted(before2, 3, zoneB('DISPLAY "FIN"'));
+
+    const result = computeNetDiff(chainOf(PGM0_LINES, after1, before2, after2));
+
+    expect(result.reconstructedBase).toEqual(before2);
+    expect(changes(result)).toEqual(['+DISPLAY "FIN"']);
+  });
+});
+
+describe('J. plusieurs tiers dans un écart', () => {
+  test('J1 : le travail de deux autres Work Items dans le même écart reste entièrement du contexte', () => {
+    const before2 = inserted(replaced(ADD_2, 21, zoneB('DISPLAY WS-ERR UPON CONSOLE')), 10, zoneB('MOVE ZERO TO WS-T1'));
+
+    const result = computeNetDiff(chainOf(PGM0_LINES, ADD_2, before2, stopRun(before2)));
+
+    expect(result.reconstructedBase).toEqual(
+      inserted(replaced(PGM0_LINES, 21, zoneB('DISPLAY WS-ERR UPON CONSOLE')), 10, zoneB('MOVE ZERO TO WS-T1')),
+    );
+    expect(changes(result)).toEqual(['-GOBACK', '+STOP RUN', '-ADD 1 TO WS-CPT', '+ADD 2 TO WS-CPT']);
+  });
+
+  test('J2 : d’une ligne ajoutée puis modifiée dans le même écart, seule la version finale existe', () => {
+    const before2 = inserted(ADD_2, 10, zoneB("MOVE 'X2' TO WS-T1"));
+
+    const result = computeNetDiff(chainOf(PGM0_LINES, ADD_2, before2, stopRun(before2)));
+
+    expect(result.reconstructedBase).toEqual(inserted(PGM0_LINES, 10, zoneB("MOVE 'X2' TO WS-T1")));
+    expect(changes(result)).toEqual(['-GOBACK', '+STOP RUN', '-ADD 1 TO WS-CPT', '+ADD 2 TO WS-CPT']);
+  });
+
+  test('J3 : un tiers qui modifie la ligne d’un autre tiers ne change que le contexte', () => {
+    const before2 = replaced(ADD_2, 21, zoneB('DISPLAY WS-ERR UPON CONSOLE'));
+    const after2 = stopRun(before2);
+    const before3 = replaced(after2, 21, zoneB('DISPLAY WS-ERR UPON SYSOUT'));
+    const after3 = inserted(before3, 10, zoneB('MOVE ZERO TO WS-TOTAL'));
+
+    const result = computeNetDiff(chainOf(PGM0_LINES, ADD_2, before2, after2, before3, after3));
+
+    expect(result.reconstructedBase).toEqual(replaced(PGM0_LINES, 21, zoneB('DISPLAY WS-ERR UPON SYSOUT')));
+    expect(changes(result)).toEqual(['-GOBACK', '+STOP RUN', '+MOVE ZERO TO WS-TOTAL', '-ADD 1 TO WS-CPT', '+ADD 2 TO WS-CPT']);
+  });
+});
+
+describe('K. cinq change sets', () => {
+  test('K2 : une ligne modifiée à chaque change set, écarts vides, ne montre que la première et la dernière version', () => {
+    const states = [1, 2, 3, 4, 5, 6].map((n) => replaced(PGM0_LINES, 17, zoneB(`ADD ${n} TO WS-CPT`)));
+
+    const result = computeNetDiff(
+      chainOf(states[0]!, states[1]!, states[1]!, states[2]!, states[2]!, states[3]!, states[3]!, states[4]!, states[4]!, states[5]!),
+    );
+
+    expect(result.reconstructedBase).toEqual(PGM0_LINES);
+    expect(changes(result)).toEqual(['-ADD 1 TO WS-CPT', '+ADD 6 TO WS-CPT']);
+  });
+});
