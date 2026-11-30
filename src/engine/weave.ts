@@ -6,7 +6,12 @@
 // (Avant 1 → Après 1 → Avant 2 → … → Après n) :
 // - une ligne supprimée par la transition reçoit son tueur : la transition, et la modification où elle meurt ;
 // - une ligne ajoutée naît avec pour origine la transition. Elle s'insère juste avant la ligne vivante
-//   suivante, donc après les lignes mortes qui la précèdent, comme dans Bazaar et linelog.
+//   suivante, donc après les lignes mortes qui la précèdent, comme dans linelog (`editChunk` insère
+//   avant la ligne a1). Pour une modification, la ligne vivante suivante est la première ligne
+//   remplacée, encore vivante au moment de l'insertion : une ligne qu'un tiers ajoute juste au-dessus
+//   d'une ligne que le Work Item a modifiée reste ainsi au-dessus de la ligne d'origine, dans la base,
+//   et la modification du Work Item reste d'un seul tenant dans le diff net. Bazaar, lui, insère
+//   après les lignes remplacées.
 // Les lignes vivantes du weave, dans l'ordre, sont toujours exactement l'état courant.
 //
 // Code déplacé par un tiers : une ligne qu'un même écart tiers supprime puis réinsère à l'identique,
@@ -181,6 +186,7 @@ export class Weave {
         continue;
       }
       const hunk = this.#hunkCount++;
+      const a1 = i;
       let overWorkItem = 0;
       for (; i < removed.length && removed[i]; i++) {
         const line = current[i]!;
@@ -197,7 +203,7 @@ export class Weave {
             : this.#addLine(next.ids[j]!, this.originOf(from), hunk, this.#overWorkItem.data[from]!, from, next.lines[j]!);
       }
       const count = this.#key.length - first;
-      if (count > 0) insertions.push(i < current.length ? current[i]! : -1, first, count);
+      if (count > 0) insertions.push(a1 < current.length ? current[a1]! : -1, first, count);
     }
 
     if (insertions.length > 0) this.#insert(insertions);

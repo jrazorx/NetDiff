@@ -247,6 +247,16 @@ describe('G. lignes répétitives', () => {
     ]);
     expect(changes(result)).toEqual(['-GOBACK', '+STOP RUN', '-MOVE SPACES TO WS-LIB']);
   });
+
+  test('une ligne insérée par un tiers juste au-dessus d’une ligne modifiée par le Work Item reste au-dessus, et la modification d’un seul tenant', () => {
+    // Comme dans linelog : les lignes d'une modification s'insèrent avant la première ligne remplacée.
+    const before2 = inserted(ADD_2, 17, zoneB('ADD 1 TO WS-TIERS'));
+
+    const result = computeNetDiff(chainOf(PGM0_LINES, ADD_2, before2, stopRun(before2)));
+
+    expect(result.reconstructedBase).toEqual(inserted(PGM0_LINES, 17, zoneB('ADD 1 TO WS-TIERS')));
+    expect(result.differences.at(-1)).toEqual({ kind: 'modification', base: { start: 18, end: 19 }, after: { start: 18, end: 19 } });
+  });
 });
 
 describe('H. code déplacé', () => {
