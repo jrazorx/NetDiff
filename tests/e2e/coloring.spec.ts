@@ -222,7 +222,8 @@ test.describe('coloration des blocs EXEC SQL et EXEC CICS', () => {
   });
 
   test('mots SQL et CICS comme les mots réservés, arguments et littéraux comme dans le COBOL, commentaires -- comme les commentaires', async ({ app }) => {
-    const keyword = await styleOf(app.line('goback.').first(), 'goback');
+    // Un mot réservé d'une ligne inchangée : ceux de la ligne modifiée sont des mots changés, surlignés.
+    const keyword = await styleOf(app.line('PROCEDURE DIVISION.').first(), 'PROCEDURE');
     const string = await styleOf(app.line("EXEC CICS SEND MAP('MAP1') MAPSET('SET1') ERASE").first(), "'MAP1'");
     const select = app.line('SELECT ADRESSE INTO :WS-ADR:WS-ADR-IND').first();
     const send = app.line("EXEC CICS SEND MAP('MAP1') MAPSET('SET1') ERASE").first();
