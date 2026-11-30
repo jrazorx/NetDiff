@@ -154,6 +154,18 @@ export function removeChangeSet(source: SourceInput, changeSet: number): SourceI
   return { ...source, changeSets, step: changeSet < changeSets.length ? 2 * changeSet : 2 * changeSets.length - 1, replacing: null };
 }
 
+/** « Échanger Avant et Après » : l'Avant et l'Après d'un change set (à partir de 0) échangent leurs textes. */
+export function swapSides(source: SourceInput, changeSet: number): SourceInput {
+  const { before, after } = source.changeSets[changeSet]!;
+  return { ...source, changeSets: source.changeSets.with(changeSet, { before: after, after: before }), replacing: null };
+}
+
+/** « Échanger les change sets 2 et 3 » : deux change sets (à partir de 0) échangent leurs places dans la chaîne. */
+export function swapChangeSets(source: SourceInput, first: number, second: number): SourceInput {
+  const changeSets = source.changeSets.with(first, source.changeSets[second]!).with(second, source.changeSets[first]!);
+  return { ...source, changeSets, replacing: null };
+}
+
 /** Le nom tapé par le relecteur, qui l'emporte sur le nom détecté. */
 export function rename(source: SourceInput, name: string): SourceInput {
   return { ...source, name };

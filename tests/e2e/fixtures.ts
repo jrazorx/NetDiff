@@ -153,6 +153,23 @@ export class NetDiffPage {
   }
 
   /**
+   * Colle, comme par Ctrl+V (un événement `paste` et son presse-papiers), un texte fabriqué dans la page :
+   * la ligne `first`, puis `count` fois la ligne `line`. Un gros volume, des dizaines de mégaoctets, ne passe
+   * ainsi pas par le protocole de Playwright.
+   */
+  async pasteRepeated(zone: Locator, first: string, line: string, count: number): Promise<void> {
+    await expect(zone).toBeEditable();
+    await zone.evaluate(
+      (textarea: HTMLTextAreaElement, { first, line, count }) => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData('text/plain', `${first}\n${`${line}\n`.repeat(count)}`);
+        textarea.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+      },
+      { first, line, count },
+    );
+  }
+
+  /**
    * Dépose des fichiers locaux sur une zone, comme un glisser-déposer depuis l'explorateur : l'application
    * reçoit dragenter, dragover puis drop, avec les fichiers dans le DataTransfer.
    */

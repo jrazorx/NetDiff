@@ -3,6 +3,7 @@
   Après l'Après du dernier change set, la question d'un autre change set sur cette source.
 -->
 <script lang="ts">
+  import AlertLine from './AlertLine.svelte';
   import Dialog from './Dialog.svelte';
   import PasteZone from './PasteZone.svelte';
   import {
@@ -20,6 +21,7 @@
     type SourceInput,
     type ZoneText,
   } from './source-input';
+  import type { AlertFix, ShownAlert } from './source-alerts';
   import type { SourceNaming } from './source-naming';
 
   interface Props {
@@ -28,15 +30,17 @@
     zone: number;
     /** Le nom de la source, et celui de chacun de ses textes. */
     naming: SourceNaming;
-    /** Les alertes du texte de la zone, en clair dans l'étape. */
-    alerts: readonly string[];
+    /** Les alertes du texte de la zone, en clair dans l'étape, avec leur correction en un clic. */
+    alerts: readonly ShownAlert[];
     onNotice: (message: string) => void;
+    /** Le bouton qui corrige une alerte : « Échanger Avant et Après »… */
+    onFix: (fix: AlertFix) => void;
     /** ✕ : vider la zone. */
     onClear: (zone: number) => void;
     onRemoveChangeSet: (changeSet: number) => void;
   }
 
-  let { source = $bindable(), zone, naming, alerts, onNotice, onClear, onRemoveChangeSet }: Props = $props();
+  let { source = $bindable(), zone, naming, alerts, onNotice, onFix, onClear, onRemoveChangeSet }: Props = $props();
   let viewing = $state(false);
 
   const title = $derived(zoneTitle(zone));
@@ -102,8 +106,8 @@
     {/if}
   {/if}
 
-  {#each alerts as alert (alert)}
-    <p class="alert">{alert}</p>
+  {#each alerts as alert (alert.message)}
+    <AlertLine {alert} {onFix} />
   {/each}
 
   {#if lastAfter && text && !replacing}
@@ -147,26 +151,6 @@
     margin: 0;
     font-size: 12px;
     color: var(--muted);
-  }
-
-  /* Une alerte sur le texte de l'étape, en clair : le point orange marqué « ! » de la frise, et son texte. */
-  .alert {
-    margin: 0.5rem 0 0;
-  }
-
-  .alert::before {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 16px;
-    height: 16px;
-    margin-right: 6px;
-    font: 700 11px/1 var(--sans);
-    vertical-align: -2px;
-    color: var(--alert-ink);
-    content: '!' / '';
-    background: var(--alert);
-    border-radius: 50%;
   }
 
   h2 {

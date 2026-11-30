@@ -3,7 +3,8 @@
 // la seule couleur, hors les deux exceptions assumées de la spec (le type d'un repère dans le ruban, les
 // mots surlignés).
 
-import type { Locator } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { INVERTED_PAIR } from '../cobol/input-errors.ts';
 import { OVERLAP_CHAIN } from '../cobol/overlap-chain.ts';
 import { PGM0, PGM0_LINES, text } from '../cobol/pgm0.ts';
 import { contrastRatio, lowContrastTexts, paintedBackground, parseColor, shownColors, type Box, type ContrastFailure } from './contrast.ts';
@@ -126,6 +127,16 @@ function sign(element: Locator): Promise<string> {
   });
 }
 
+/** Les signes que le CSS affiche dans un élément, avant le texte de ses descendants (::before), dans l'ordre. */
+function signsIn(element: Locator): Promise<string[]> {
+  return element.evaluate((element) =>
+    [...element.querySelectorAll('*')].flatMap((child) => {
+      const shown = /^"(?:[^"\\]|\\.)*"/.exec(getComputedStyle(child, '::before').content);
+      return shown ? [JSON.parse(shown[0]) as string] : [];
+    }),
+  );
+}
+
 /** Le signe de la cellule de code de la base, sur la rangée d'une ligne de l'Après : celle d'une ligne de remplissage. */
 async function signFacing(app: NetDiffPage, after: Locator, base: Locator): Promise<string> {
   const [row, column] = [(await after.boundingBox())!, (await base.boundingBox())!];
@@ -140,6 +151,9 @@ async function signFacing(app: NetDiffPage, after: Locator, base: Locator): Prom
 
 /** Un programme fictif : PGM0 précédé de son IDENTIFICATION DIVISION, nommé `name`. */
 const namedProgram = (name: string) => text(['       IDENTIFICATION DIVISION.', `       PROGRAM-ID. ${name}.`, ...PGM0_LINES]);
+
+/** L1 : une chaîne de trois change sets dont l'Avant et l'Après du deuxième sont collés à l'envers (une alerte). */
+const INVERTED_PAIR_CHAIN = [0, 2, 4].map((i) => ({ before: text(INVERTED_PAIR[i]!), after: text(INVERTED_PAIR[i + 1]!) }));
 
 /** Une copy fictive, dont le programme appelant fournit le premier caractère du nom : ?BCDEFG. */
 const TAGGED_COPY = text(['       01  :BCDEFG:-ENREG.', '           05  :BCDEFG:-CODE PIC X(4).']);
@@ -167,6 +181,20 @@ test.describe('sans dépendre des couleurs', () => {
     const ring = (name: string) => app.pill(name).evaluate((button) => getComputedStyle(button.parentElement!).boxShadow);
     expect(await ring('Nouvelle source')).not.toBe('none');
     expect(await ring('?BCDEFG')).toBe('none');
+  });
+
+  test('une alerte de saisie se voit sans la couleur : le point de son état porte un « ! », comme son texte dans l’étape et au diff net', async ({ app, page }) => {
+    await app.open();
+    await app.pasteChain(INVERTED_PAIR_CHAIN);
+
+    expect(await signsIn(app.state(2, 'Avant'))).toEqual(['!']);
+    expect(await signsIn(app.state(2, 'Après'))).toEqual(['!']);
+    expect(await signsIn(app.state(1, 'Avant'))).toEqual(['✓']);
+    // Le texte de l'alerte suit sa marque « ! », au diff net comme dans l'étape.
+    const alert = (root: Locator | Page) => root.getByRole('paragraph').filter({ hasText: 'Change set 2 : Avant et Après inversés ?' });
+    await expect(alert(app.diff)).toHaveText(/^\s*! Change set 2/);
+    await app.state(2, 'Avant').click();
+    await expect(alert(page)).toHaveText(/^\s*! Change set 2/);
   });
 
   test('chaque ligne d’une différence porte son signe dans la marge : − côté base, + côté Après, dans les deux vues', async ({ app }) => {
@@ -284,6 +312,26 @@ for (const { theme, name } of THEMES) {
       await badge.click();
       await expect(page.getByRole('dialog')).toBeVisible();
       await audit('diff d’un écart tiers', 'dialog[open]');
+
+      expect(failures).toEqual([]);
+    });
+
+    test('les alertes de saisie : points orange de la frise, texte et bouton de correction dans l’étape, liste du diff net', async ({ app, page }) => {
+      const failures: string[] = [];
+      const audit = async (where: string, root?: string) => failures.push(...listed(where, await lowContrastTexts(page, { root })));
+      await app.open();
+      await app.useTheme(theme);
+      await app.pasteChain(INVERTED_PAIR_CHAIN);
+
+      await audit('alerte au diff net, points orange de la frise');
+      await app.state(2, 'Avant').hover();
+      await audit('point orange survolé', 'ol[aria-label="Chaîne"]');
+      await app.state(2, 'Avant').click();
+      await audit('alerte et bouton de correction dans l’étape');
+      await page.getByRole('button', { name: 'Échanger Avant et Après' }).hover();
+      await audit('bouton de correction survolé');
+      await page.getByRole('button', { name: 'Échanger Avant et Après' }).click();
+      await audit('correction faite, « Annuler »');
 
       expect(failures).toEqual([]);
     });

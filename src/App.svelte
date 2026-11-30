@@ -1,9 +1,10 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
+  import AlertLine from './chain-input/AlertLine.svelte';
   import ChainWizard from './chain-input/ChainWizard.svelte';
   import { addSource, currentSource, newSession, removeSource, selectSource, updateSource, type Session } from './chain-input/session';
-  import { sourceAlerts, type SourceAlerts } from './chain-input/source-alerts';
+  import { sourceAlerts, volumeAlert, type SourceAlerts, type VolumeAlert } from './chain-input/source-alerts';
   import { hasText, type SourceInput } from './chain-input/source-input';
   import { sourceNaming, type SourceNaming } from './chain-input/source-naming';
   import SourcePills, { type SourcePill } from './chain-input/SourcePills.svelte';
@@ -63,15 +64,17 @@
   const pasted = $derived(session.sources.some(hasText));
   const selectionText = $derived(netDiff ? describeSelection(netDiff, selection) : '');
 
-  const states = $derived(new Map(session.sources.map((input) => [input.id, stateOf(input, computed.get(input.id))])));
+  // Le volume total collé, sur toute la session : son alerte se pose sur la zone qui le fait dépasser 100 Mo.
+  const volume = $derived(volumeAlert(session.sources));
+  const states = $derived(new Map(session.sources.map((input) => [input.id, stateOf(input, computed.get(input.id), volume)])));
   const naming = $derived(states.get(source.id)!.naming);
   const alerts = $derived(states.get(source.id)!.alerts);
   const pills = $derived(session.sources.map((input) => pillOf(input, states.get(input.id)!, computed.get(input.id))));
 
-  function stateOf(input: SourceInput, result: Computed | undefined): SourceState {
+  function stateOf(input: SourceInput, result: Computed | undefined, volume: VolumeAlert | null): SourceState {
     const netDiff = result?.netDiff ?? null;
     const naming = sourceNaming(input, netDiff && { chain: result!.chain, names: netDiff.names });
-    return { naming, alerts: sourceAlerts(naming, netDiff) };
+    return { naming, alerts: sourceAlerts(input, naming, netDiff && { netDiff, chain: result!.chain }, volume) };
   }
 
   function pillOf(input: SourceInput, { naming, alerts }: SourceState, result: Computed | undefined): SourcePill {
@@ -89,7 +92,7 @@
       label: naming.name || (hasText(input) ? 'Source sans nom' : 'Nouvelle source'),
       stat: available ? { added, removed } : null,
       overlaps: available ? diff.overlaps.length : null,
-      alerts: alerts.all,
+      alerts: alerts.all.map((alert) => alert.message),
     };
   }
 
@@ -242,9 +245,17 @@
       {#if netDiff.incomplete}
         <p class="note">{netDiff.incomplete.message}</p>
       {/if}
-      {#each netDiff.alerts as alert, index (index)}
-        <p class="alert">{alert.message}</p>
-      {/each}
+      <!-- Toutes les alertes de la source, avant de lire son diff net. Seulement à cette étape : ailleurs,
+           l'étape en cours montre déjà celles de son texte. -->
+      {#if source.step === 'net'}
+        {#if alerts.all.length > 0}
+          <div class="alerts">
+            {#each alerts.all as alert, index (index)}
+              <AlertLine {alert} />
+            {/each}
+          </div>
+        {/if}
+      {/if}
     {/if}
     {#if netDiff && (netDiff.reconstructedBase.length > 0 || netDiff.after.length > 0)}
       <div class="toolbar">
@@ -348,14 +359,12 @@
     color: var(--muted);
   }
 
-  .note,
-  .alert {
+  .note {
     margin: 0 0 0.5rem;
   }
 
-  .alert::before {
-    content: '● ';
-    color: var(--alert);
+  .alerts {
+    margin: -0.5rem 0 0.5rem;
   }
 
   .toolbar {

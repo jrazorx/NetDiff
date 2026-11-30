@@ -7,6 +7,7 @@ import { fc, test } from '@fast-check/vitest';
 import { describe, expect } from 'vitest';
 import { computeNetDiff, type Alert } from '../../src/engine/index.ts';
 import { PGM0_LINES, text } from '../cobol/pgm0.ts';
+import { IN_ORDER, INVERTED_PAIR, OUT_OF_ORDER, S1, S2, S3 } from '../cobol/input-errors.ts';
 import { editProgram, seededRandom, syntheticProgram } from '../cobol/synthetic.ts';
 import { chainOf, replaced, zoneB } from './chain-notation.ts';
 
@@ -42,19 +43,9 @@ describe('change set vide', () => {
   });
 });
 
-/**
- * La chaîne vraie de L1 et L2, sur PGM0 : le change set 1 change `ADD 1` en `ADD 2` ; l'écart tiers 1 ajoute
- * `MOVE ZERO TO WS-TOTAL` ; le change set 2 change `DISPLAY WS-ERR` en `DISPLAY WS-ERR WS-CODE` ; l'écart
- * tiers 2 est vide ; le change set 3 change `GOBACK` en `STOP RUN`.
- */
-const S1 = ADD_2;
-const S2 = [...S1.slice(0, 10), zoneB('MOVE ZERO TO WS-TOTAL'), ...S1.slice(10)];
-const S3 = S2.map((line) => (line === zoneB('DISPLAY WS-ERR') ? zoneB('DISPLAY WS-ERR WS-CODE') : line));
-const S5 = S3.map((line) => (line === zoneB('GOBACK') ? zoneB('STOP RUN') : line));
-
 describe('paire Avant / Après inversée', () => {
   test('L1 : l’Avant 2 et l’Après 2 collés à l’envers ; les échanger ramènerait les écarts tiers de 5 lignes à 1', () => {
-    const result = computeNetDiff(chainOf(PGM0_LINES, S1, S3, S2, S3, S5));
+    const result = computeNetDiff(chainOf(...INVERTED_PAIR));
 
     expect(inputAlerts(result.alerts)).toEqual([
       {
@@ -74,7 +65,7 @@ describe('paire Avant / Après inversée', () => {
   });
 
   test('la chaîne collée dans le bon ordre n’a aucune alerte', () => {
-    const result = computeNetDiff(chainOf(PGM0_LINES, S1, S2, S3, S3, S5));
+    const result = computeNetDiff(chainOf(...IN_ORDER));
 
     expect(inputAlerts(result.alerts)).toEqual([]);
   });
@@ -164,7 +155,7 @@ describe('ordre des alertes', () => {
 
 describe('change sets dans le désordre', () => {
   test('L2 : les change sets 2 et 3 collés dans le désordre ; les échanger ramènerait les écarts tiers de 7 lignes à 1', () => {
-    const result = computeNetDiff(chainOf(PGM0_LINES, S1, S3, S5, S2, S3));
+    const result = computeNetDiff(chainOf(...OUT_OF_ORDER));
 
     expect(inputAlerts(result.alerts)).toEqual([
       {

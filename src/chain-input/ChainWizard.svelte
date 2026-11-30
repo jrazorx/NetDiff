@@ -9,6 +9,7 @@
   import NameField from './NameField.svelte';
   import StepCard from './StepCard.svelte';
   import Timeline from './Timeline.svelte';
+  import type { AlertFix, ShownAlert } from './source-alerts';
   import { clear, goTo, removeChangeSet, rename, zoneTitle, type SourceInput } from './source-input';
   import type { SourceNaming } from './source-naming';
 
@@ -23,12 +24,12 @@
     /** Le nom de la source, et celui de chacun de ses textes. */
     naming: SourceNaming;
     /** Les alertes du texte de chaque zone. */
-    alerts: readonly (readonly string[])[];
+    alerts: readonly (readonly ShownAlert[])[];
   }
 
   let { source = $bindable(), gaps, chain, computing, naming, alerts }: Props = $props();
   /** Les alertes de chaque état de la frise, en un texte : un point orange, et ce texte au survol. */
-  const stateAlerts = $derived(alerts.map((messages) => (messages.length > 0 ? messages.join('\n') : undefined)));
+  const stateAlerts = $derived(alerts.map((shown) => (shown.length > 0 ? shown.map(({ message }) => message).join('\n') : undefined)));
   /** L'écart tiers dont le diff est ouvert, avec la chaîne de son calcul : un calcul suivant n'y change rien. */
   let openGap = $state.raw<{ gap: ThirdPartyGap; chain: Chain } | null>(null);
 
@@ -46,20 +47,25 @@
   }
 
   /**
-   * La dernière suppression, qu'« Annuler » défait : la saisie d'avant, et celle d'après, tant que le
-   * relecteur n'a rien fait d'autre.
+   * Le dernier geste qu'« Annuler » défait (une suppression, une correction en un clic) : la saisie
+   * d'avant, et celle d'après, tant que le relecteur n'a rien fait d'autre.
    */
-  let removal = $state.raw<{ message: string; before: SourceInput; after: SourceInput } | null>(null);
-  const undoable = $derived(removal?.after === source ? removal : null);
+  let lastChange = $state.raw<{ message: string; before: SourceInput; after: SourceInput } | null>(null);
+  const undoable = $derived(lastChange?.after === source ? lastChange : null);
 
-  function remove(message: string, after: SourceInput) {
-    removal = { message, before: source, after };
+  function change(message: string, after: SourceInput) {
+    lastChange = { message, before: source, after };
     source = after;
   }
 
   function undo() {
     if (undoable) source = undoable.before;
-    removal = null;
+    lastChange = null;
+  }
+
+  /** La correction en un clic d'une alerte : « Échanger Avant et Après »… */
+  function fix({ done, apply }: AlertFix) {
+    change(done, apply(source));
   }
 
   // Un fichier lâché à côté d'une zone de collage : le navigateur l'ouvrirait à la place de la page, et
@@ -93,8 +99,9 @@
       {naming}
       alerts={alerts[source.step] ?? []}
       onNotice={showNotice}
-      onClear={(zone) => remove(`${zoneTitle(zone)} : zone vidée.`, clear(source, zone))}
-      onRemoveChangeSet={(changeSet) => remove(`Change set ${changeSet + 1} supprimé.`, removeChangeSet(source, changeSet))}
+      onFix={fix}
+      onClear={(zone) => change(`${zoneTitle(zone)} : zone vidée.`, clear(source, zone))}
+      onRemoveChangeSet={(changeSet) => change(`Change set ${changeSet + 1} supprimé.`, removeChangeSet(source, changeSet))}
     />
   {/key}
   <p class="notice" role="status">

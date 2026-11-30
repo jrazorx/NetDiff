@@ -80,8 +80,14 @@ function suggestedSwaps(states: ChainStates): Swap[] {
     // Échanger l'Avant et l'Après : l'Après précédent mène à l'Après, l'Avant mène à l'Avant suivant.
     const current: Gap[] = [];
     const swapped: Gap[] = [];
-    if (has(before - 1)) current.push([before - 1, before]), swapped.push([before - 1, after]);
-    if (has(after + 1)) current.push([after, after + 1]), swapped.push([before, after + 1]);
+    if (has(before - 1)) {
+      current.push([before - 1, before]);
+      swapped.push([before - 1, after]);
+    }
+    if (has(after + 1)) {
+      current.push([after, after + 1]);
+      swapped.push([before, after + 1]);
+    }
     const pair = evaluate(states, [changeSet], current, swapped);
     if (pair) candidates.push(pair);
 
@@ -91,8 +97,14 @@ function suggestedSwaps(states: ChainStates): Swap[] {
     const nextAfter = nextBefore + 1;
     const currentOrder: Gap[] = [[after, nextBefore]];
     const swappedOrder: Gap[] = [[nextAfter, before]];
-    if (has(before - 1)) currentOrder.push([before - 1, before]), swappedOrder.push([before - 1, nextBefore]);
-    if (has(nextAfter + 1)) currentOrder.push([nextAfter, nextAfter + 1]), swappedOrder.push([after, nextAfter + 1]);
+    if (has(before - 1)) {
+      currentOrder.push([before - 1, before]);
+      swappedOrder.push([before - 1, nextBefore]);
+    }
+    if (has(nextAfter + 1)) {
+      currentOrder.push([nextAfter, nextAfter + 1]);
+      swappedOrder.push([after, nextAfter + 1]);
+    }
     const order = evaluate(states, [changeSet, changeSet + 1], currentOrder, swappedOrder);
     if (order) candidates.push(order);
   }
