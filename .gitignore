@@ -1,0 +1,21 @@
+# Dépendances
+node_modules
+
+# Build
+dist
+*.tsbuildinfo
+
+# Rapports de tests
+playwright-report
+test-results
+blob-report
+coverage
+
+# Journaux
+*.log
+
+# Éditeurs et système
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store

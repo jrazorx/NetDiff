@@ -1,0 +1,49 @@
+# Vérifications à chaque push et pull request : types et Svelte (bloquants sur les avertissements),
+# tests du moteur, build avec sa CSP, tests du fichier construit, puis parcours Playwright dans Edge
+# et Chrome, tous deux préinstallés sur les runners Ubuntu de GitHub.
+# Chaque action est épinglée par l'identifiant de son commit, seule référence immuable.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verifier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Types et Svelte
+        run: npm run check
+      - name: Tests du moteur et des scripts de build
+        run: npm test
+      - name: Build et CSP
+        run: npm run build
+      - name: Tests du fichier construit
+        run: npm run test:build
+      - name: Parcours Playwright (Edge, Chrome)
+        run: npm run test:e2e
+      - name: Rapport Playwright
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7

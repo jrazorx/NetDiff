@@ -1,0 +1,59 @@
+/* Thème sombre par défaut. Palette de la spec (prototype d'affichage, variante A). */
+:root {
+  color-scheme: dark;
+  --bg: #14171c;
+  --panel: #1b1f26;
+  --border: #2c323c;
+  --text: #e6e9ef;
+  --muted: #a9b5c7;
+  --mono: Consolas, 'Cascadia Mono', 'DejaVu Sans Mono', monospace;
+  --addition-bg: #16301f;
+  --deletion-bg: #3b1c21;
+  --modification-bg: #1a2a45;
+}
+
+body {
+  margin: 0;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-size: 14px;
+  color: var(--text);
+  background: var(--bg);
+}
+
+/* Lignes du diff, construites par src/diff-view. Toutes les lignes font 20 px. */
+.rows {
+  font-family: var(--mono);
+  line-height: 20px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 4em 1fr 4em 1fr;
+}
+
+.number {
+  padding-right: 0.5em;
+  text-align: right;
+  color: var(--muted);
+  user-select: none;
+}
+
+.code {
+  min-height: 20px;
+  white-space: pre;
+  overflow: hidden;
+}
+
+.row--addition .code--after,
+.row--addition .code--filler {
+  background: var(--addition-bg);
+}
+
+.row--deletion .code--base,
+.row--deletion .code--filler {
+  background: var(--deletion-bg);
+}
+
+.row--modification .code {
+  background: var(--modification-bg);
+}
