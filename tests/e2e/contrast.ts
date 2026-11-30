@@ -56,7 +56,11 @@ function shownTexts(page: Page, root: string, clip: Box): Promise<ShownText[]> {
   return page.evaluate(
     ({ root, clip }) => {
       const texts: ShownText[] = [];
-      const quoted = (content: string) => (content.startsWith('"') ? (JSON.parse(content) as string) : '');
+      // Le texte affiché par `content`, sans son éventuel texte de remplacement (`"✓" / ""`).
+      const quoted = (content: string) => {
+        const shown = /^"(?:[^"\\]|\\.)*"/.exec(content);
+        return shown ? (JSON.parse(shown[0]) as string) : '';
+      };
       /** La partie de la boîte visible à l'écran, dans `clip` et dans les zones qui défilent autour d'elle. */
       const visible = (element: Element): Box | null => {
         const rect = element.getBoundingClientRect();

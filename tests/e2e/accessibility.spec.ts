@@ -115,11 +115,14 @@ const THREE_KINDS = text([
   ...PGM0_LINES.slice(22),
 ]);
 
-/** Le signe affiché dans la marge d'une ligne de code, hors de son texte : '' s'il n'y en a pas. */
-function sign(line: Locator): Promise<string> {
-  return line.evaluate((element) => {
-    const content = getComputedStyle(element, '::before').content;
-    return content.startsWith('"') ? (JSON.parse(content) as string) : '';
+/**
+ * Le signe que le CSS affiche avant le texte d'un élément (::before) : '' s'il n'y en a pas. Le contenu
+ * peut porter un texte de remplacement (`"✓" / ""`) : seul compte ce qui est affiché.
+ */
+function sign(element: Locator): Promise<string> {
+  return element.evaluate((element) => {
+    const shown = /^"(?:[^"\\]|\\.)*"/.exec(getComputedStyle(element, '::before').content);
+    return shown ? (JSON.parse(shown[0]) as string) : '';
   });
 }
 
@@ -128,8 +131,8 @@ async function signFacing(app: NetDiffPage, after: Locator, base: Locator): Prom
   const [row, column] = [(await after.boundingBox())!, (await base.boundingBox())!];
   return app.page.evaluate(
     ([x, y]) => {
-      const content = getComputedStyle(document.elementFromPoint(x, y)!, '::before').content;
-      return content.startsWith('"') ? (JSON.parse(content) as string) : '';
+      const shown = /^"(?:[^"\\]|\\.)*"/.exec(getComputedStyle(document.elementFromPoint(x, y)!, '::before').content);
+      return shown ? (JSON.parse(shown[0]) as string) : '';
     },
     [column.x + 4, row.y + row.height / 2] as const,
   );
@@ -163,6 +166,46 @@ test.describe('sans dépendre des couleurs', () => {
     const struck = app.line("DISPLAY 'TRACE'");
     expect(await sign(struck)).toBe('×');
     expect(await struck.evaluate((element) => getComputedStyle(element).textDecorationLine)).toBe('line-through');
+  });
+
+  test('un chevauchement porte la lettre de sa nature, le côté vide d’une différence un cadre en pointillé, et chaque repère dit son type dans son infobulle', async ({
+    app,
+  }) => {
+    await app.open();
+    await app.pasteChain(OVERLAP_CHAIN);
+
+    const markers = app.diff.getByRole('img', { name: /^Chevauchement \d+ \/ 4 — / });
+    await expect(markers).toHaveCount(3);
+    for (const marker of await markers.all()) {
+      expect(['É', 'R', '?', '!']).toContain(await sign(marker));
+      await expect(marker).toHaveAttribute('title', /\S/);
+    }
+    // La première différence ajoute une ligne : sa base est vide.
+    await expect(app.difference(1)).toHaveAccessibleName(/^Différence 1 \/ 3 — ajout/);
+    expect((await app.frames(app.difference(1))).base.style).toBe('dashed');
+    const titles = await app.ribbon.getByRole('button').evaluateAll((buttons) => buttons.map((button) => button.getAttribute('title')));
+    expect(titles).toHaveLength(7);
+    for (const title of titles) {
+      expect(title).toMatch(/^(Différence \d+ \/ 3 — (ajout|suppression|modification)|Chevauchement \d+ \/ 4 — (écrasement probable|réintroduction|chevauchement ambigu|autre chevauchement)) · /);
+    }
+  });
+
+  test('un toggle enfoncé se voit sans la couleur : sa case est cochée', async ({ app }) => {
+    await app.open();
+    await app.pasteChangeSet(PGM0, THREE_KINDS);
+
+    for (const [toggle, name] of [
+      [app.expandAll, 'Tout déplier'],
+      [app.ignoreWhitespace, 'Ignorer les espaces'],
+      [app.ignoreCase, 'Ignorer la casse'],
+    ] as const) {
+      expect(await sign(toggle)).toBe('');
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+      expect(await sign(toggle)).toBe('✓');
+      // La coche ne s'ajoute pas au nom du bouton : aria-pressed dit déjà qu'il est enfoncé.
+      await expect(toggle).toHaveAccessibleName(name);
+    }
   });
 });
 

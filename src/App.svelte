@@ -298,6 +298,26 @@
     border-color: var(--accent);
   }
 
+  /* Un toggle enfoncé se voit aussi sans la couleur : sa case est cochée. La coche n'entre pas dans le nom
+     du bouton (texte de remplacement vide) : aria-pressed dit déjà qu'il est enfoncé. */
+  .toolbar > button[aria-pressed]::before {
+    display: inline-block;
+    box-sizing: border-box;
+    width: 12px;
+    height: 12px;
+    margin-right: 5px;
+    font: 700 9px/9px var(--sans);
+    text-align: center;
+    vertical-align: -1px;
+    content: '';
+    border: 1.5px solid currentColor;
+    border-radius: 3px;
+  }
+
+  .toolbar > button[aria-pressed='true']::before {
+    content: '✓' / '';
+  }
+
   .selection {
     height: 20px;
     margin: 0;
