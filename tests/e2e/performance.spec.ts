@@ -1,0 +1,111 @@
+// Performance de l'affichage (spec, « Volumes et performance ») : une source de 45 000 lignes,
+// repliée puis tout dépliée, s'affiche et défile sans à-coups notables.
+//
+// Tout se mesure dans la page : sur un DOM de cette taille, chaque sélecteur de Playwright (getByRole,
+// getByText) parcourt les 230 000 éléments et coûte lui-même plusieurs secondes.
+
+import type { Locator, Page } from '@playwright/test';
+import { syntheticChangeSet } from '../cobol/synthetic.ts';
+import { expect, test } from './fixtures.ts';
+
+/** Un défilement rapide : un écran par frame, pendant 240 frames (4 s à 60 images par seconde). */
+const FRAMES = 240;
+
+interface Frames {
+  readonly count: number;
+  readonly median: number;
+  readonly p95: number;
+  readonly max: number;
+  /** Les frames de plus de 50 ms : trois images manquées ou plus, un à-coup visible. */
+  readonly janks: number;
+}
+
+test('une source de 45 000 lignes s’affiche puis défile sans à-coups, repliée puis tout dépliée', async ({ app, page }) => {
+  test.setTimeout(120_000);
+  const changeSet = syntheticChangeSet(45_000, 37);
+  await app.open();
+  await app.paste(app.before, changeSet.before);
+  await expect(app.difference(1)).toBeAttached({ timeout: 30_000 });
+
+  const display = await pasteAndWait(app.after, changeSet.after);
+  const folded = await scroll(page);
+  const expand = await clickExpandAll(page);
+  const expanded = await scroll(page);
+
+  const measures = { display, folded, expand, expanded };
+  console.log(`Performance (${test.info().project.name}) : ${JSON.stringify(measures)}`);
+  test.info().annotations.push({ type: 'performance', description: JSON.stringify(measures) });
+
+  // Affichage : collage, calcul dans le Worker, construction du DOM et première peinture.
+  expect(display.ms).toBeLessThan(3000);
+  expect(expand.ms).toBeLessThan(500);
+  for (const frames of [folded, expanded]) {
+    expect(frames.count).toBe(FRAMES);
+    expect(frames.median).toBeLessThan(25);
+    expect(frames.janks).toBeLessThanOrEqual(FRAMES * 0.02);
+    expect(frames.max).toBeLessThan(250);
+  }
+});
+
+/** Colle l'Après et mesure le temps jusqu'à la première peinture du nouveau diff, et la plus longue tâche de la page. */
+async function pasteAndWait(zone: Locator, text: string): Promise<{ ms: number; longestTask: number }> {
+  return zone.evaluate(async (textarea: HTMLTextAreaElement, text) => {
+    const section = textarea.ownerDocument.querySelector('section[aria-busy]')!;
+    const tasks: number[] = [];
+    const observer = new PerformanceObserver((list) => list.getEntries().forEach((entry) => tasks.push(entry.duration)));
+    observer.observe({ type: 'longtask' });
+    const start = performance.now();
+    textarea.value = text;
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    // aria-busy passe à true au lancement du calcul, puis à false quand le diff est construit.
+    while (section.getAttribute('aria-busy') !== 'true') await new Promise((resolve) => setTimeout(resolve, 1));
+    while (section.getAttribute('aria-busy') !== 'false') await new Promise((resolve) => setTimeout(resolve, 1));
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+    const ms = Math.round(performance.now() - start);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    observer.disconnect();
+    return { ms, longestTask: Math.round(Math.max(0, ...tasks)) };
+  }, text);
+}
+
+/** Clique sur « Tout déplier » et mesure le temps jusqu'à la peinture suivante. */
+async function clickExpandAll(page: Page): Promise<{ ms: number }> {
+  return page.evaluate(async () => {
+    const button = [...document.querySelectorAll('button')].find((element) => element.textContent === 'Tout déplier')!;
+    const start = performance.now();
+    button.click();
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+    return { ms: Math.round(performance.now() - start) };
+  });
+}
+
+/** Fait défiler le diff d'un écran par frame, en allant et retour, et mesure la durée de chaque frame. */
+async function scroll(page: Page): Promise<Frames> {
+  return page.evaluate(async (frames) => {
+    let scroller = document.querySelector('[role=group]')!.parentElement!;
+    while (getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement!;
+    scroller.scrollTop = 0;
+    await new Promise(requestAnimationFrame);
+    const durations: number[] = [];
+    let direction = 1;
+    let previous = performance.now();
+    for (let i = 0; i < frames; i++) {
+      const bottom = scroller.scrollHeight - scroller.clientHeight;
+      if (scroller.scrollTop >= bottom) direction = -1;
+      if (scroller.scrollTop <= 0) direction = 1;
+      scroller.scrollTop += direction * scroller.clientHeight;
+      const now = await new Promise<number>(requestAnimationFrame);
+      durations.push(now - previous);
+      previous = now;
+    }
+    const sorted = [...durations].sort((a, b) => a - b);
+    const round = (ms: number) => Math.round(ms * 10) / 10;
+    return {
+      count: durations.length,
+      median: round(sorted[Math.floor(sorted.length / 2)]!),
+      p95: round(sorted[Math.floor(sorted.length * 0.95)]!),
+      max: round(sorted.at(-1)!),
+      janks: durations.filter((ms) => ms > 50).length,
+    };
+  }, FRAMES);
+}

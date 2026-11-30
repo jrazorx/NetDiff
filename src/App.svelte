@@ -125,6 +125,9 @@
   }
 
   textarea {
+    /* Sans contention de taille, la grille remesure la largeur de chaque ligne collée (50 000 lignes,
+       sans retour à la ligne) à chaque frame où le diff défile : 30 ms par frame. */
+    contain: strict;
     height: 8rem;
     resize: vertical;
     font: inherit;
