@@ -195,18 +195,15 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     if (hovered !== null) ribbon.setHovered(hovered, true);
   }
   // Le mot changé survolé s'encadre, avec son vis-à-vis de l'autre ligne de sa paire : même paire, même groupe.
-  let hoveredWord: Element | null = null;
+  let hoveredWord: HTMLElement | null = null;
   let framedWords: Element[] = [];
   function hoverWord(target: Element | null) {
-    const word = target?.closest('del, ins') ?? null;
+    const word = target?.closest<HTMLElement>('del, ins') ?? null;
     if (word === hoveredWord) return;
     for (const framed of framedWords) framed.classList.remove('hovered');
     hoveredWord = word;
-    const pair = (word as HTMLElement | null)?.dataset.pair;
-    const group = (word as HTMLElement | null)?.dataset.group;
-    framedWords = word
-      ? [...word.closest('.diff-difference')!.querySelectorAll(`[data-pair="${pair}"][data-group="${group}"]`)]
-      : [];
+    const counterparts = `[data-pair="${word?.dataset.pair}"][data-group="${word?.dataset.group}"]`;
+    framedWords = word ? [...word.closest('.diff-difference')!.querySelectorAll(counterparts)] : [];
     for (const framed of framedWords) framed.classList.add('hovered');
   }
 

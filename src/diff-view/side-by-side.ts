@@ -10,9 +10,12 @@
 //     button.diff-fold                   barre d'une zone repliée
 //     div.diff-fold-body[hidden=until-found] > div.diff-slice…   ses lignes, que Ctrl+F trouve
 //     div.diff-difference.{addition|deletion|modification}[role=group]   une différence, un seul élément
-//       div.diff-slice > div.diff-row…   ses rangées, avec des lignes de remplissage du côté le plus court
+//       div.diff-slice > div.diff-row…   ses rangées : une par paire de lignes, une par ligne sans vis-à-vis
+//                                        (.unpaired, face à une ligne de remplissage) ; .cut ouvre une suite
+//                                        de nature différente ; les mots changés sont des <del> et des <ins>
 //       i.diff-link                      la liaison, dans la gouttière
-// Les cadres d'une différence sont ses pseudo-éléments ::before (base) et ::after (Après).
+// Les cadres d'une différence sont ses pseudo-éléments ::before (base) et ::after (Après) ; le trait
+// pointillé d'une rangée .cut, ceux de la rangée.
 //
 // La vue unifiée (unified.ts) construit son document avec la même charpente : renderDocument, les
 // tranches, les zones repliées, et fill pour chaque ligne.

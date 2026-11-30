@@ -5,6 +5,9 @@
 // Les jetons voisins de même couleur sont fusionnés, et les blancs rejoignent le jeton qui les précède
 // (ou, en début de ligne, celui qui les suit) : un blanc n'a pas de couleur visible. Une ligne d'une seule
 // couleur (un commentaire, `END-IF`) n'a donc aucun `<span>` : sa classe est posée sur la cellule.
+//
+// Dans une ligne appariée, chaque groupe de mots changés est un `<del>` ou un `<ins>` qui regroupe ses
+// morceaux colorés : une suite de même couleur est coupée aux bords des mots changés.
 
 import { TOKEN_KINDS, type SourceTokens, type TokenKind } from '../cobol-lexer';
 import type { ChangedWords } from '../engine';
