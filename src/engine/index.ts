@@ -1,6 +1,7 @@
 // Module « moteur du diff net » : TypeScript pur, sans DOM, exécuté dans le Worker.
 // C'est le point de test 1 de la spec : on l'appelle directement sous Node avec Vitest.
 
+import { lexSource, type SourceTokens } from '../cobol-lexer';
 import { diffLines } from './line-diff';
 
 /** Un change set, connu par ses états complets Avant et Après, tels que les montre le comparateur RDz. */
@@ -42,6 +43,11 @@ export interface NetDiff {
    * ses colonnes 7 à 72, sans blancs de fin. Hors des différences, les lignes se correspondent une à une.
    */
   readonly differences: readonly Difference[];
+  /**
+   * Les jetons de coloration de chaque ligne affichée, des deux côtés (analyseur lexical COBOL). Chaque côté
+   * est analysé sur son propre texte : ses lignes `D` sont du code seulement s'il a la clause `WITH DEBUGGING MODE`.
+   */
+  readonly tokens: { readonly reconstructedBase: SourceTokens; readonly after: SourceTokens };
 }
 
 /**
@@ -51,10 +57,15 @@ export interface NetDiff {
  */
 export function computeNetDiff(chain: Chain): NetDiff {
   const changeSet = chain.changeSets[0];
-  if (!changeSet) return { reconstructedBase: [], after: [], differences: [] };
+  if (!changeSet) return { reconstructedBase: [], after: [], differences: [], tokens: tokensOf([], []) };
   const reconstructedBase = splitLines(changeSet.before);
   const after = splitLines(changeSet.after);
-  return { reconstructedBase, after, differences: diffLines(reconstructedBase, after) };
+  return { reconstructedBase, after, differences: diffLines(reconstructedBase, after), tokens: tokensOf(reconstructedBase, after) };
+}
+
+/** Les jetons de coloration des deux côtés affichés. */
+function tokensOf(reconstructedBase: readonly string[], after: readonly string[]): NetDiff['tokens'] {
+  return { reconstructedBase: lexSource(reconstructedBase), after: lexSource(after) };
 }
 
 function splitLines(text: string): string[] {
