@@ -194,6 +194,71 @@ test.describe('coloration COBOL', () => {
   });
 });
 
+test.describe('coloration des blocs EXEC SQL et EXEC CICS', () => {
+  const program = [
+    '       IDENTIFICATION DIVISION.',
+    '       PROGRAM-ID. PGMEXEC.',
+    '       DATA DIVISION.',
+    '       WORKING-STORAGE SECTION.',
+    '       01  :PFX:-ZONE  PIC X.',
+    '           EXEC SQL INCLUDE SQLCA END-EXEC.',
+    '       PROCEDURE DIVISION.',
+    '           EXEC SQL',
+    "               -- l'adresse du client",
+    '               SELECT ADRESSE INTO :WS-ADR:WS-ADR-IND',
+    '               FROM TCLIENT WHERE ID = :PFX:-ID',
+    '           END-EXEC',
+    "           EXEC CICS SEND MAP('MAP1') MAPSET('SET1') ERASE",
+    '           END-EXEC',
+    '           goback.',
+  ];
+
+  test.beforeEach(async ({ app }) => {
+    await app.open();
+    await app.pasteChangeSet(text(program), text([...program.slice(0, -1), '           stop run.']));
+    await expect(app.line('stop run.')).toBeVisible();
+    await app.expandAll.click();
+  });
+
+  test('mots SQL et CICS comme les mots réservés, arguments et littéraux comme dans le COBOL, commentaires -- comme les commentaires', async ({ app }) => {
+    const keyword = await styleOf(app.line('goback.').first(), 'goback');
+    const string = await styleOf(app.line("EXEC CICS SEND MAP('MAP1') MAPSET('SET1') ERASE").first(), "'MAP1'");
+    const select = app.line('SELECT ADRESSE INTO :WS-ADR:WS-ADR-IND').first();
+    const send = app.line("EXEC CICS SEND MAP('MAP1') MAPSET('SET1') ERASE").first();
+
+    expect(await styleOf(select, 'SELECT')).toEqual(keyword);
+    expect(await styleOf(app.line('EXEC SQL INCLUDE SQLCA END-EXEC.').first(), 'SQLCA')).toEqual(keyword);
+    expect(await styleOf(send, 'MAPSET')).toEqual(keyword);
+    expect(await styleOf(send, 'ERASE')).toEqual(keyword);
+    expect(string.color).not.toBe(keyword.color);
+    expect(await styleOf(app.line("-- l'adresse du client").first(), 'adresse')).toEqual({ color: 'rgb(169, 181, 199)', fontStyle: 'italic' });
+  });
+
+  test('une variable hôte a sa couleur, distincte des noms, des mots réservés et des marqueurs :XXXXXX: de copy, et atteint 4,5:1', async ({ app, page }) => {
+    const select = app.line('SELECT ADRESSE INTO :WS-ADR:WS-ADR-IND').first();
+    const hostVariable = await styleOf(select, ':WS-ADR');
+    const others = {
+      name: await styleOf(select, 'ADRESSE'),
+      keyword: await styleOf(select, 'INTO'),
+      copyTag: await styleOf(app.line('01 :PFX:-ZONE PIC X.').first(), ':PFX:'),
+      copyTagInSql: await styleOf(app.line('FROM TCLIENT WHERE ID = :PFX:-ID').first(), ':PFX:'),
+    };
+
+    expect(await styleOf(select, ':WS-ADR-IND')).toEqual(hostVariable);
+    expect(others.copyTagInSql).toEqual(others.copyTag);
+    for (const [category, style] of Object.entries(others)) expect(style.color, category).not.toBe(hostVariable.color);
+
+    const backgrounds = await page.evaluate(() => {
+      const root = getComputedStyle(document.documentElement);
+      return ['--panel', '--addition-bg', '--deletion-bg', '--modification-bg'].map((name) => root.getPropertyValue(name).trim());
+    });
+    for (const background of backgrounds) {
+      const washed = blendWhite(parseColor(background), 1 - 0.95 * 0.97 * 0.955);
+      expect(contrast(parseColor(hostVariable.color), washed), background).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});
+
 type Channels = [number, number, number];
 
 function parseColor(color: string): Channels {

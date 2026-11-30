@@ -2,6 +2,7 @@
 // (Language Reference, « LR »). Il prend une ligne et l'état laissé par la ligne précédente, et rend des
 // jetons contigus qui recouvrent toute la ligne, avec l'état suivant. Rien d'autre n'entre en compte.
 
+import { CICS_WORDS, SQL_WORDS } from './exec-words';
 import type { Token, TokenKind } from './tokens';
 import { CONTEXT_SENSITIVE_WORDS, RESERVED_WORDS, STATEMENT_OPENERS } from './words';
 
@@ -43,6 +44,11 @@ export interface LexState {
   readonly commentEntry: boolean;
   /** Le bloc `EXEC` ouvert, jusqu'à `END-EXEC` : son texte suit les règles de son langage, pas celles du COBOL. */
   readonly exec: ExecBlock;
+  /**
+   * Les parenthèses ouvertes dans un bloc `EXEC CICS` : ce qu'elles contiennent est l'argument d'une option
+   * (CICS, EXEC CICS command format : `option(arg)`), une valeur COBOL qui peut s'étendre sur plusieurs lignes.
+   */
+  readonly execParentheses: number;
 }
 
 export const INITIAL_STATE: LexState = Object.freeze({
@@ -57,6 +63,7 @@ export const INITIAL_STATE: LexState = Object.freeze({
   statement: null,
   commentEntry: false,
   exec: 'none',
+  execParentheses: 0,
 });
 
 const STATE_KEYS = Object.keys(INITIAL_STATE) as (keyof LexState)[];
@@ -106,6 +113,12 @@ const COMMENT_ENTRY_PARAGRAPHS: ReadonlySet<string> = new Set(['AUTHOR', 'INSTAL
 
 /** Largeur de la zone A, colonnes 8 à 11. */
 const AREA_A_WIDTH = 4;
+
+/** Un morceau d'un nom, qui finit en `end` : un mot, ou un marqueur :XXXXXX: (`tag`). */
+interface NamePart {
+  readonly end: number;
+  readonly tag: boolean;
+}
 
 /** Reçoit les jetons d'une ligne, dans l'ordre : chacun commence où finit le précédent. */
 export type TokenSink = (start: number, end: number, kind: TokenKind) => void;
@@ -327,25 +340,86 @@ class LineLexer {
   /**
    * Le texte d'un bloc `EXEC` (PG, Coding SQL statements ; Coding CICS statements) : des mots, des littéraux,
    * des nombres et des séparateurs, jusqu'à `END-EXEC`. Ni niveaux, ni paragraphes, ni marqueurs :XXXXXX: :
-   * `:WS-ID` y est une variable hôte. C'est ici que se brancheront les règles propres à SQL et à CICS.
+   * `:WS-ID` y est une variable hôte. Dans `EXEC SQL`, les mots de Db2 13 sont des mots SQL.
    */
   execText(start: number): void {
     const { line, textEnd } = this;
     const c = line.charCodeAt(start);
-    if (c === QUOTE || c === APOSTROPHE) {
+    const sql = this.state.exec === 'sql';
+    if (sql && c === MINUS && line.charCodeAt(start + 1) === MINUS && line.charCodeAt(start - 1) === SPACE) {
+      // Commentaire SQL (Db2, SQL comments) : en COBOL, un espace précède les deux tirets ; il va jusqu'à la
+      // fin de la ligne. Les commentaires entre crochets /* */ sont refusés en COBOL.
+      this.push(textEnd, 'comment');
+    } else if (c === QUOTE || c === APOSTROPHE) {
       this.literal(start);
-    } else if (isWordStart(c)) {
-      const end = wordEnd(line, start, textEnd);
-      const word = line.slice(start, end).toUpperCase();
-      if (word === 'END-EXEC') {
-        this.state.exec = 'none';
-        this.keyword(end, word);
-      } else {
-        this.push(end, /^\d+$/.test(word) ? 'number' : 'word');
-      }
+    } else if (this.startsNumber(start)) {
+      this.push(this.numberEnd(start), 'number');
+    } else if (sql && c === COLON && this.startsHostVariable(start)) {
+      this.hostVariable(start);
+    } else if (isWordStart(c) || copyTagEnd(line, start, textEnd) > 0) {
+      this.execWord(start);
     } else {
+      if (this.state.exec === 'cics' && c === LEFT_PARENTHESIS) this.state.execParentheses++;
+      else if (this.state.exec === 'cics' && c === RIGHT_PARENTHESIS) this.state.execParentheses = Math.max(0, this.state.execParentheses - 1);
       this.push(start + 1, 'punctuation');
     }
+  }
+
+  /**
+   * Un mot d'un bloc `EXEC`, avec ses marqueurs :XXXXXX: : `END-EXEC` ferme le bloc. Dans `EXEC SQL`, un mot
+   * de Db2 13 est un mot SQL. Dans `EXEC CICS`, une commande ou une option de CICS TS 6.x est un mot CICS ;
+   * dans les parenthèses d'un argument, une valeur COBOL : des noms, et des mots réservés (`LENGTH OF`).
+   */
+  execWord(start: number): void {
+    const parts = this.nameParts(start);
+    const end = parts[parts.length - 1]!.end;
+    if (parts.length > 1 || parts[0]!.tag) {
+      this.pushParts(parts, 'word');
+      return;
+    }
+    const word = this.line.slice(start, end).toUpperCase();
+    const { exec, execParentheses } = this.state;
+    if (word === 'END-EXEC') {
+      this.state.exec = 'none';
+      this.state.execParentheses = 0;
+      this.keyword(end, word);
+    } else if (exec === 'sql') {
+      this.push(end, SQL_WORDS.has(word) ? 'sql-keyword' : 'word');
+    } else if (exec === 'cics' && execParentheses > 0) {
+      this.push(end, RESERVED_WORDS.has(word) ? 'keyword' : 'word');
+    } else if (exec === 'cics') {
+      this.push(end, CICS_WORDS.has(word) ? 'cics-keyword' : 'word');
+    } else {
+      this.push(end, 'word');
+    }
+  }
+
+  /**
+   * Le deux-points en `start` commence une variable hôte : un nom le suit. `:TAG:` suivi d'un tiret, d'un
+   * séparateur ou de la fin de la ligne est un marqueur de copy, comme hors du bloc ; suivi d'une lettre ou
+   * d'un chiffre, c'est une variable hôte et son indicateur (`:WS-NOM:WS-IND`).
+   */
+  startsHostVariable(start: number): boolean {
+    const { line, textEnd } = this;
+    const tag = copyTagEnd(line, start, textEnd);
+    if (tag > 0 && !isWordStart(line.charCodeAt(tag))) return false;
+    return this.nameParts(start + 1).length > 0;
+  }
+
+  /**
+   * Une variable hôte (Db2, References to host variables : `:host-identifier`, et en COBOL la forme
+   * qualifiée `:structure.champ`) : le deux-points, le nom, et le champ qui suit un point. Le nom peut
+   * porter des marqueurs :XXXXXX:, jetons à part.
+   */
+  hostVariable(start: number): void {
+    const { line } = this;
+    const parts: NamePart[] = [{ end: start + 1, tag: false }, ...this.nameParts(start + 1)];
+    const end = parts[parts.length - 1]!.end;
+    if (line.charCodeAt(end) === PERIOD) {
+      const field = this.nameParts(end + 1);
+      if (field.length > 0) parts.push({ end: end + 1, tag: false }, ...field);
+    }
+    this.pushParts(parts, 'host-variable');
   }
 
   /** `EXEC` et le langage qui le suit sur la même ligne (PG : `EXEC SQL` tient sur une ligne). */
@@ -393,24 +467,11 @@ class LineLexer {
    * entourent sont des noms.
    */
   word(start: number): void {
-    const { line, textEnd } = this;
-    const parts: { end: number; tag: boolean }[] = [];
-    let end = start;
-    for (;;) {
-      const tag = copyTagEnd(line, end, textEnd);
-      if (tag > 0) {
-        parts.push({ end: tag, tag: true });
-        end = tag;
-      } else if (end < textEnd && (parts.length > 0 ? isWordChar : isWordStart)(line.charCodeAt(end))) {
-        end = wordEnd(line, end, textEnd);
-        parts.push({ end, tag: false });
-      } else {
-        break;
-      }
-    }
+    const { line } = this;
+    const parts = this.nameParts(start);
+    const end = parts[parts.length - 1]!.end;
     if (parts.length > 1 || parts[0]!.tag) {
-      const kind = this.procedureName(start, end) ?? 'word';
-      for (const part of parts) this.push(part.end, part.tag ? 'copy-tag' : kind);
+      this.pushParts(parts, this.procedureName(start, end) ?? 'word');
       return;
     }
     const word = line.slice(start, end).toUpperCase();
@@ -433,6 +494,36 @@ class LineLexer {
     }
     this.push(end, this.procedureName(start, end) ?? 'word');
     if (STATEMENT_OPENERS.has(word)) this.state.statement = word;
+  }
+
+  /**
+   * Les morceaux du nom qui commence en `from` : des mots et des marqueurs :XXXXXX:, collés les uns aux
+   * autres. Vide si rien n'y commence un nom.
+   */
+  nameParts(from: number): NamePart[] {
+    const { line, textEnd } = this;
+    const parts: NamePart[] = [];
+    let end = from;
+    for (;;) {
+      const tag = copyTagEnd(line, end, textEnd);
+      if (tag > 0) {
+        parts.push({ end: tag, tag: true });
+        end = tag;
+      } else if (end < textEnd && (parts.length > 0 ? isWordChar : isWordStart)(line.charCodeAt(end))) {
+        end = wordEnd(line, end, textEnd);
+        parts.push({ end, tag: false });
+      } else {
+        return parts;
+      }
+    }
+  }
+
+  /** Les morceaux d'un nom : chaque marqueur est un jeton `copy-tag`, les morceaux voisins qui n'en sont pas forment un jeton `kind`. */
+  pushParts(parts: readonly NamePart[], kind: TokenKind): void {
+    parts.forEach((part, index) => {
+      if (!part.tag && parts[index + 1]?.tag === false) return;
+      this.push(part.end, part.tag ? 'copy-tag' : kind);
+    });
   }
 
   /** Un mot dépendant du contexte, dans la construction où il est réservé. */
@@ -620,6 +711,8 @@ const STAR = 0x2a;
 const PLUS = 0x2b;
 const MINUS = 0x2d;
 const GREATER = 0x3e;
+const LEFT_PARENTHESIS = 0x28;
+const RIGHT_PARENTHESIS = 0x29;
 
 /** Les fins des colonnes 6, 7 et 72, comptées en caractères : une paire de substitution UTF-16 n'occupe qu'une colonne. */
 function columnIndexes(line: string): {

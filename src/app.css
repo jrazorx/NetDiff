@@ -38,6 +38,8 @@
   --syntax-copy-tag: #f08fe0;
   --syntax-pseudo-text: #d4a6ff;
   --syntax-directive: #c9a6ff;
+  /* Les variables hôtes des blocs EXEC SQL, absentes du prototype : 6,5:1 au pire sur ces mêmes fonds. */
+  --syntax-host-variable: #a6e3a1;
   /* Le curseur de l'ascenseur du diff : 3:1 sur sa piste (--panel-2). */
   --scrollbar-thumb: #666e7d;
   --scrollbar-thumb-hover: #8c95a5;
