@@ -116,9 +116,12 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
 
   /** Le diff est au premier plan, et non derrière une fenêtre modale qui ne le contient pas. */
   const inFront = () => {
-    const modal = document.querySelector('dialog:modal');
-    return !modal || modal.contains(frame);
+    for (const dialog of dialogs) if (dialog.matches(':modal') && !dialog.contains(frame)) return false;
+    return true;
   };
+  // Une collection vivante, que le navigateur garde en cache : pas de parcours du document (des centaines
+  // de milliers d'éléments) à chaque touche, comme le ferait querySelector.
+  const dialogs = document.getElementsByTagName('dialog');
 
   /** Recale le ruban sur ce qui est affiché. */
   const placeMarkers = () =>
