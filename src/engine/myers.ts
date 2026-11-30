@@ -1,93 +1,169 @@
+// Myers en espace linéaire (« An O(ND) Difference Algorithm and Its Variations », 1986, §4b), à coût
+// borné, avec une pile explicite au lieu de la récursion.
+//
+// On cherche un point du chemin d'édition en avançant à la fois depuis le début et depuis la fin de
+// la région, puis on recommence de part et d'autre de ce point. Les chemins qui sortent de la grille
+// sont écartés comme le fait diff-match-patch (Neil Fraser, Apache-2.0). Si les deux recherches ne se
+// rejoignent pas après `maxCost` modifications, on coupe au point le plus avancé, comme le fait xdiff
+// (« Enough is enough ») : le diff reste valide, il n'est plus forcément minimal, et le temps reste
+// borné même sur 50 000 lignes très répétitives entièrement réécrites.
+
 import type { DiffSide } from './diff-side';
 
-// Myers (« An O(ND) Difference Algorithm and Its Variations », 1986), à coût borné, sans récursion.
-
-/** Au-delà de ce nombre de lignes ajoutées ou supprimées, le milieu de la région devient une seule différence. */
-const MAX_COST = 2000;
+/** La borne de coût vaut au moins cela, et au moins la racine carrée du nombre de lignes, comme dans xdiff. */
+const MIN_COST = 256;
 
 /** Marque les lignes changées des régions [baseStart, baseEnd) de `base` et [afterStart, afterEnd) de `after`. */
 export function myersDiff(
-  baseSide: DiffSide,
-  afterSide: DiffSide,
+  base: DiffSide,
+  after: DiffSide,
   baseStart: number,
   baseEnd: number,
   afterStart: number,
   afterEnd: number,
 ): void {
-  const base = baseSide.ids;
-  const after = afterSide.ids;
-  // Le début et la fin communs ne coûtent rien : seul le milieu passe par Myers.
-  while (baseStart < baseEnd && afterStart < afterEnd && base[baseStart] === after[afterStart]) {
-    baseStart++;
-    afterStart++;
-  }
-  while (baseEnd > baseStart && afterEnd > afterStart && base[baseEnd - 1] === after[afterEnd - 1]) {
-    baseEnd--;
-    afterEnd--;
-  }
-  baseSide.changed.fill(1, baseStart, baseEnd);
-  afterSide.changed.fill(1, afterStart, afterEnd);
-  const pairs = commonLines(base.subarray(baseStart, baseEnd), after.subarray(afterStart, afterEnd)) ?? [];
-  for (const [x, y] of pairs) {
-    baseSide.changed[baseStart + x] = 0;
-    afterSide.changed[afterStart + y] = 0;
+  const maxCost = Math.max(MIN_COST, Math.ceil(Math.sqrt(baseEnd - baseStart + afterEnd - afterStart)));
+  const search = new MiddleSearch(base.ids, after.ids, maxCost);
+  const a = base.ids;
+  const b = after.ids;
+  const stack: number[] = [baseStart, baseEnd, afterStart, afterEnd];
+
+  while (stack.length > 0) {
+    let y1 = stack.pop()!;
+    let y0 = stack.pop()!;
+    let x1 = stack.pop()!;
+    let x0 = stack.pop()!;
+    while (x0 < x1 && y0 < y1 && a[x0] === b[y0]) {
+      x0++;
+      y0++;
+    }
+    while (x1 > x0 && y1 > y0 && a[x1 - 1] === b[y1 - 1]) {
+      x1--;
+      y1--;
+    }
+    if (x0 === x1) {
+      after.changed.fill(1, y0, y1);
+      continue;
+    }
+    if (y0 === y1) {
+      base.changed.fill(1, x0, x1);
+      continue;
+    }
+    const [x, y] = search.split(x0, x1, y0, y1);
+    if ((x === x0 && y === y0) || (x === x1 && y === y1)) {
+      // Garde-fou : un point de coupe qui ne réduit pas la région bouclerait sans fin.
+      base.changed.fill(1, x0, x1);
+      after.changed.fill(1, y0, y1);
+      continue;
+    }
+    stack.push(x, x1, y, y1);
+    stack.push(x0, x, y0, y);
   }
 }
 
-/**
- * Les couples (x, y) de lignes égales, a[x] = b[y], d'une plus longue sous-suite commune, dans l'ordre.
- * Renvoie null si le nombre de lignes ajoutées ou supprimées dépasse MAX_COST.
- */
-function commonLines(a: Int32Array, b: Int32Array): Array<[number, number]> | null {
-  const n = a.length;
-  const m = b.length;
-  const max = Math.min(n + m, MAX_COST);
-  const offset = max + 1;
-  // v[offset + k] : l'abscisse la plus avancée atteinte sur la diagonale k = x - y.
-  const v = new Int32Array(2 * max + 3);
-  // trace[d] : les abscisses des diagonales -d à d après d modifications.
-  const trace: Int32Array[] = [];
+/** Vaut pour une diagonale pas encore atteinte. */
+const UNSET = -1;
 
-  for (let d = 0; d <= max; d++) {
-    for (let k = -d; k <= d; k += 2) {
-      const down = k === -d || (k !== d && v[offset + k - 1] < v[offset + k + 1]);
-      let x = down ? v[offset + k + 1] : v[offset + k - 1] + 1;
-      let y = x - k;
-      while (x < n && y < m && a[x] === b[y]) {
-        x++;
-        y++;
+/** La recherche d'un point de coupe, avec ses deux tableaux de diagonales réutilisés d'une région à l'autre. */
+class MiddleSearch {
+  readonly #a: Int32Array;
+  readonly #b: Int32Array;
+  readonly #maxCost: number;
+  readonly #offset: number;
+  /** Pour la diagonale k = x - y : l'abscisse la plus avancée depuis le début de la région. */
+  readonly #forward: Int32Array;
+  /** Pour la diagonale k = x' - y', comptée depuis la fin de la région : la distance la plus avancée depuis la fin. */
+  readonly #backward: Int32Array;
+
+  constructor(a: Int32Array, b: Int32Array, maxCost: number) {
+    this.#a = a;
+    this.#b = b;
+    this.#maxCost = maxCost;
+    this.#offset = maxCost + 2;
+    this.#forward = new Int32Array(2 * maxCost + 5);
+    this.#backward = new Int32Array(2 * maxCost + 5);
+  }
+
+  /**
+   * Un point (x, y) d'un chemin d'édition de [x0, x1) × [y0, y1), strictement entre ses coins.
+   * La région ne doit commencer ni finir par deux lignes égales, et aucun de ses côtés n'est vide.
+   */
+  split(x0: number, x1: number, y0: number, y1: number): [number, number] {
+    const a = this.#a;
+    const b = this.#b;
+    const n = x1 - x0;
+    const m = y1 - y0;
+    const delta = n - m;
+    const odd = (delta & 1) !== 0;
+    const limit = Math.min(this.#maxCost, Math.ceil((n + m) / 2));
+    const off = this.#offset;
+    const vf = this.#forward;
+    const vb = this.#backward;
+    vf.fill(UNSET, off - limit - 2, off + limit + 3);
+    vb.fill(UNSET, off - limit - 2, off + limit + 3);
+    vf[off + 1] = 0;
+    vb[off + 1] = 0;
+    const inGrid = (x: number, k: number) => x <= n && x - k <= m;
+    // Les diagonales sorties de la grille ne sont plus prolongées.
+    let forwardStart = 0;
+    let forwardEnd = 0;
+    let backwardStart = 0;
+    let backwardEnd = 0;
+
+    for (let d = 0; d <= limit; d++) {
+      for (let k = -d + forwardStart; k <= d - forwardEnd; k += 2) {
+        let x = k === -d || (k !== d && vf[off + k - 1] < vf[off + k + 1]) ? vf[off + k + 1] : vf[off + k - 1] + 1;
+        let y = x - k;
+        while (x < n && y < m && a[x0 + x] === b[y0 + y]) {
+          x++;
+          y++;
+        }
+        vf[off + k] = x;
+        if (x > n) forwardEnd += 2;
+        else if (y > m) forwardStart += 2;
+        else if (odd) {
+          const kb = delta - k;
+          const xb = kb >= -limit - 1 && kb <= limit + 1 ? vb[off + kb] : UNSET;
+          if (xb !== UNSET && inGrid(xb, kb) && x >= n - xb) return [x0 + x, y0 + y];
+        }
       }
-      v[offset + k] = x;
-      if (x >= n && y >= m) return backtrack(trace, n, m);
-    }
-    trace.push(v.slice(offset - d, offset + d + 1));
-  }
-  return null;
-}
 
-function backtrack(trace: readonly Int32Array[], n: number, m: number): Array<[number, number]> {
-  const pairs: Array<[number, number]> = [];
-  let x = n;
-  let y = m;
-  for (let d = trace.length; d > 0; d--) {
-    const previous = trace[d - 1];
-    const at = (k: number) => previous[k + d - 1];
-    const k = x - y;
-    const previousK = k === -d || (k !== d && at(k - 1) < at(k + 1)) ? k + 1 : k - 1;
-    const previousX = at(previousK);
-    const previousY = previousX - previousK;
-    while (x > previousX && y > previousY) {
-      x--;
-      y--;
-      pairs.push([x, y]);
+      for (let kb = -d + backwardStart; kb <= d - backwardEnd; kb += 2) {
+        let xb = kb === -d || (kb !== d && vb[off + kb - 1] < vb[off + kb + 1]) ? vb[off + kb + 1] : vb[off + kb - 1] + 1;
+        let yb = xb - kb;
+        while (xb < n && yb < m && a[x1 - xb - 1] === b[y1 - yb - 1]) {
+          xb++;
+          yb++;
+        }
+        vb[off + kb] = xb;
+        if (xb > n) backwardEnd += 2;
+        else if (yb > m) backwardStart += 2;
+        else if (!odd) {
+          const k = delta - kb;
+          const x = k >= -limit - 1 && k <= limit + 1 ? vf[off + k] : UNSET;
+          if (x !== UNSET && inGrid(x, k) && x >= n - xb) return [x0 + x, y0 + x - k];
+        }
+      }
     }
-    x = previousX;
-    y = previousY;
+
+    // Trop coûteux : on coupe au point le plus avancé, depuis le début ou depuis la fin.
+    let best = -1;
+    let bestX = 0;
+    let bestY = 0;
+    for (let k = -limit - 1; k <= limit + 1; k++) {
+      const x = vf[off + k];
+      if (x !== UNSET && x - k >= 0 && inGrid(x, k) && x + x - k > best) {
+        best = x + x - k;
+        bestX = x;
+        bestY = x - k;
+      }
+      const xb = vb[off + k];
+      if (xb !== UNSET && xb - k >= 0 && inGrid(xb, k) && xb + xb - k > best) {
+        best = xb + xb - k;
+        bestX = n - xb;
+        bestY = m - (xb - k);
+      }
+    }
+    return [x0 + bestX, y0 + bestY];
   }
-  while (x > 0 && y > 0) {
-    x--;
-    y--;
-    pairs.push([x, y]);
-  }
-  return pairs.reverse();
 }

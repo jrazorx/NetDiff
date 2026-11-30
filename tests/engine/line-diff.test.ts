@@ -5,6 +5,8 @@
 import { describe, expect, test } from 'vitest';
 import { computeNetDiff, type Difference } from '../../src/engine/index.ts';
 import { PGM0_LINES, text } from '../cobol/pgm0.ts';
+import { drawLines, editProgram, seededRandom, syntheticProgram } from '../cobol/synthetic.ts';
+import { expectValidDiff, minimalChangeCount } from './diff-checks.ts';
 
 function differences(before: readonly string[], after: readonly string[]): readonly Difference[] {
   return computeNetDiff({ changeSets: [{ before: text(before), after: text(after) }] }).differences;
@@ -58,6 +60,60 @@ describe('diff histogram', () => {
       { kind: 'deletion', base: { start: 6, end: 10 }, after: { start: 6, end: 6 } },
       addition(15, 11, 19),
     ]);
+  });
+});
+
+describe('validité', () => {
+  test('pour toute paire de textes, les lignes hors des différences se correspondent une à une, dans l’ordre', () => {
+    // Petits alphabets : beaucoup de lignes identiques, de groupes qui glissent et de fusions.
+    const vocabulary = [STAR, PERIOD, '           END-IF', '           PERFORM 9000-ERREUR', '       P1.', '       P2.'];
+    for (let seed = 1; seed <= 3_000; seed++) {
+      const random = seededRandom(seed);
+      const words = vocabulary.slice(0, 1 + Math.floor(random() * vocabulary.length));
+      const before = drawLines(random, words, Math.floor(random() * 40));
+      const after = drawLines(random, words, Math.floor(random() * 40));
+
+      expectValidDiff(before, after, differences(before, after));
+    }
+  });
+
+  test('une source modifiée en de nombreux endroits donne un diff valide', () => {
+    for (let seed = 1; seed <= 50; seed++) {
+      const random = seededRandom(seed);
+      const before = syntheticProgram(random, 300);
+      const after = editProgram(random, before, 1 + Math.floor(random() * 20));
+
+      expectValidDiff(before, after, differences(before, after));
+    }
+  });
+});
+
+describe('repli Myers', () => {
+  test('quand toutes les lignes communes apparaissent plus de 64 fois, le diff reste valide et minimal', () => {
+    const vocabulary = [STAR, PERIOD, '           END-IF'];
+    for (let seed = 1; seed <= 20; seed++) {
+      const random = seededRandom(seed);
+      const before = drawLines(random, vocabulary, 240);
+      const after = editProgram(random, before, 12).map((line) => (vocabulary.includes(line) ? line : PERIOD));
+
+      const changed = expectValidDiff(before, after, differences(before, after));
+
+      expect(changed, `graine ${seed}`).toBe(minimalChangeCount(before, after));
+    }
+  });
+
+  test('une source très répétitive largement réécrite garde des différences locales, près du minimum', () => {
+    // 40 000 lignes tirées de 4 lignes, dont 3 000 remplacées : plus de 6 000 lignes changées, bien
+    // au-delà de la borne de coût. Le repli trouve un diff valide qui ne marque pas tout le milieu.
+    const vocabulary = [STAR, PERIOD, '           END-IF', '           MOVE SPACES TO WS-LIB'];
+    const random = seededRandom(7);
+    const before = drawLines(random, vocabulary, 40_000);
+    const after = [...before];
+    for (let k = 0; k < 3_000; k++) after[Math.floor(random() * after.length)] = '           MOVE ZERO TO WS-CPT';
+
+    const changed = expectValidDiff(before, after, differences(before, after));
+
+    expect(changed).toBeLessThanOrEqual(2 * 6_000);
   });
 });
 

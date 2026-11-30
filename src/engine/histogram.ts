@@ -14,6 +14,11 @@
 //   récursion, donc aucun débordement de pile, quelle que soit l'entrée ;
 // - sans ligne commune, toute la région est remplacée ;
 // - si toutes les lignes communes apparaissent plus de 64 fois, on passe la région à Myers.
+//
+// Garde-fou propre à NetDiff : histogram devient quadratique quand chaque ancre ne retire que
+// quelques lignes de la région (git met près de 9 s sur 50 000 paires de lignes échangées). Sur de
+// vraies sources, il fait de 6 à 26 opérations par ligne ; au-delà de WORK_PER_LINE, les régions qui
+// restent passent à Myers, dont le coût est borné.
 
 import type { DiffSide } from './diff-side';
 import { myersDiff } from './myers';
@@ -21,9 +26,13 @@ import { myersDiff } from './myers';
 /** Une ligne présente plus souvent que cela dans la région de la base ne sert jamais d'ancre. */
 const MAX_CHAIN_LENGTH = 64;
 
+/** Le travail permis à histogram, en opérations par ligne des deux textes. */
+const WORK_PER_LINE = 50;
+
 /** Marque les lignes supprimées de `base` et ajoutées de `after`. Leurs `changed` doivent être à 0. */
 export function histogramDiff(base: DiffSide, after: DiffSide, idCount: number): void {
   const index = new OccurrenceIndex(base.ids, idCount);
+  const budget = WORK_PER_LINE * (base.ids.length + after.ids.length);
   // Les régions à traiter, par quadruplets (début et fin dans la base, début et fin dans l'Après).
   const stack: number[] = [0, base.ids.length, 0, after.ids.length];
 
@@ -39,6 +48,10 @@ export function histogramDiff(base: DiffSide, after: DiffSide, idCount: number):
     }
     if (afterStart === afterEnd) {
       base.changed.fill(1, baseStart, baseEnd);
+      continue;
+    }
+    if (index.work > budget) {
+      myersDiff(base, after, baseStart, baseEnd, afterStart, afterEnd);
       continue;
     }
 
@@ -79,6 +92,8 @@ class OccurrenceIndex {
   readonly #next: Int32Array;
   #start = 0;
   #end = 0;
+  /** Les opérations faites jusqu'ici : lignes indexées, lignes parcourues, lignes comparées en étendant une suite. */
+  work = 0;
 
   constructor(base: Int32Array, idCount: number) {
     this.#base = base;
@@ -90,6 +105,7 @@ class OccurrenceIndex {
   build(start: number, end: number): void {
     this.#start = start;
     this.#end = end;
+    this.work += 2 * (end - start);
     const base = this.#base;
     // À rebours, pour que chaque chaîne d'occurrences soit dans l'ordre de la base.
     for (let i = end - 1; i >= start; i--) {
@@ -119,6 +135,7 @@ class OccurrenceIndex {
     // La fréquence de la meilleure suite trouvée : seules les lignes au plus aussi fréquentes sont essayées.
     let bestCount = MAX_CHAIN_LENGTH + 1;
     let hasCommon = false;
+    this.work += afterEnd - afterStart;
 
     for (let j = afterStart; j < afterEnd; ) {
       let nextJ = j + 1;
@@ -150,6 +167,7 @@ class OccurrenceIndex {
           f++;
         }
         if (f > nextJ) nextJ = f;
+        this.work += e - s;
         if (e - s > best.length || rarest < bestCount) {
           best.baseStart = s;
           best.afterStart = t;
