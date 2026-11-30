@@ -227,7 +227,7 @@ for (const { theme, name } of THEMES) {
     // Assez haute pour montrer tout le diff net sans le faire défiler.
     test.use({ viewport: { width: 1400, height: 1700 } });
 
-    test('l’assistant de saisie : étapes, frise, étiquette compacte et diff d’un écart tiers', async ({ app, page }) => {
+    test('l’assistant de saisie et l’aide : étapes, frise, étiquette compacte, diff d’un écart tiers', async ({ app, page }) => {
       const failures: string[] = [];
       const audit = async (where: string, root?: string) => failures.push(...listed(where, await lowContrastTexts(page, { root })));
       await app.open();
@@ -235,6 +235,10 @@ for (const { theme, name } of THEMES) {
       const [first, second] = PALETTE_CHAIN;
 
       await audit('Avant 1 à coller');
+      await page.getByRole('button', { name: 'Aide' }).click();
+      await audit('aide', 'dialog[open]');
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toBeHidden();
       await app.paste(app.zone, first.before);
       await audit('Après 1 à coller');
       await app.paste(app.zone, first.after);
