@@ -3,35 +3,39 @@
 // l'analyse en rencontre une, hors commentaire, elle reprend la source au début avec la clause dans l'état
 // initial : chaque ligne ne dépend ensuite que d'elle-même et de l'état laissé par la précédente.
 
-import { INITIAL_STATE, lexLine, type LexState } from './lexer';
-import { packTokens, type SourceTokens, type Token } from './tokens';
+import { INITIAL_STATE, lexLineInto, type LexState } from './lexer';
+import { SourceTokensBuilder, type SourceTokens, type TokenKind } from './tokens';
 
 export function lexSource(lines: readonly string[]): SourceTokens {
   let initial = INITIAL_STATE;
   for (;;) {
     const result = lexFrom(lines, initial);
-    if (result.tokens) return packTokens(result.tokens);
+    if (result.tokens) return result.tokens;
     initial = result.restart;
   }
 }
 
-type Pass = { tokens: Token[][]; restart?: never } | { tokens?: never; restart: LexState };
+type Pass = { tokens: SourceTokens; restart?: never } | { tokens?: never; restart: LexState };
 
 /** Analyse la source depuis l'état initial donné, ou s'arrête dès qu'une clause de source manque à cet état. */
 function lexFrom(lines: readonly string[], initial: LexState): Pass {
-  const tokens: Token[][] = [];
+  const builder = new SourceTokensBuilder(lines.length);
   const clauses = new SourceClauses();
+  let found: SourceClause | null = null;
   let state = initial;
   for (const line of lines) {
-    const result = lexLine(line, state);
-    for (const token of result.tokens) {
-      const clause = clauses.next(line, token);
-      if (clause && !initial[clause]) return { restart: Object.freeze({ ...initial, [clause]: true }) };
-    }
-    tokens.push(result.tokens);
-    state = result.state;
+    builder.startLine();
+    // Les deux clauses sont dans l'ENVIRONMENT DIVISION : inutile de les chercher au-delà.
+    const watch = state.division !== 'data' && state.division !== 'procedure';
+    state = lexLineInto(line, state, (start, end, kind) => {
+      builder.token(end, kind);
+      if (!watch) return;
+      const clause = clauses.next(line, start, end, kind);
+      if (clause && !initial[clause]) found ??= clause;
+    });
+    if (found) return { restart: Object.freeze({ ...initial, [found]: true }) };
   }
-  return { tokens };
+  return { tokens: builder.build() };
 }
 
 type SourceClause = 'decimalPointIsComma' | 'debuggingMode';
@@ -42,8 +46,8 @@ class SourceClauses {
   #beforePrevious = '';
 
   /** La clause que ce jeton achève, s'il en achève une. */
-  next(line: string, token: Token): SourceClause | null {
-    switch (token.kind) {
+  next(line: string, start: number, end: number, kind: TokenKind): SourceClause | null {
+    switch (kind) {
       case 'whitespace':
       case 'comment':
       case 'sequence':
@@ -57,7 +61,7 @@ class SourceClauses {
         this.#previous = this.#beforePrevious = '';
         return null;
     }
-    const word = line.slice(token.start, token.end).toUpperCase();
+    const word = line.slice(start, end).toUpperCase();
     const previous = this.#previous;
     const beforePrevious = this.#beforePrevious;
     this.#beforePrevious = previous;

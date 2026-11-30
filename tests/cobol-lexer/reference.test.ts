@@ -2,7 +2,7 @@
 // (Language Reference, « LR » ; Programming Guide, « PG »). COBOL synthétique uniquement (ADR-0002).
 
 import { describe, expect, test } from 'vitest';
-import { codeWords, lexemes, sourceWords, words } from './lex.ts';
+import { codeWords, lexemes, sourceWords, stateAfter, words } from './lex.ts';
 
 describe('format fixe (LR, Reference format)', () => {
   test('colonnes 1-6 : séquence ; colonne 7 : indicateur ; 8-72 : le code ; 73 et suivantes : identification', () => {
@@ -706,5 +706,49 @@ describe('entrées de commentaire (LR, IDENTIFICATION DIVISION, Optional paragra
       [['keyword', 'DATE-WRITTEN'], ['punctuation', '.'], ['comment', '01/02/26.']],
       [['keyword', 'ENVIRONMENT'], ['keyword', 'DIVISION'], ['punctuation', '.']],
     ]);
+  });
+});
+
+describe('blocs EXEC … END-EXEC (PG, Coding SQL statements ; Coding CICS statements)', () => {
+  const lines = [
+    '       PROCEDURE DIVISION.',
+    '           EXEC SQL',
+    '               SELECT NOM INTO :WS-NOM:WS-IND',
+    "               FROM CLIENT WHERE ID = :WS-ID AND LIB = 'a'",
+    '      *        commentaire dans le bloc',
+    '           END-EXEC.',
+    '           EXEC CICS RETURN END-EXEC',
+    '       1000-SUITE.',
+  ];
+
+  test('EXEC, le langage et END-EXEC sont des mots réservés ; les règles COBOL ne s’appliquent pas dans le bloc', () => {
+    expect(lines.slice(1).map((_, index) => codeWords(lines, index + 1).slice(1))).toEqual([
+      [['keyword', 'EXEC'], ['keyword', 'SQL']],
+      [['word', 'SELECT'], ['word', 'NOM'], ['word', 'INTO'], ['punctuation', ':'], ['word', 'WS-NOM'], ['punctuation', ':'], ['word', 'WS-IND']],
+      [
+        ['word', 'FROM'],
+        ['word', 'CLIENT'],
+        ['word', 'WHERE'],
+        ['word', 'ID'],
+        ['punctuation', '='],
+        ['punctuation', ':'],
+        ['word', 'WS-ID'],
+        ['word', 'AND'],
+        ['word', 'LIB'],
+        ['punctuation', '='],
+        ['string', "'a'"],
+      ],
+      [['comment', '        commentaire dans le bloc']],
+      [['keyword', 'END-EXEC'], ['punctuation', '.']],
+      [['keyword', 'EXEC'], ['keyword', 'CICS'], ['word', 'RETURN'], ['keyword', 'END-EXEC']],
+      [['paragraph-name', '1000-SUITE'], ['punctuation', '.']],
+    ]);
+  });
+
+  test('l’état dit quel bloc EXEC est ouvert, d’une ligne à l’autre', () => {
+    expect(stateAfter(lines.slice(0, 3)).exec).toBe('sql');
+    expect(stateAfter(lines.slice(0, 6)).exec).toBe('none');
+    expect(stateAfter(['           EXEC CICS', '               SEND MAP']).exec).toBe('cics');
+    expect(stateAfter(['           EXEC SQLIMS']).exec).toBe('other');
   });
 });

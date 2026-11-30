@@ -66,26 +66,50 @@ export interface SourceTokens {
   readonly kinds: Uint8Array;
 }
 
-const KIND_CODE = new Map<TokenKind, number>(TOKEN_KINDS.map((kind, code) => [kind, code]));
+/** Le code de chaque catégorie dans `SourceTokens`. */
+export const KIND_CODE = Object.fromEntries(TOKEN_KINDS.map((kind, code) => [kind, code])) as Readonly<Record<TokenKind, number>>;
 
-/** Range les jetons de chaque ligne dans des tableaux typés. */
-export function packTokens(lines: readonly (readonly Token[])[]): SourceTokens {
-  let count = 0;
-  for (const tokens of lines) count += tokens.length;
-  const lineStarts = new Uint32Array(lines.length + 1);
-  const ends = new Uint32Array(count);
-  const kinds = new Uint8Array(count);
-  let t = 0;
-  lines.forEach((tokens, index) => {
-    lineStarts[index] = t;
-    for (const token of tokens) {
-      ends[t] = token.end;
-      kinds[t] = KIND_CODE.get(token.kind)!;
-      t++;
+/** Range les jetons d'une source, ligne après ligne, dans des tableaux typés qui grandissent au besoin. */
+export class SourceTokensBuilder {
+  #lineStarts: Uint32Array;
+  #ends: Uint32Array;
+  #kinds: Uint8Array;
+  #lines = 0;
+  #count = 0;
+
+  constructor(lineCount: number) {
+    this.#lineStarts = new Uint32Array(lineCount + 1);
+    this.#ends = new Uint32Array(lineCount * 8 + 16);
+    this.#kinds = new Uint8Array(lineCount * 8 + 16);
+  }
+
+  /** Commence la ligne suivante. */
+  startLine(): void {
+    this.#lineStarts[this.#lines++] = this.#count;
+  }
+
+  token(end: number, kind: TokenKind): void {
+    if (this.#count === this.#ends.length) {
+      const ends = new Uint32Array(this.#ends.length * 2);
+      ends.set(this.#ends);
+      this.#ends = ends;
+      const kinds = new Uint8Array(this.#kinds.length * 2);
+      kinds.set(this.#kinds);
+      this.#kinds = kinds;
     }
-  });
-  lineStarts[lines.length] = t;
-  return { lineStarts, ends, kinds };
+    this.#ends[this.#count] = end;
+    this.#kinds[this.#count] = KIND_CODE[kind];
+    this.#count++;
+  }
+
+  build(): SourceTokens {
+    this.#lineStarts[this.#lines] = this.#count;
+    return {
+      lineStarts: this.#lineStarts.slice(0, this.#lines + 1),
+      ends: this.#ends.slice(0, this.#count),
+      kinds: this.#kinds.slice(0, this.#count),
+    };
+  }
 }
 
 /** Les jetons de la ligne `line` (à partir de 0). */

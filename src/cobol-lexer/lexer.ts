@@ -10,6 +10,9 @@ export type Quote = "'" | '"';
 
 export type Division = 'identification' | 'environment' | 'data' | 'procedure';
 
+/** Le bloc `EXEC … END-EXEC` en cours, d'après le mot qui suit `EXEC` : SQL, CICS, ou un autre (DLI, SQLIMS…). */
+export type ExecBlock = 'none' | 'sql' | 'cics' | 'other';
+
 /** L'état transmis d'une ligne à la suivante : petit, immuable. */
 export interface LexState {
   /** Le délimiteur d'un littéral resté ouvert en fin de ligne : une ligne de suite `-` le poursuit. */
@@ -38,6 +41,8 @@ export interface LexState {
   readonly statement: string | null;
   /** Une entrée de commentaire est en cours (LR, IDENTIFICATION DIVISION, Optional paragraphs) : elle occupe la zone B des lignes suivantes. */
   readonly commentEntry: boolean;
+  /** Le bloc `EXEC` ouvert, jusqu'à `END-EXEC` : son texte suit les règles de son langage, pas celles du COBOL. */
+  readonly exec: ExecBlock;
 }
 
 export const INITIAL_STATE: LexState = Object.freeze({
@@ -51,6 +56,7 @@ export const INITIAL_STATE: LexState = Object.freeze({
   pseudoText: false,
   statement: null,
   commentEntry: false,
+  exec: 'none',
 });
 
 const STATE_KEYS = Object.keys(INITIAL_STATE) as (keyof LexState)[];
@@ -87,7 +93,7 @@ const DIVISIONS: ReadonlyMap<string, Division> = new Map([
 const CONTROL_STATEMENT = /^\*(?:CONTROL|CBL)(?:[ ,]|$)/i;
 
 /** `CBL` ou `PROCESS` (LR, PROCESS (CBL) statement), qui peut commencer dès la colonne 1 sans numéro de séquence. */
-const OPTIONS_STATEMENT = /^( *)(?:CBL|PROCESS)(?=[ ,]|$)/i;
+const OPTIONS_STATEMENT = /^ *(?:CBL|PROCESS)(?=[ ,]|$)/i;
 
 /** Les instructions de mise en page du listing (LR, EJECT ; SKIP1, SKIP2, SKIP3 ; TITLE), seules sur leur ligne. */
 const LISTING_STATEMENTS: ReadonlySet<string> = new Set(['EJECT', 'SKIP1', 'SKIP2', 'SKIP3', 'TITLE']);
@@ -101,15 +107,25 @@ const COMMENT_ENTRY_PARAGRAPHS: ReadonlySet<string> = new Set(['AUTHOR', 'INSTAL
 /** Largeur de la zone A, colonnes 8 à 11. */
 const AREA_A_WIDTH = 4;
 
+/** Reçoit les jetons d'une ligne, dans l'ordre : chacun commence où finit le précédent. */
+export type TokenSink = (start: number, end: number, kind: TokenKind) => void;
+
 export function lexLine(line: string, state: LexState): LexResult {
-  const lexer = new LineLexer(line, state);
+  const tokens: Token[] = [];
+  const next = lexLineInto(line, state, (start, end, kind) => tokens.push({ start, end, kind }));
+  return { tokens, state: next };
+}
+
+/** Analyse une ligne et passe ses jetons à `sink`, sans les allouer : rend l'état suivant. */
+export function lexLineInto(line: string, state: LexState, sink: TokenSink): LexState {
+  const lexer = new LineLexer(line, state, sink);
   lexer.run();
-  return { tokens: lexer.tokens, state: lexer.nextState() };
+  return lexer.nextState();
 }
 
 class LineLexer {
   readonly line: string;
-  readonly tokens: Token[] = [];
+  readonly sink: TokenSink;
   /** Début du prochain jeton. */
   pos = 0;
   /** Fins des colonnes 6, 7 et 72 (fin de la zone B), en indices de la chaîne. */
@@ -128,8 +144,9 @@ class LineLexer {
   /** Un paragraphe à entrée de commentaire vient d'être lu : après son point, le reste de la ligne est un commentaire. */
   commentEntryParagraph = false;
 
-  constructor(line: string, state: LexState) {
+  constructor(line: string, state: LexState, sink: TokenSink) {
     this.line = line;
+    this.sink = sink;
     this.input = state;
     // Un littéral ouvert ne survit pas à une ligne de code : seule une ligne de suite le poursuit.
     this.state = { ...state, openLiteral: null, quoteInColumn72: null };
@@ -226,18 +243,23 @@ class LineLexer {
    * `PROCESS` qui commence avant la colonne 8, avant tout en-tête de division.
    */
   optionsLine(): boolean {
-    const { line } = this;
-    if (CONTROL_STATEMENT.test(line.slice(this.sequenceEnd, this.textEnd))) return true;
-    const options = this.state.division === null ? OPTIONS_STATEMENT.exec(line) : null;
-    return options !== null && options[1]!.length <= SEQUENCE_END;
+    const { line, sequenceEnd } = this;
+    if (line.charCodeAt(sequenceEnd) === STAR && CONTROL_STATEMENT.test(line.slice(sequenceEnd, this.textEnd))) return true;
+    if (this.state.division !== null) return false;
+    const first = skipSpaces(line, 0, sequenceEnd + 1);
+    if (first > sequenceEnd || !/[CcPp]/.test(line[first] ?? '')) return false;
+    return OPTIONS_STATEMENT.test(line);
   }
 
   /** Le premier mot de la ligne commence une directive de compilation. */
   startsDirective(start: number): boolean {
     const { line, textEnd } = this;
-    if (line.charCodeAt(start) === GREATER && line.charCodeAt(start + 1) === GREATER) return true;
-    if (CONTROL_STATEMENT.test(line.slice(start, textEnd))) return true;
-    const word = line.slice(start, wordEnd(line, start, textEnd)).toUpperCase();
+    const c = line.charCodeAt(start);
+    if (c === GREATER) return line.charCodeAt(start + 1) === GREATER;
+    if (c === STAR) return CONTROL_STATEMENT.test(line.slice(start, textEnd));
+    const end = wordEnd(line, start, textEnd);
+    if (end - start < 3 || end - start > 7) return false;
+    const word = line.slice(start, end).toUpperCase();
     return LISTING_STATEMENTS.has(word) || (this.state.division === null && (word === 'CBL' || word === 'PROCESS'));
   }
 
@@ -280,6 +302,8 @@ class LineLexer {
       } else if (c === STAR && line.charCodeAt(start + 1) === GREATER && line.charCodeAt(start - 1) === SPACE) {
         // Commentaire flottant (LR, Comment lines) : précédé d'un espace séparateur, jusqu'à la fin de la ligne.
         this.push(textEnd, 'comment');
+      } else if (this.state.exec !== 'none') {
+        this.execText(start);
       } else if (c === EQUALS && line.charCodeAt(start + 1) === EQUALS) {
         // Délimiteur de pseudo-texte : ses deux caractères sont sur la même ligne (LR, Continuation lines).
         this.push(start + 2, 'pseudo-text');
@@ -297,6 +321,44 @@ class LineLexer {
       } else {
         this.push(start + 1, 'punctuation');
       }
+    }
+  }
+
+  /**
+   * Le texte d'un bloc `EXEC` (PG, Coding SQL statements ; Coding CICS statements) : des mots, des littéraux,
+   * des nombres et des séparateurs, jusqu'à `END-EXEC`. Ni niveaux, ni paragraphes, ni marqueurs :XXXXXX: :
+   * `:WS-ID` y est une variable hôte. C'est ici que se brancheront les règles propres à SQL et à CICS.
+   */
+  execText(start: number): void {
+    const { line, textEnd } = this;
+    const c = line.charCodeAt(start);
+    if (c === QUOTE || c === APOSTROPHE) {
+      this.literal(start);
+    } else if (isWordStart(c)) {
+      const end = wordEnd(line, start, textEnd);
+      const word = line.slice(start, end).toUpperCase();
+      if (word === 'END-EXEC') {
+        this.state.exec = 'none';
+        this.keyword(end, word);
+      } else {
+        this.push(end, /^\d+$/.test(word) ? 'number' : 'word');
+      }
+    } else {
+      this.push(start + 1, 'punctuation');
+    }
+  }
+
+  /** `EXEC` et le langage qui le suit sur la même ligne (PG : `EXEC SQL` tient sur une ligne). */
+  exec(end: number): void {
+    const { line, textEnd } = this;
+    this.keyword(end, 'EXEC');
+    const languageStart = skipSpaces(line, end, textEnd);
+    const languageEnd = wordEnd(line, languageStart, textEnd);
+    const language = line.slice(languageStart, languageEnd).toUpperCase();
+    this.state.exec = language === 'SQL' ? 'sql' : language === 'CICS' ? 'cics' : 'other';
+    if (languageEnd > languageStart && isWordStart(line.charCodeAt(languageStart))) {
+      this.push(languageStart, 'whitespace');
+      this.keyword(languageEnd, language);
     }
   }
 
@@ -359,6 +421,10 @@ class LineLexer {
     }
     if (LISTING_STATEMENTS.has(word)) {
       this.push(end, 'directive');
+      return;
+    }
+    if (word === 'EXEC') {
+      this.exec(end);
       return;
     }
     if (RESERVED_WORDS.has(word) || this.isContextKeyword(word)) {
@@ -516,9 +582,9 @@ class LineLexer {
   push(end: number, kind: TokenKind): void {
     const start = this.pos;
     if (end <= start) return;
-    this.tokens.push({ start, end, kind });
+    this.sink(start, end, kind);
     this.pos = end;
-    if (SILENT.has(kind)) return;
+    if (SILENT[kind]) return;
     // Un point séparateur termine la phrase, ou l'entrée de données ; tout autre jeton la poursuit.
     this.state.sentenceStart = kind === 'punctuation' && this.line.charCodeAt(start) === PERIOD;
     if (this.state.sentenceStart) this.state.statement = null;
@@ -535,7 +601,14 @@ class LineLexer {
 }
 
 /** Les jetons qui ne comptent pas dans la suite des mots : zones, blancs, commentaires. */
-const SILENT: ReadonlySet<TokenKind> = new Set(['sequence', 'indicator', 'debug-indicator', 'identification', 'whitespace', 'comment']);
+const SILENT: Readonly<Partial<Record<TokenKind, true>>> = {
+  sequence: true,
+  indicator: true,
+  'debug-indicator': true,
+  identification: true,
+  whitespace: true,
+  comment: true,
+};
 
 const SPACE = 0x20;
 const PERIOD = 0x2e;
