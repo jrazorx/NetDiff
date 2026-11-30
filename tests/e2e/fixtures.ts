@@ -231,7 +231,7 @@ export class NetDiffPage {
   }
 
   /** Le toggle « Ignorer les espaces », dans la barre d'outils du diff. */
-  get ignoreSpaces(): Locator {
+  get ignoreWhitespace(): Locator {
     return this.diff.getByRole('button', { name: 'Ignorer les espaces' });
   }
 

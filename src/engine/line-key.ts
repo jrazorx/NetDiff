@@ -33,11 +33,11 @@ function trimTrailingSpaces(text: string): string {
 }
 
 /** Les toggles désactivés : la clé de comparaison est la clé de la ligne. */
-export const NO_OPTIONS: ComparisonOptions = Object.freeze({ ignoreSpaces: false, ignoreCase: false });
+export const NO_TOGGLES: ComparisonOptions = Object.freeze({ ignoreWhitespace: false, ignoreCase: false });
 
 /** Vrai si au moins un toggle est actif. */
 export function changesKeys(options: ComparisonOptions): boolean {
-  return options.ignoreSpaces || options.ignoreCase;
+  return options.ignoreWhitespace || options.ignoreCase;
 }
 
 /** Les colonnes 1 à 6, à blanc : une clé commence en colonne 7. */
@@ -97,7 +97,7 @@ function loneLineState(key: string): LexState {
 
 /** Du texte hors des littéraux, selon les toggles. Seuls les espaces sont des blancs (spec, M5). */
 function outsideLiterals(text: string, options: ComparisonOptions): string {
-  let compared = options.ignoreSpaces ? text.replaceAll(' ', '') : text;
+  let compared = options.ignoreWhitespace ? text.replaceAll(' ', '') : text;
   if (options.ignoreCase) compared = compared.toLowerCase();
   return compared;
 }

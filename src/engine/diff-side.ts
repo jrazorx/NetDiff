@@ -2,7 +2,7 @@
 // quelques centaines de Kio, quel que soit le nombre de change sets.
 
 import type { ComparisonOptions } from './index';
-import { changesKeys, comparisonKey, lineKey, NO_OPTIONS } from './line-key';
+import { changesKeys, comparisonKey, lineKey, NO_TOGGLES } from './line-key';
 
 /** Un texte préparé une fois pour toutes les comparaisons où il entre : une ligne n'y est qu'un entier. */
 export interface PreparedText {
@@ -39,7 +39,7 @@ export class KeyTable {
   readonly #compared: Map<string, number> | null;
 
   /** La table d'une chaîne, dont les lignes se comparent selon les toggles `options`. */
-  constructor(options: ComparisonOptions = NO_OPTIONS) {
+  constructor(options: ComparisonOptions = NO_TOGGLES) {
     this.#options = options;
     this.#compared = changesKeys(options) ? new Map() : null;
   }
@@ -58,7 +58,7 @@ export class KeyTable {
   /** L'identifiant de la clé de comparaison d'une ligne dont la clé est `key`. */
   #idOfLine(key: string): number {
     const compared = this.#compared;
-    if (!compared) return this.idOf(key);
+    if (!compared) return this.#intern(key, key);
     let id = compared.get(key);
     if (id === undefined) {
       id = this.#intern(comparisonKey(key, this.#options), key);
@@ -77,10 +77,6 @@ export class KeyTable {
   /** L'identifiant de la clé blanche (ligne vide, ou blanche dans les colonnes 7 à 72), -1 si aucune ligne ne l'a. */
   get blankId(): number {
     return this.#ids.get('') ?? -1;
-  }
-
-  idOf(key: string): number {
-    return this.#intern(key, key);
   }
 
   /**

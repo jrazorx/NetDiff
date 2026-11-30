@@ -26,13 +26,13 @@ test('désactivés à l’ouverture, ils retirent du diff net les différences d
   await app.open();
   await app.pasteChangeSet(PGM0, COSMETIC);
 
-  await expect(app.ignoreSpaces).toHaveAttribute('aria-pressed', 'false');
+  await expect(app.ignoreWhitespace).toHaveAttribute('aria-pressed', 'false');
   await expect(app.ignoreCase).toHaveAttribute('aria-pressed', 'false');
   await expect(app.markers).toHaveCount(3);
 
-  await app.ignoreSpaces.click();
+  await app.ignoreWhitespace.click();
 
-  await expect(app.ignoreSpaces).toHaveAttribute('aria-pressed', 'true');
+  await expect(app.ignoreWhitespace).toHaveAttribute('aria-pressed', 'true');
   await expect(app.markers).toHaveCount(2);
   await expect(app.difference(1)).toContainText('move spaces to ws-lib');
   await expect(app.difference(2)).toContainText("MOVE 'e001' TO WS-ERR");
@@ -45,10 +45,10 @@ test('désactivés à l’ouverture, ils retirent du diff net les différences d
   // La ligne réindentée s'affiche telle quelle dans l'Après, comme une ligne inchangée.
   await expect(app.line('ADD 1 TO WS-CPT')).toHaveCount(2);
 
-  await app.ignoreSpaces.click();
+  await app.ignoreWhitespace.click();
   await app.ignoreCase.click();
 
-  await expect(app.ignoreSpaces).toHaveAttribute('aria-pressed', 'false');
+  await expect(app.ignoreWhitespace).toHaveAttribute('aria-pressed', 'false');
   await expect(app.ignoreCase).toHaveAttribute('aria-pressed', 'false');
   await expect(app.markers).toHaveCount(3);
 });
@@ -60,14 +60,14 @@ test('activer ou couper un toggle referme les zones dépliées à la main', asyn
 
   await app.folds.first().click();
   await expect(app.folds).toHaveCount(1);
-  await app.ignoreSpaces.click();
+  await app.ignoreWhitespace.click();
 
   await expect(app.folds).toHaveCount(2);
   await expect(app.line('1000-INIT.').first()).toBeHidden();
 
   await app.folds.last().click();
   await expect(app.folds).toHaveCount(1);
-  await app.ignoreSpaces.click();
+  await app.ignoreWhitespace.click();
 
   await expect(app.folds).toHaveCount(2);
 });
@@ -75,7 +75,7 @@ test('activer ou couper un toggle referme les zones dépliées à la main', asyn
 test('ils sont désactivés à chaque ouverture, jamais mémorisés', async ({ app, context }) => {
   await app.open();
   await app.pasteChangeSet(PGM0, COSMETIC);
-  await app.ignoreSpaces.click();
+  await app.ignoreWhitespace.click();
   await app.ignoreCase.click();
   await expect(app.markers).toHaveCount(1);
 
@@ -83,7 +83,7 @@ test('ils sont désactivés à chaque ouverture, jamais mémorisés', async ({ a
   await reopened.open();
   await reopened.pasteChangeSet(PGM0, COSMETIC);
 
-  await expect(reopened.ignoreSpaces).toHaveAttribute('aria-pressed', 'false');
+  await expect(reopened.ignoreWhitespace).toHaveAttribute('aria-pressed', 'false');
   await expect(reopened.ignoreCase).toHaveAttribute('aria-pressed', 'false');
   await expect(reopened.markers).toHaveCount(3);
 });

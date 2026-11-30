@@ -17,7 +17,7 @@
   let expanded = $state(false);
   let viewKind = $state<ViewKind>('side-by-side');
   // Les toggles de comparaison : désactivés à chaque ouverture, jamais mémorisés (ADR-0002, ADR-0003).
-  let ignoreSpaces = $state(false);
+  let ignoreWhitespace = $state(false);
   let ignoreCase = $state(false);
   let notice = $state('');
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -36,7 +36,7 @@
   // nouveau diff net est affiché par une nouvelle vue : les zones dépliées à la main s'y referment.
   $effect(() => {
     computing = true;
-    engine.compute(chainOf(changeSets), { ignoreSpaces, ignoreCase });
+    engine.compute(chainOf(changeSets), { ignoreWhitespace, ignoreCase });
   });
 
   // Rien n'est conservé : prévenir avant de fermer l'onglet dès qu'un texte est collé.
@@ -118,7 +118,9 @@
           <button type="button" aria-pressed={viewKind === 'unified'} onclick={() => showView('unified')}>Unifiée</button>
         </div>
         <button type="button" aria-pressed={expanded} onclick={toggleExpanded}>Tout déplier</button>
-        <button type="button" aria-pressed={ignoreSpaces} onclick={() => (ignoreSpaces = !ignoreSpaces)}>Ignorer les espaces</button>
+        <button type="button" aria-pressed={ignoreWhitespace} onclick={() => (ignoreWhitespace = !ignoreWhitespace)}>
+          Ignorer les espaces
+        </button>
         <button type="button" aria-pressed={ignoreCase} onclick={() => (ignoreCase = !ignoreCase)}>Ignorer la casse</button>
         <button type="button" disabled={netDiff.differences.length === 0} onclick={copyUnified}>Copier en diff unifié</button>
       </div>

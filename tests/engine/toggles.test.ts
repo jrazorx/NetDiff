@@ -10,9 +10,9 @@ import { chainScript, runModel } from '../cobol/chain-model.ts';
 import { PGM0_LINES, text } from '../cobol/pgm0.ts';
 import { chainOf, changes, inserted, nested, replaced, zoneB } from './chain-notation.ts';
 
-const IGNORE_SPACES: ComparisonOptions = { ignoreSpaces: true, ignoreCase: false };
-const IGNORE_CASE: ComparisonOptions = { ignoreSpaces: false, ignoreCase: true };
-const BOTH: ComparisonOptions = { ignoreSpaces: true, ignoreCase: true };
+const IGNORE_SPACES: ComparisonOptions = { ignoreWhitespace: true, ignoreCase: false };
+const IGNORE_CASE: ComparisonOptions = { ignoreWhitespace: false, ignoreCase: true };
+const BOTH: ComparisonOptions = { ignoreWhitespace: true, ignoreCase: true };
 
 /** La ligne, qui doit aller exactement jusqu'à la colonne 72. */
 function toColumn72(line: string): string {

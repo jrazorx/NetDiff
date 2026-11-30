@@ -73,7 +73,7 @@ describe(`budget : ${CHANGE_SETS} change sets sur ${LINES} lignes en moins de 2 
     const initial = syntheticProgram(random, LINES).map((line, i) => (i > 0 && line.length < 50 ? `${line} 'Ligne ${i}'` : line));
     const { chain, last } = chainOf(random, (lines) => editProgram(random, lines, 200), initial);
 
-    const { result, ms } = timed(chain, { ignoreSpaces: true, ignoreCase: true });
+    const { result, ms } = timed(chain, { ignoreWhitespace: true, ignoreCase: true });
 
     expect(result.after).toEqual(last);
     expect(ms).toBeLessThan(BUDGET_MS);

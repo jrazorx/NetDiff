@@ -26,8 +26,11 @@ export interface Chain {
  * (ADR-0003), et n'agissent que hors des littéraux. Toutes deux désactivées par défaut.
  */
 export interface ComparisonOptions {
-  /** « Ignorer les espaces » : les espaces hors des littéraux n'entrent pas dans la clé de comparaison. */
-  readonly ignoreSpaces: boolean;
+  /**
+   * « Ignorer les espaces » : les espaces hors des littéraux n'entrent pas dans la clé de comparaison. Une
+   * tabulation ou un espace insécable reste une différence (on ne normalise pas en silence).
+   */
+  readonly ignoreWhitespace: boolean;
   /** « Ignorer la casse » : la casse hors des littéraux n'entre pas dans la clé de comparaison. */
   readonly ignoreCase: boolean;
 }
