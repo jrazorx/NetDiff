@@ -281,3 +281,15 @@ test('10 change sets de 30 000 lignes : l’assistant reste réactif, la frise l
   expect(measures.max).toBeLessThan(400);
   expect(display).toBeLessThan(2000);
 });
+
+test('de retour à l’étape « Diff net », la différence sélectionnée l’est toujours', async ({ app }) => {
+  await app.open();
+  await app.pasteChangeSet(PGM0, ADD_2.replace('GOBACK', 'STOP RUN'));
+  await app.difference(2).click();
+
+  await app.state(1, 'Avant').click();
+  await app.netDiffStep.click();
+
+  await expect(app.difference(2)).toHaveAttribute('aria-current', 'true');
+  await expect(app.selection).toHaveText(/^Différence 2 \/ 2 — /);
+});

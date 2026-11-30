@@ -58,7 +58,12 @@
         onNotice: showNotice,
       });
       view = mounted;
-      return () => mounted.destroy();
+      // De retour à l'étape « Diff net », la différence sélectionnée l'est toujours.
+      mounted.select(untrack(() => selection));
+      return () => {
+        mounted.destroy();
+        view = undefined;
+      };
     };
   }
 
@@ -101,8 +106,8 @@
 <main>
   <ChainWizard bind:source gaps={netDiff?.thirdPartyGaps ?? []} chain={computedChain} {computing} />
 
-  {#if source.step === 'net'}
-  <section class="diff" aria-label="Diff net" aria-busy={computing}>
+  <!-- La dernière étape de l'assistant. -->
+  <section class="diff" aria-label="Diff net" aria-busy={computing} hidden={source.step !== 'net'}>
     <p class="status" role="status">{computing ? 'Calcul en cours…' : notice}</p>
     {#if netDiff && pasted}
       {#if netDiff.incomplete}
@@ -134,10 +139,12 @@
           <span>Après</span>
         {/if}
       </div>
-      <div class="view" {@attach diffView(netDiff)}></div>
+      <!-- Construit seulement à l'étape « Diff net » : un collage ne reconstruit pas 30 000 lignes de diff. -->
+      {#if source.step === 'net'}
+        <div class="view" {@attach diffView(netDiff)}></div>
+      {/if}
     {/if}
   </section>
-  {/if}
 </main>
 
 <style>
@@ -177,6 +184,10 @@
     flex: 1 1 0;
     flex-direction: column;
     min-height: 360px;
+  }
+
+  .diff[hidden] {
+    display: none;
   }
 
   .status {
