@@ -53,8 +53,9 @@ function withCosmeticNoise(lines: readonly string[], seed: number): string {
 
 /**
  * La base, sans l'ordre indécidable du piège 2 (lignes toutes distinctes) : chaque suite de lignes que le Work
- * Item a supprimées ou qu'un tiers a insérées y devient deux parties, ses lignes non tierces dans l'ordre, puis
- * l'ensemble trié de ses lignes tierces. Toute autre ligne garde sa place.
+ * Item a supprimées ou qu'un tiers a insérées, dès qu'elle compte une ligne supprimée par le Work Item, y
+ * devient deux parties, ses lignes non tierces dans l'ordre, puis l'ensemble trié de ses lignes tierces.
+ * Toute autre ligne garde sa place.
  */
 function undecidableOrder(states: readonly (readonly string[])[]): (base: readonly string[]) => string[][] {
   const removedByWorkItem = new Set<string>();
@@ -69,8 +70,11 @@ function undecidableOrder(states: readonly (readonly string[])[]): (base: readon
     const parts: string[][] = [];
     let run: string[] = [];
     const close = () => {
-      if (run.length === 0) return;
-      parts.push(run.filter((line) => !insertedByThirdParty.has(line)), run.filter((line) => insertedByThirdParty.has(line)).sort());
+      if (run.some((line) => removedByWorkItem.has(line))) {
+        parts.push(run.filter((line) => !insertedByThirdParty.has(line)), run.filter((line) => insertedByThirdParty.has(line)).sort());
+      } else if (run.length > 0) {
+        parts.push(run);
+      }
       run = [];
     };
     for (const line of base) {
