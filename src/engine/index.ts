@@ -1,13 +1,20 @@
 // Module « moteur du diff net » : TypeScript pur, sans DOM, exécuté dans le Worker.
 // C'est le point de test 1 de la spec : on l'appelle directement sous Node avec Vitest.
 
-/** Un change set, connu par ses états complets Avant et Après, tels que les montre le comparateur RDz. */
+/**
+ * Un change set, connu par ses états complets Avant et Après, tels que les montre le comparateur RDz.
+ * Un texte absent n'est pas encore collé ; une chaîne vide est un texte vide (un Avant 1 vide est
+ * accepté : la source est créée par le Work Item).
+ */
 export interface ChangeSet {
-  readonly before: string;
-  readonly after: string;
+  readonly before?: string | undefined;
+  readonly after?: string | undefined;
 }
 
-/** La chaîne d'une source : ses change sets, dans l'ordre chronologique. */
+/**
+ * La chaîne d'une source : ses change sets, dans l'ordre chronologique. Elle peut être incomplète : le
+ * diff net s'arrête alors au dernier change set complet qui précède le premier texte manquant.
+ */
 export interface Chain {
   readonly changeSets: readonly ChangeSet[];
 }
@@ -40,10 +47,25 @@ export interface NetDiff {
    * ses colonnes 7 à 72, sans blancs de fin. Hors des différences, les lignes se correspondent une à une.
    */
   readonly differences: readonly Difference[];
-  /** Les écarts tiers de la chaîne : celui d'indice i suit le change set i + 1. */
-  readonly thirdPartyGaps: readonly ThirdPartyGap[];
+  /**
+   * Les écarts tiers de la chaîne : celui d'indice i suit le change set i + 1. Un écart dont l'Après ou
+   * l'Avant suivant n'est pas encore collé vaut null.
+   */
+  readonly thirdPartyGaps: readonly (ThirdPartyGap | null)[];
   /** Les alertes sur la chaîne, dans l'ordre de la chaîne. */
   readonly alerts: readonly Alert[];
+  /** La note de chaîne incomplète, null si la chaîne est complète. */
+  readonly incomplete: IncompleteChain | null;
+}
+
+/** Une chaîne incomplète : un change set auquel il manque un texte, le plus souvent son Après. */
+export interface IncompleteChain {
+  /** Le premier change set incomplet, à partir de 1. */
+  readonly changeSet: number;
+  /** Le change set dont l'Après termine le diff net, 0 s'il n'y a pas encore de diff net. */
+  readonly lastCompleteChangeSet: number;
+  /** « Change set 3 incomplet : ce diff net s'arrête à l'Après 2 ». */
+  readonly message: string;
 }
 
 /** Un écart tiers : les modifications apparues entre l'Après d'un change set et l'Avant du suivant. */

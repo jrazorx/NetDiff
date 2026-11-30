@@ -478,7 +478,7 @@ describe('écarts tiers et change sets connectés', () => {
       ],
     });
 
-    expect(result.thirdPartyGaps.map((gap) => gap.summary)).toEqual(['connectés']);
+    expect(result.thirdPartyGaps.map((gap) => gap?.summary)).toEqual(['connectés']);
     expect(changes(result)).toEqual(['-GOBACK', '+STOP RUN', '-ADD 1 TO WS-CPT', '+ADD 2 TO WS-CPT']);
     // La base montre chaque ligne telle qu'elle était dans l'Avant du dernier change set.
     expect(result.reconstructedBase[4]).toBe(renumbered[4]);
@@ -486,5 +486,48 @@ describe('écarts tiers et change sets connectés', () => {
 
   test('un seul change set n’a pas d’écart tiers', () => {
     expect(computeNetDiff(chainOf(PGM0_LINES, ADD_2)).thirdPartyGaps).toEqual([]);
+  });
+});
+
+describe('chaîne incomplète', () => {
+  test('un Après manquant arrête le diff net au dernier change set complet, avec une note', () => {
+    const before2 = [...ADD_2, ...TRACER];
+    const after2 = stopRun(before2);
+    const before3 = replaced(after2, 21, zoneB('DISPLAY WS-ERR UPON CONSOLE'));
+    const complete = chainOf(PGM0_LINES, ADD_2, before2, after2);
+
+    const result = computeNetDiff({ changeSets: [...complete.changeSets, { before: text(before3) }] });
+
+    const expected = computeNetDiff(complete);
+    expect(result.reconstructedBase).toEqual(expected.reconstructedBase);
+    expect(result.after).toEqual(after2);
+    expect(result.differences).toEqual(expected.differences);
+    expect(result.incomplete).toEqual({
+      changeSet: 3,
+      lastCompleteChangeSet: 2,
+      message: "Change set 3 incomplet : ce diff net s'arrête à l'Après 2",
+    });
+    // L'écart tiers qui précède le change set incomplet est connu dès que son Avant est collé.
+    expect(result.thirdPartyGaps.map((gap) => gap?.summary)).toEqual(['+4 / −0', '+1 / −1']);
+  });
+
+  test('un premier change set sans Après ne donne pas encore de diff net', () => {
+    const result = computeNetDiff({ changeSets: [{ before: text(PGM0_LINES) }] });
+
+    expect(result.reconstructedBase).toEqual([]);
+    expect(result.after).toEqual([]);
+    expect(result.differences).toEqual([]);
+    expect(result.incomplete).toEqual({ changeSet: 1, lastCompleteChangeSet: 0, message: 'Change set 1 incomplet : pas encore de diff net' });
+  });
+
+  test('un écart tiers dont un texte manque n’a pas de résumé', () => {
+    const result = computeNetDiff({ changeSets: [{ before: text(PGM0_LINES), after: text(ADD_2) }, { after: text(ADD_2) }] });
+
+    expect(result.thirdPartyGaps).toEqual([null]);
+    expect(result.incomplete?.changeSet).toBe(2);
+  });
+
+  test('une chaîne complète n’a pas de note', () => {
+    expect(computeNetDiff(chainOf(PGM0_LINES, ADD_2)).incomplete).toBeNull();
   });
 });
