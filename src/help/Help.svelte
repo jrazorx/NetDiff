@@ -66,6 +66,11 @@
     Le diff net reste affiché à droite pendant la saisie. Il se met à jour dès qu'un change set est complet,
     qu'un texte est remplacé ou qu'un toggle bascule ; un Avant collé seul ne le redessine pas.
   </p>
+  <p>
+    Le bouton « Replier le panneau », en bas du panneau, le réduit à une bande étroite qui garde le nom de la
+    source affichée : le diff net prend toute la largeur, de quoi lire le côte à côte sur un écran étroit. Le
+    bouton » de la bande rouvre le panneau tel qu'il était. NetDiff s'ouvre toujours avec le panneau déplié.
+  </p>
 
   <h3>Ce qu'aucun contrôle ne détecte</h3>
   <p>
