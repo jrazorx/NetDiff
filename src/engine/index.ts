@@ -93,7 +93,9 @@ export interface NetDiff {
    * Les paires de lignes de chaque différence, par rang (ADR-0005) : dans une modification, les lignes qui se
    * correspondent d'un côté à l'autre, dans l'ordre, avec les mots qui changent de l'une à l'autre. Aucune
    * paire pour un ajout ou une suppression. Une modification sans paire est montrée entière, sans surlignage.
-   * L'appariement ne coupe jamais une différence : il ne change que sa présentation.
+   * L'appariement ne coupe jamais une différence : il ne change que sa présentation. Comme la clé de comparaison,
+   * l'appariement et les mots changés lisent les lignes `D` comme du code des deux côtés, même quand la clause
+   * `WITH DEBUGGING MODE` n'est que d'un côté ; les jetons de coloration, eux, suivent la clause de chaque côté.
    */
   readonly pairs: readonly (readonly LinePair[])[];
   /**

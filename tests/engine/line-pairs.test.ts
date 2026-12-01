@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'vitest';
 import { computeNetDiff, type ComparisonOptions, type NetDiff } from '../../src/engine/index.ts';
 import { text } from '../cobol/pgm0.ts';
-import { pgmfact1, pgmfact1Lines } from '../cobol/pgmfact1.ts';
+import { cobol, pgmfact1, pgmfact1Lines } from '../cobol/pgmfact1.ts';
 
 /** Le diff net d'un change set qui remplace les lignes `removed` par les lignes `added`, au milieu de PGMFACT1. */
 function netDiffOf(removed: readonly string[], added: readonly string[], options?: ComparisonOptions): NetDiff {
@@ -268,6 +268,109 @@ describe('les toggles', () => {
       expect(pairedLines(netDiffOf(removed, added, options))).toEqual([
         { base: 'MOVE WS-MONTANT TO WS-TOTAL', after: 'move   ws-montant to  ws-total-t0007' },
       ]);
+    }
+  });
+});
+
+describe('les lignes D se comparent comme du code des deux côtés (pb2)', () => {
+  const IGNORE_SPACES: ComparisonOptions = { ignoreWhitespace: true, ignoreCase: false };
+  const IGNORE_CASE: ComparisonOptions = { ignoreWhitespace: false, ignoreCase: true };
+
+  /** Le côté du change set qui a la clause `WITH DEBUGGING MODE` : l'Avant, l'Après, ou les deux. */
+  type DebuggingMode = 'avant' | 'après' | 'les deux';
+
+  /** Un programme fictif autour d'un bloc de lignes écrites à partir de la colonne 7, avec ou sans la clause. */
+  function debugProgram(block: readonly string[], debuggingMode: boolean): string {
+    return text([
+      '       IDENTIFICATION DIVISION.',
+      '       PROGRAM-ID. PGMDBG3.',
+      '       ENVIRONMENT DIVISION.',
+      '       CONFIGURATION SECTION.',
+      `       SOURCE-COMPUTER. IBM-3090${debuggingMode ? ' WITH DEBUGGING MODE' : ''}.`,
+      '       PROCEDURE DIVISION.',
+      '       P0100-DEBUT.',
+      ...block.map(cobol),
+      '           GOBACK.',
+    ]);
+  }
+
+  /** Le diff net d'un change set qui remplace les lignes `removed` par `added`, la clause du côté `debuggingMode`. */
+  function debugNetDiff(removed: readonly string[], added: readonly string[], debuggingMode: DebuggingMode, options?: ComparisonOptions) {
+    const before = debugProgram(removed, debuggingMode !== 'après');
+    const after = debugProgram(added, debuggingMode !== 'avant');
+    return computeNetDiff({ changeSets: [{ before, after }] }, options);
+  }
+
+  /** Les paires de la dernière différence, celle du bloc, lues comme du texte : leurs deux lignes, et les mots surlignés de chacune. */
+  function blockPairs(result: NetDiff) {
+    return result.pairs.at(-1)!.map((pair) => {
+      const baseLine = result.reconstructedBase[pair.base]!;
+      const afterLine = result.after[pair.after]!;
+      return {
+        base: code(baseLine),
+        after: code(afterLine),
+        removed: pair.removed.map(({ start, end }) => baseLine.slice(start, end)),
+        added: pair.added.map(({ start, end }) => afterLine.slice(start, end)),
+      };
+    });
+  }
+
+  const words = (result: NetDiff) => blockPairs(result).map(({ removed, added }) => ({ removed, added }));
+
+  test.each<DebuggingMode>(['après', 'avant'])(
+    'ligne D modifiée, clause seulement dans l’%s : avec « Ignorer les espaces », seuls les noms changés sont surlignés, jamais les espaces d’un littéral inchangé',
+    (debuggingMode) => {
+      const result = debugNetDiff(
+        ["D    display 'trace montant : ' ws-mt-ht"],
+        ["D    display 'trace montant : ' ws-mt-ttc"],
+        debuggingMode,
+        IGNORE_SPACES,
+      );
+
+      expect(words(result)).toEqual([{ removed: ['ws-mt-ht'], added: ['ws-mt-ttc'] }]);
+    },
+  );
+
+  test.each<DebuggingMode>(['après', 'avant'])(
+    'ligne D modifiée, clause seulement dans l’%s : avec « Ignorer la casse », seuls les noms changés sont surlignés, jamais la casse d’un littéral inchangé',
+    (debuggingMode) => {
+      const result = debugNetDiff(
+        ["D    DISPLAY 'trace montant' WS-MT-HT"],
+        ["D    display 'trace montant' WS-MT-TTC"],
+        debuggingMode,
+        IGNORE_CASE,
+      );
+
+      expect(words(result)).toEqual([{ removed: ['WS-MT-HT'], added: ['WS-MT-TTC'] }]);
+    },
+  );
+
+  test('un bloc déséquilibré de lignes D (2 → 3) s’apparie de la même façon, que le mode debug soit d’un seul côté ou des deux', () => {
+    const removed = ["D    display 'trace montant : ' ws-mt-ht", "D    display 'trace remise : ' ws-remise"];
+    const added = [
+      "D    display 'trace montant : ' ws-mt-ht-t0007",
+      "D    display 'trace taux : ' ws-taux-t0007",
+      "D    display 'trace remise : ' ws-remise-t0007",
+    ];
+
+    for (const options of [undefined, IGNORE_SPACES, IGNORE_CASE]) {
+      const bothSides = blockPairs(debugNetDiff(removed, added, 'les deux', options));
+      expect(bothSides).toEqual([
+        {
+          base: "D    display 'trace montant : ' ws-mt-ht",
+          after: "D    display 'trace montant : ' ws-mt-ht-t0007",
+          removed: ['ws-mt-ht'],
+          added: ['ws-mt-ht-t0007'],
+        },
+        {
+          base: "D    display 'trace remise : ' ws-remise",
+          after: "D    display 'trace remise : ' ws-remise-t0007",
+          removed: ['ws-remise'],
+          added: ['ws-remise-t0007'],
+        },
+      ]);
+      expect(blockPairs(debugNetDiff(removed, added, 'après', options))).toEqual(bothSides);
+      expect(blockPairs(debugNetDiff(removed, added, 'avant', options))).toEqual(bothSides);
     }
   });
 });
