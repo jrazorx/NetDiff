@@ -24,7 +24,6 @@ import { Highlighter } from './highlighter';
 import { applyIndentGuides, DEFAULT_INDENT_GUIDES, type IndentGuides } from './indent-guides';
 import type { Place } from './layout';
 import { step, type Screen } from './navigation';
-import type { Occurrence, Search } from './occurrences';
 import { Ribbon } from './ribbon';
 import { shortcut, type Target } from './shortcuts';
 import { renderSideBySide } from './side-by-side';
@@ -32,7 +31,6 @@ import { markerTitle, NET_DIFF_SIDE_NAMES, overlapMarkerTitle, type HighlightSum
 import { renderUnified } from './unified';
 
 export type { ViewKind } from './display-items';
-export type { Occurrence, Search } from './occurrences';
 export type { HighlightSummary, Selection, SideNames } from './texts';
 export { LAST_COLUMN, ZONE_A } from './columns';
 export { DEFAULT_INDENT_GUIDES, type IndentGuides } from './indent-guides';
@@ -73,21 +71,6 @@ export interface DiffView {
   setExpanded(expanded: boolean): void;
   /** Passe dans l'autre vue, en gardant la sélection, les zones dépliées, les bandeaux ouverts et la ligne en haut de l'écran. */
   setViewKind(viewKind: ViewKind): void;
-  /**
-   * Met en évidence les occurrences d'une recherche, à la place de la mise en évidence active ; null l'efface.
-   * Comme celle d'un clic, une sélection de texte la remplace tant qu'elle est active.
-   */
-  highlight(search: Search | null): void;
-  /**
-   * Les occurrences de la mise en évidence active que compte la ligne d'état, dans l'ordre du document de la
-   * vue affichée : une ligne inchangée y compte une fois. Vide sans mise en évidence.
-   */
-  readonly occurrences: readonly Occurrence[];
-  /**
-   * Amène au milieu de l'écran l'occurrence de rang `index` de `occurrences`, en dépliant au besoin sa zone
-   * repliée. F7 et ⇧F7 repartent d'elle.
-   */
-  revealOccurrence(index: number): void;
   /** Change le réglage des guides d'indentation (null : aucun guide) : ils se redessinent, sans reconstruire le diff. */
   setIndentGuides(guides: IndentGuides | null): void;
   destroy(): void;
@@ -129,7 +112,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     ],
     (index) => (index < differenceCount ? pick(index) : pickOverlap(index - differenceCount)),
     (fraction) => jump(fraction),
-    (index) => view.revealOccurrence(index),
+    (index) => highlighter?.reveal(index),
   );
   const frame = element('div', 'diff-view');
   frame.append(scroller, ribbon.element);
@@ -358,15 +341,6 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     navigate: go,
     setExpanded(expanded) {
       folds.forEach((_, index) => setFolded(index, !expanded));
-    },
-    get occurrences() {
-      return highlighter?.occurrences ?? [];
-    },
-    highlight(search) {
-      highlighter?.highlight(search);
-    },
-    revealOccurrence(index) {
-      highlighter?.reveal(index);
     },
     setViewKind(next) {
       if (next === viewKind) return;

@@ -1,9 +1,9 @@
 // La mise en évidence active du diff (spec, stories 53 à 77) : son état, ses sources et sa navigation, à part
 // du reste de l'affichage (diff-view.ts), qui lui transmet les gestes du relecteur.
 //
-// Une seule mise en évidence est active à la fois : celle du mot cliqué, ou celle qu'une autre source lui
-// confie par `highlight()`. Elle reste au défilement, à la navigation, à « Tout déplier » et au passage d'une
-// vue à l'autre ; un clic hors de tout mot ou Échap l'efface.
+// Une seule mise en évidence est active à la fois : celle du mot cliqué, ou celle du texte sélectionné. Elle
+// reste au défilement, à la navigation, à « Tout déplier » et au passage d'une vue à l'autre ; un clic hors de
+// tout mot ou Échap l'efface.
 //
 // Une sélection de texte dans une seule cellule de code, sur une ligne, de 2 à 200 caractères et pas faite
 // que de blancs, met en évidence, après un court délai, toutes les occurrences de son texte (spec, stories
@@ -23,7 +23,7 @@ import { ROW_HEIGHT, type Side } from './document';
 import { countedRank, drawSearch, placeSearch, type PlacedOccurrences } from './highlight';
 import type { Layout } from './layout';
 import { step, type Screen } from './navigation';
-import { TextIndex, WordIndex, wordAround, type Occurrence, type Search, type SideKind, type Word } from './occurrences';
+import { TextIndex, WordIndex, wordAround, type Search, type SideKind, type Word } from './occurrences';
 import type { OccurrenceLane, Ribbon } from './ribbon';
 import { occurrenceMarkerTitle, type HighlightSummary, type SideNames } from './texts';
 
@@ -80,7 +80,7 @@ export class Highlighter {
   readonly #host: HighlightHost;
   /** La mise en évidence affichée, et ses occurrences comptées, à leur place dans la vue affichée. */
   #active: { readonly search: Search; readonly placed: PlacedOccurrences } | null = null;
-  /** La mise en évidence du clic, ou celle confiée par `highlight()`. */
+  /** La mise en évidence du clic. */
   #clicked: Search | null = null;
   /** La clé du mot cliqué dont les occurrences sont celles du clic. */
   #clickedKey: string | null = null;
@@ -117,27 +117,9 @@ export class Highlighter {
   }
 
   /**
-   * Les occurrences de la mise en évidence active que compte la ligne d'état, dans l'ordre du document de la
-   * vue affichée : une ligne inchangée y compte une fois. Vide sans mise en évidence.
-   */
-  get occurrences(): readonly Occurrence[] {
-    return this.#active?.placed.occurrences ?? [];
-  }
-
-  /**
-   * Met en évidence les occurrences d'une recherche, à la place de la mise en évidence active ; null l'efface.
-   * Comme celle d'un clic, une sélection de texte la remplace tant qu'elle est active.
-   */
-  highlight(search: Search | null): void {
-    this.#clicked = search;
-    this.#clickedKey = null;
-    this.#selected = null;
-    this.#show(search);
-  }
-
-  /**
-   * Amène au milieu de l'écran l'occurrence de rang `index` de `occurrences`, en dépliant au besoin sa zone
-   * repliée. F7 et ⇧F7 repartent d'elle.
+   * Amène au milieu de l'écran l'occurrence de rang `index` parmi les occurrences comptées de la mise en
+   * évidence affichée, dans l'ordre du document, en dépliant au besoin sa zone repliée. F7 et ⇧F7 repartent
+   * d'elle.
    */
   reveal(index: number): void {
     const place = this.#active?.placed.places[index];
@@ -170,7 +152,7 @@ export class Highlighter {
     clearTimeout(this.#selectionTimer);
     if (this.#selectionText() !== null) document.getSelection()!.removeAllRanges();
     this.#examined = null;
-    this.highlight(null);
+    this.#highlightClick(null);
   }
 
   /**
@@ -182,9 +164,9 @@ export class Highlighter {
     if (document.getSelection()?.isCollapsed === false) return;
     const pointed = this.#pointedCharacter(event);
     const word = pointed?.word;
-    if (!word) return this.highlight(null);
+    if (!word) return this.#highlightClick(null);
     if (word.key !== this.#clickedKey) {
-      this.highlight(this.#wordIndex().search(word.key));
+      this.#highlightClick(this.#wordIndex().search(word.key));
       this.#clickedKey = word.key;
     } else if (this.#selected) {
       // Le clic a vidé la sélection : le mot cliqué reprend la main.
@@ -236,6 +218,14 @@ export class Highlighter {
   destroy(): void {
     document.removeEventListener('selectionchange', this.#onSelectionChange);
     clearTimeout(this.#selectionTimer);
+  }
+
+  /** Met en évidence les occurrences d'un mot cliqué, à la place de la mise en évidence active ; null l'efface. */
+  #highlightClick(search: Search | null): void {
+    this.#clicked = search;
+    this.#clickedKey = null;
+    this.#selected = null;
+    this.#show(search);
   }
 
   /** Affiche une mise en évidence à la place de celle qui l'est, ou plus rien (null) : F7 part alors de l'écran. */
