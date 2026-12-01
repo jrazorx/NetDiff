@@ -1,4 +1,4 @@
-// L'aide intégrée, ouverte depuis l'en-tête : courte, en français, sans aucune ressource externe. La
+// L'aide intégrée, ouverte depuis le haut du panneau : courte, en français, sans aucune ressource externe. La
 // fixture `guard` vérifie qu'elle n'émet aucune requête.
 
 import type { Locator, Page } from '@playwright/test';
@@ -12,7 +12,7 @@ const AVOIDED = readFileSync(new URL('../../GLOSSARY.md', import.meta.url), 'utf
   .flatMap((line) => /^_Avoid_:(.*)$/.exec(line.trim())?.[1]?.split(',') ?? [])
   .map((word) => word.trim());
 
-/** Le bouton « Aide » de l'en-tête. */
+/** Le bouton « Aide », en haut du panneau. */
 function helpButton(page: Page): Locator {
   return page.getByRole('banner').getByRole('button', { name: 'Aide' });
 }
@@ -25,7 +25,7 @@ async function openHelp(page: Page): Promise<Locator> {
   return help;
 }
 
-test('l’aide s’ouvre au clavier depuis l’en-tête et se ferme avec Échap', async ({ app, page }) => {
+test('l’aide s’ouvre au clavier depuis le haut du panneau et se ferme avec Échap', async ({ app, page }) => {
   await app.open();
   const button = helpButton(page);
 
@@ -61,6 +61,22 @@ test('l’aide dit comment coller : chaque change set dans l’ordre de « Date 
   await expect(help).toContainText("toujours l'Après d'un change set et l'Avant du suivant, même s'ils semblent identiques");
   // RDz montre l'Après à gauche : le relecteur qui copierait le volet de gauche en premier inverserait la paire.
   await expect(help).toContainText("Dans le comparateur RDz, l'Après est à gauche et l'Avant à droite");
+});
+
+test('l’aide décrit le panneau de gauche : les sources, la frise, la carte de collage, les alertes, et le diff toujours affiché à droite', async ({
+  app,
+  page,
+}) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help.getByRole('heading', { name: 'Le panneau et le diff net' })).toBeVisible();
+  await expect(help).toContainText('Le panneau de gauche gère les sources');
+  await expect(help).toContainText('Un clic sur un point de la frise rouvre son étape');
+  await expect(help).toContainText("À l'étape « Diff net », le panneau montre toutes les alertes de la source");
+  await expect(help).toContainText('Le diff net reste affiché à droite pendant la saisie');
+  await expect(help).toContainText("Il se met à jour dès qu'un change set est complet");
 });
 
 test('l’aide dit la limite qu’aucun contrôle ne détecte : un change set oublié', async ({ app, page }) => {
