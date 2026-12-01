@@ -196,7 +196,7 @@ test('le diff ne se reconstruit que si le diff net affiché change : un change s
   await expect(exit).toHaveCount(1);
 });
 
-test('changer de source retrouve l’étape où l’on en était, avec son diff ; les pastilles sont en haut du panneau', async ({ app, page }) => {
+test('changer de source retrouve l’étape où l’on en était, avec son diff ; la liste des sources est en haut du panneau', async ({ app, page }) => {
   await app.open();
   await app.paste(app.zone, PGM0);
   await app.paste(app.zone, E010);
@@ -204,7 +204,7 @@ test('changer de source retrouve l’étape où l’on en était, avec son diff 
   await app.addSource();
   await app.paste(app.zone, PGM0);
 
-  // Les pastilles, sous le haut du panneau, dans sa largeur.
+  // La liste des sources, sous le haut du panneau, dans sa largeur.
   const banner = (await page.getByRole('banner').boundingBox())!;
   const sources = (await app.sources.boundingBox())!;
   expect(sources.y).toBeGreaterThanOrEqual(banner.y + banner.height);

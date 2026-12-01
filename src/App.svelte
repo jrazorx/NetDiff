@@ -6,7 +6,7 @@
   import { sourceAlerts, volumeAlert, type SourceAlerts, type VolumeAlert } from './chain-input/source-alerts';
   import { hasText, netDiffTexts, type Computation, type SourceInput } from './chain-input/source-input';
   import { sourceNaming, type SourceNaming } from './chain-input/source-naming';
-  import SourcePills, { type SourcePill } from './chain-input/SourcePills.svelte';
+  import SourceList, { type SourceItem } from './chain-input/SourceList.svelte';
   import { mountDiffView, type DiffView, type Selection, type ViewKind } from './diff-view/diff-view';
   import { describeHighlight, describeSelection } from './diff-view/texts';
   import { unifiedDiff } from './diff-view/unified-diff';
@@ -112,7 +112,7 @@
   const naming = $derived(states.get(source.id)!.naming);
   const alerts = $derived(states.get(source.id)!.alerts);
   const pills = $derived(session.sources.map((input) => pillOf(input, states.get(input.id)!, computed.get(input.id))));
-  /** Le nom de la source affichée, celui de sa pastille : la bande du panneau replié le garde. */
+  /** Le nom de la source affichée, celui de sa ligne dans la liste : la bande du panneau replié le garde. */
   const sourceLabel = $derived(pills.find((pill) => pill.id === source.id)!.label);
 
   function stateOf(input: SourceInput, result: Computed | undefined, volume: VolumeAlert | null): SourceState {
@@ -121,7 +121,7 @@
     return { naming, alerts: sourceAlerts(input, naming, last, volume) };
   }
 
-  function pillOf(input: SourceInput, { naming, alerts }: SourceState, result: Computed | undefined): SourcePill {
+  function pillOf(input: SourceInput, { naming, alerts }: SourceState, result: Computed | undefined): SourceItem {
     const diff = result?.last?.netDiff;
     // Le diff net existe dès le premier change set complet.
     const available = diff != null && diff.incomplete?.lastCompleteChangeSet !== 0;
@@ -202,13 +202,13 @@
   }
 
   /** La dernière source retirée, qu'« Annuler » rétablit tant que le relecteur n'a rien fait d'autre. */
-  let removal = $state.raw<{ message: string; before: Session; after: Session } | null>(null);
+  let removal = $state.raw<{ id: number; message: string; before: Session; after: Session } | null>(null);
   const undoable = $derived(removal?.after === session ? removal : null);
 
   function remove(id: number) {
     const label = pills.find((pill) => pill.id === id)?.label ?? 'Source';
     const after = removeSource(session, id);
-    removal = { message: `${label} supprimée.`, before: session, after };
+    removal = { id, message: `${label} supprimée.`, before: session, after };
     session = after;
     const next = new Map(computed);
     next.delete(id);
@@ -314,11 +314,11 @@
     <Settings guides={settings.guides} onChange={(guides) => changeSettings({ ...settings, guides })} />
   </header>
 
-  <!-- Provisoirement, les pastilles des sources, qui passent à la ligne dans la largeur du panneau. -->
-  <SourcePills
-    {pills}
+  <!-- La liste des sources, une par ligne. -->
+  <SourceList
+    items={pills}
     current={session.current}
-    removed={undoable?.message ?? null}
+    removed={undoable}
     onSelect={(id) => (session = selectSource(session, id))}
     onAdd={() => (session = addSource(session))}
     onRemove={remove}
