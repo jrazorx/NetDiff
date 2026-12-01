@@ -13,12 +13,13 @@
 //
 // Une seule mise en évidence est active à la fois (highlight.ts) : celle du mot cliqué, ou celle qu'une
 // autre source lui confie par `highlight()`. Elle reste au défilement, à la navigation, à « Tout déplier »
-// et au passage d'une vue à l'autre ; un clic hors de tout mot ou Échap l'efface.
+// et au passage d'une vue à l'autre ; un clic hors de tout mot ou Échap l'efface. F7 et ⇧F7 passent d'une
+// de ses occurrences à l'autre par la navigation des différences, depuis le mot cliqué.
 
 import type { NetDiff } from '../engine';
 import './diff-view.css';
 import { displayItems, overlapPlaces, type DisplayItem, type ViewKind } from './display-items';
-import { characterAt, drawSearch, placeSearch, type PlacedOccurrences } from './highlight';
+import { characterAt, countedRank, drawSearch, placeSearch, type PlacedOccurrences } from './highlight';
 import { applyIndentGuides, DEFAULT_INDENT_GUIDES, type IndentGuides } from './indent-guides';
 import type { Place } from './layout';
 import { step, type Screen } from './navigation';
@@ -81,7 +82,10 @@ export interface DiffView {
    * vue affichée : une ligne inchangée y compte une fois. Vide sans mise en évidence.
    */
   readonly occurrences: readonly Occurrence[];
-  /** Amène au milieu de l'écran l'occurrence de rang `index` de `occurrences`, en dépliant au besoin sa zone repliée. */
+  /**
+   * Amène au milieu de l'écran l'occurrence de rang `index` de `occurrences`, en dépliant au besoin sa zone
+   * repliée. F7 et ⇧F7 repartent d'elle.
+   */
   revealOccurrence(index: number): void;
   /** Change le réglage des guides d'indentation (null : aucun guide) : ils se redessinent, sans reconstruire le diff. */
   setIndentGuides(guides: IndentGuides | null): void;
@@ -154,6 +158,14 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
   let shownWord: string | null = null;
   /** L'index des mots de la source, construit au premier clic sur un mot. */
   let words: WordIndex | null = null;
+  /**
+   * L'occurrence d'où partent F7 et ⇧F7, par son rang dans les occurrences comptées : celle du mot cliqué,
+   * puis celle où ils ont mené. Null sans mise en évidence, ou pour une mise en évidence venue d'ailleurs :
+   * ils partent alors de l'écran.
+   */
+  let currentOccurrence: number | null = null;
+  /** Vrai quand F7 ou ⇧F7 a mené à l'occurrence `currentOccurrence` : la ligne d'état dit alors « 4 sur 12 ». */
+  let reached = false;
   /** Ce que la ligne d'état dit de la mise en évidence, tel que transmis la dernière fois. */
   let reported = '';
 
@@ -192,12 +204,16 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     revealOverlap(index);
   };
 
+  /** Les rangées visibles à l'écran. */
+  const onScreen = (): Screen => ({ top: scroller.scrollTop / ROW_HEIGHT, bottom: (scroller.scrollTop + track) / ROW_HEIGHT });
+
   /**
    * Passe à la différence, ou au chevauchement, suivant ou précédent : depuis celui qui est sélectionné ;
    * sinon depuis l'autre cible sélectionnée (un chevauchement hors des différences, une différence) ;
-   * sinon depuis l'écran.
+   * sinon depuis l'écran. Ou à l'occurrence suivante ou précédente de la mise en évidence active.
    */
   const go = (target: Target, direction: 1 | -1) => {
+    if (target === 'occurrence') return goToOccurrence(direction);
     const isOverlap = target === 'overlap';
     const count = isOverlap ? overlaps.length : differences.length;
     if (isOverlap && count === 0) return options.onNotice?.('Aucun chevauchement dans cette source.');
@@ -210,10 +226,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
       : selection.overlap === null
         ? null
         : overlapRow(selection.overlap);
-    const from: Screen =
-      other === null
-        ? { top: scroller.scrollTop / ROW_HEIGHT, bottom: (scroller.scrollTop + track) / ROW_HEIGHT }
-        : { top: other, bottom: other };
+    const from: Screen = other === null ? onScreen() : { top: other, bottom: other };
     const next = step(count, top, current, direction, from);
     if (!next) return;
     if (next.wrapped) {
@@ -228,11 +241,28 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     else pick(next.index);
   };
 
+  /**
+   * Passe à l'occurrence suivante ou précédente de la mise en évidence active, par la même navigation que
+   * les différences, bouclage et avis compris : depuis l'occurrence courante, sinon depuis l'écran. Sans
+   * mise en évidence, rien.
+   */
+  const goToOccurrence = (direction: 1 | -1) => {
+    if (!shown) return;
+    const { places } = shown.placed;
+    const next = step(places.length, (index) => layout.rowOf(places[index]!), currentOccurrence, direction, onScreen());
+    if (!next) return;
+    if (next.wrapped) options.onNotice?.(`Retour à la ${direction > 0 ? 'première' : 'dernière'} occurrence.`);
+    reached = true;
+    view.revealOccurrence(next.index);
+  };
+
   const onKeyDown = (event: KeyboardEvent) => {
     const command = shortcut(event);
     if (!command || !inFront()) return;
     // Rien de sélectionné : Échap garde son effet ordinaire, fermer la fenêtre où est le diff par exemple.
-    if (command === 'deselect' && selection.difference === null && selection.overlap === null && !shown) return;
+    // Sans mise en évidence, F7 aussi : la navigation au curseur de Chrome et d'Edge.
+    const idle = command === 'deselect' ? selection.difference === null && selection.overlap === null : command.target === 'occurrence';
+    if (idle && !shown) return;
     event.preventDefault();
     if (command === 'deselect') {
       // D'une seule pression : la différence et la mise en évidence.
@@ -282,8 +312,9 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
       label: shown.search.label,
       count: shown.placed.places.length,
       folded: shown.placed.places.reduce((folded, place) => folded + (layout.isCollapsed(place.item) ? 1 : 0), 0),
+      position: reached ? currentOccurrence : null,
     };
-    const key = summary ? `${summary.label}\n${summary.count}\n${summary.folded}` : '';
+    const key = summary ? `${summary.label}\n${summary.count}\n${summary.folded}\n${summary.position}` : '';
     if (key === reported) return;
     reported = key;
     options.onHighlight(summary);
@@ -300,7 +331,8 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
 
   /**
    * Met en évidence les occurrences du mot cliqué, ou efface la mise en évidence si le clic ne tombe sur
-   * aucun mot. Une sélection de texte faite à la souris n'est pas un clic sur un mot.
+   * aucun mot. Une sélection de texte faite à la souris n'est pas un clic sur un mot. F7 et ⇧F7 partent
+   * ensuite du mot cliqué, même s'il était déjà en évidence.
    */
   const clickWord = (event: MouseEvent) => {
     if (document.getSelection()?.isCollapsed === false) return;
@@ -316,9 +348,15 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
         ? words.wordAt(shownLine.side, shownLine.line, firstShown(sides[shownLine.side].tokens, shownLine.line) + character)
         : null;
     if (!word) return view.highlight(null);
-    if (word.key === shownWord) return;
-    view.highlight(words.search(word.key));
-    shownWord = word.key;
+    if (word.key !== shownWord) {
+      view.highlight(words.search(word.key));
+      shownWord = word.key;
+    }
+    const { side, line } = shownLine!;
+    currentOccurrence = countedRank(items, shown!.search, shown!.placed, { side, line, start: word.start, end: word.end });
+    // La ligne d'état redonne le compte, jusqu'au prochain F7.
+    reached = false;
+    report();
   };
 
   // Un seul recalage pour tous les replis d'une même action (« Tout déplier »), avant la peinture suivante.
@@ -407,6 +445,8 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
       if (shown) drawSearch(sides, shown.search, false);
       shown = search && { search, placed: placeSearch(items, search) };
       shownWord = null;
+      currentOccurrence = null;
+      reached = false;
       if (shown) drawSearch(sides, shown.search, true);
       ribbon.setOccurrences(lane());
       report();
@@ -416,6 +456,8 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
       if (!place) return;
       if (layout.isCollapsed(place.item)) setFolded(foldOfItem.get(place.item)!, false);
       scroller.scrollTop = (layout.rowOf(place) + 0.5) * ROW_HEIGHT - track / 2;
+      currentOccurrence = index;
+      report();
     },
     setViewKind(next) {
       if (next === viewKind) return;
@@ -435,7 +477,10 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
       if (selection.overlap !== null) markOverlap(selection.overlap, true);
       if (shown) {
         drawSearch(sides, shown.search, true);
+        // Les mêmes occurrences comptées, parfois dans un autre ordre au sein d'une différence : F7 repart de la même.
+        const from = currentOccurrence === null ? undefined : shown.placed.occurrences[currentOccurrence];
         shown = { search: shown.search, placed: placeSearch(items, shown.search) };
+        currentOccurrence = from ? shown.placed.occurrences.indexOf(from) : null;
         ribbon.setOccurrences(lane());
       }
       scroller.scrollTop = layout.rowOf(top) * ROW_HEIGHT;

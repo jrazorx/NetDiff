@@ -3,7 +3,7 @@
 // l'ordre du document. Une ligne inchangée y compte une fois, par son Après, comme dans la vue unifiée :
 // le compte ne dépend pas de la vue.
 
-import type { DisplayItem } from './display-items';
+import type { DisplayItem, UnchangedItem } from './display-items';
 import { redraw, type Side } from './document';
 import type { Place } from './layout';
 import type { Occurrence, Search, SideKind } from './occurrences';
@@ -66,6 +66,33 @@ export function placeSearch(items: readonly DisplayItem[], { base, after }: Sear
     }
   });
   return { occurrences, places };
+}
+
+/**
+ * Le rang, parmi les occurrences comptées `placed`, de l'occurrence `occurrence` de la mise en évidence
+ * `search` : la sienne, ou, pour une ligne inchangée de la base, qui ne compte pas, celui de la même
+ * occurrence dans son Après (même rang dans la ligne). Null si elle n'en fait pas partie.
+ */
+export function countedRank(
+  items: readonly DisplayItem[],
+  search: Search,
+  { occurrences }: PlacedOccurrences,
+  occurrence: Occurrence,
+): number | null {
+  let counted: Occurrence | undefined = occurrence;
+  const { line, start } = occurrence;
+  const unchanged =
+    occurrence.side === 'base'
+      ? items.find((item): item is UnchangedItem => item.kind === 'unchanged' && item.base <= line && line < item.base + item.length)
+      : undefined;
+  if (unchanged) {
+    // Son rang dans sa ligne, puis l'occurrence de même rang dans la ligne de l'Après.
+    const inLine = search.base.filter((other) => other.line === line && other.start < start).length;
+    counted = search.after.filter((other) => other.line === unchanged.after + line - unchanged.base)[inLine];
+  }
+  if (!counted) return null;
+  const rank = occurrences.findIndex((other) => other.side === counted.side && other.line === counted.line && other.start === counted.start);
+  return rank < 0 ? null : rank;
 }
 
 /**

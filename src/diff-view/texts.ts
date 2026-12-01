@@ -60,16 +60,19 @@ export function describeSelection(netDiff: NetDiff, { difference, overlap }: Sel
 
 /**
  * Ce que la ligne d'état dit d'une mise en évidence : son nom, le nombre de ses occurrences (une ligne
- * inchangée compte une fois), et combien d'entre elles sont dans une zone repliée.
+ * inchangée compte une fois), combien d'entre elles sont dans une zone repliée, et le rang, à partir de 0,
+ * de celle où F7 a mené (null avant le premier F7).
  */
 export interface HighlightSummary {
   readonly label: string;
   readonly count: number;
   readonly folded: number;
+  readonly position: number | null;
 }
 
-/** « WS-CPT : 12 occurrences, dont 3 repliées ». */
-export function describeHighlight({ label, count: n, folded }: HighlightSummary): string {
+/** « WS-CPT : 12 occurrences, dont 3 repliées » ; pendant F7, « WS-CPT : 4 sur 12 ». */
+export function describeHighlight({ label, count: n, folded, position }: HighlightSummary): string {
+  if (position !== null) return `${label} : ${(position + 1).toLocaleString('fr-FR')} sur ${n.toLocaleString('fr-FR')}`;
   const hidden = folded > 0 ? `, dont ${count(folded, 'repliée', 'repliées')}` : '';
   return `${label} : ${count(n, 'occurrence', 'occurrences')}${hidden}`;
 }
