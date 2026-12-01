@@ -2,18 +2,32 @@
 // et n'est jamais interprété comme HTML.
 
 import { PGM0, PGM0_LINES, replaceLine, text } from '../cobol/pgm0.ts';
-import { expect, noSignals, test } from './fixtures.ts';
+import { expect, noSignals, test, type NetDiffPage } from './fixtures.ts';
 
 const AFTER = text(replaceLine(14, "              MOVE 'E010' TO WS-ERR"));
 
+/**
+ * Change les réglages d'affichage, la seule mémoire permise, dans le fragment de l'adresse : le thème, le pas
+ * et la colonne de départ des guides, puis « Aucun guide ».
+ */
+async function changeSettings(app: NetDiffPage): Promise<void> {
+  await app.themeButton.click();
+  await app.openSettings();
+  await app.guideStep.fill('4');
+  await app.guideStart.fill('8');
+  await app.noGuides.check();
+  expect(await app.address()).toMatch(/#guides=aucun&theme=clair$/);
+}
+
 test.describe('aucune requête', () => {
-  test('un parcours complet n’émet aucune requête, aucun WebSocket et aucune violation de CSP', async ({
+  test('un parcours complet, réglages compris, n’émet aucune requête, aucun WebSocket et aucune violation de CSP', async ({
     app,
     guard,
   }) => {
     await app.open();
     await app.pasteChangeSet(PGM0, AFTER);
     await expect(app.line("MOVE 'E010' TO WS-ERR")).toBeVisible();
+    await changeSettings(app);
 
     expect(guard.drain()).toEqual(noSignals());
   });
@@ -43,7 +57,7 @@ test.describe('aucune requête', () => {
   });
 });
 
-test('après un parcours, rien n’est conservé : ni localStorage, ni sessionStorage, ni IndexedDB, ni cookie', async ({
+test('après un parcours qui change les réglages, rien n’est conservé : ni localStorage, ni sessionStorage, ni IndexedDB, ni cookie', async ({
   app,
   page,
   context,
@@ -51,6 +65,7 @@ test('après un parcours, rien n’est conservé : ni localStorage, ni sessionSt
   await app.open();
   await app.pasteChangeSet(PGM0, AFTER);
   await expect(app.line("MOVE 'E010' TO WS-ERR")).toBeVisible();
+  await changeSettings(app);
 
   expect(await storedData(page)).toEqual({ localStorage: 0, sessionStorage: 0, indexedDB: [], cookie: '' });
   expect(await context.cookies()).toEqual([]);

@@ -5,10 +5,12 @@
   fenêtre ne fait que les afficher.
 -->
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import { mountDiffView, type Selection, type SideNames } from '../diff-view/diff-view';
   import { describeSelection } from '../diff-view/texts';
   import type { Chain, NetDiff, ThirdPartyGap, ThirdPartyGapLines } from '../engine';
+  import { indentGuidesSetting } from '../settings/guides-context';
   import { computeGapLines } from '../worker/engine-client';
   import Dialog from './Dialog.svelte';
 
@@ -24,6 +26,8 @@
   /** Les lignes de l'écart et leurs jetons, une fois calculés. */
   let lines = $state.raw<ThirdPartyGapLines | null>(null);
   let failed = $state(false);
+  /** Le réglage des guides du diff net : la fenêtre, modale, ne le voit pas changer. */
+  const indentGuides = indentGuidesSetting();
 
   const changeSet = $derived(gap.afterChangeSet);
   const names: SideNames = $derived({
@@ -61,7 +65,11 @@
 
   function diffView(netDiff: NetDiff): Attachment<HTMLElement> {
     return (container) => {
-      const view = mountDiffView(container, netDiff, { sideNames: names, onSelect: (next) => (selection = next) });
+      const view = mountDiffView(container, netDiff, {
+        sideNames: names,
+        onSelect: (next) => (selection = next),
+        indentGuides: untrack(indentGuides),
+      });
       return () => view.destroy();
     };
   }
