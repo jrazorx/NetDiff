@@ -9,7 +9,10 @@ import { paintedBackground } from './contrast.ts';
 import { expect, test, type NetDiffPage } from './fixtures.ts';
 import { hex } from './pixels.ts';
 
-/** Un programme fictif qui réunit chaque règle de mot : préfixes, casse, marqueur, paragraphe, variable hôte. */
+/**
+ * Un programme fictif qui réunit chaque règle de mot : préfixes, casse, marqueur, pseudo-texte, paragraphe,
+ * variable hôte.
+ */
 const BEFORE_LINES = [
   '       IDENTIFICATION DIVISION.',
   '       PROGRAM-ID. PGMHL.',
@@ -20,6 +23,7 @@ const BEFORE_LINES = [
   '       01  SET-FLAG            PIC X.',
   '       01  WS-LIB              PIC X(10).',
   '       01  :PFX:-CODE          PIC X(4).',
+  '           COPY CPYHL REPLACING ==:PFX:== BY ==WS==.',
   '       PROCEDURE DIVISION.',
   '       0000-PRINCIPAL.',
   '           PERFORM 1000-INIT',
@@ -177,7 +181,7 @@ test.describe('règles de mot', () => {
     expect(await litLines(page, 'base')).toEqual(['PERFORM 1000-INIT', '1000-INIT.', 'PERFORM 1000-INIT']);
   });
 
-  test('un clic dans un littéral, un commentaire, sur un nombre, un niveau, un motif de PIC ou dans un blanc n’allume rien', async ({
+  test('un clic dans un littéral, un commentaire, un pseudo-texte, sur un nombre, un niveau, un motif de PIC ou dans un blanc n’allume rien', async ({
     app,
     page,
   }) => {
@@ -190,6 +194,9 @@ test.describe('règles de mot', () => {
       ['MOVE 42 TO WS-CPT-2', '42'],
       ['01  WS-LIB              PIC X(10).', '01'],
       ['01  WS-LIB              PIC X(10).', 'X(10)'],
+      // Un marqueur dans un pseudo-texte est le motif d'un remplacement, pas un nom.
+      ['COPY CPYHL REPLACING ==:PFX:== BY ==WS==.', ':PFX:'],
+      ['COPY CPYHL REPLACING ==:PFX:== BY ==WS==.', 'WS'],
       ['ADD 1 TO WS-CPT', null],
     ] as const) {
       await clickWord(app, 'MOVE :PFX:-CODE TO WS-LIB', 'WS-LIB');
@@ -230,7 +237,7 @@ test.describe('ruban et ligne d’état', () => {
     // Un clic sur un mot d'une différence sélectionne aussi la différence.
     await clickWord(app, 'ADD 1 TO WS-CPT', 'WS-CPT');
 
-    await expect(app.selection).toHaveText("Différence 2 / 3 — modification : ligne 24 de la base → ligne 24 de l'Après");
+    await expect(app.selection).toHaveText("Différence 2 / 3 — modification : ligne 25 de la base → ligne 25 de l'Après");
     await expect(occurrenceCount(app)).toHaveText('WS-CPT : 7 occurrences, dont 1 repliée');
     await expect(occurrenceCount(app)).toBeVisible();
     expect((await app.selection.boundingBox())!.height).toBe(height);

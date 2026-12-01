@@ -448,11 +448,11 @@ for (const { theme, name } of THEMES) {
         await audit('chevauchement sélectionné');
 
         // Les occurrences d'un mot cliqué, sur leur fond gris : chaque couleur qu'un clic allume (mot réservé,
-        // SQL, nom, paragraphe, marqueur, variable hôte), sur une ligne inchangée, une suppression, une
+        // SQL, nom, paragraphe, nom à marqueur, variable hôte), sur une ligne inchangée, une suppression, une
         // modification et un ajout. Un clic dans une différence la sélectionne : son voile est compté.
         for (const [line, word] of [
           ["05  ws-lib-m     pic x(20) value 'libelle m'.", 'pic'],
-          ['copy cpyerr replacing ==:PFX:== by ==ws-a==.', ':PFX:'],
+          ['01  :PFX:-zone-a.', ':PFX:'],
           ['copy cpyerr replacing ==:PFX:== by ==ws-d==.', 'cpyerr'],
           ['exec sql select a into :ws-a-u from t end-exec', 'select'],
           ['exec sql select a into :ws-a-u from t end-exec', 'ws-a-u'],

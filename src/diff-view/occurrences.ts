@@ -4,8 +4,8 @@
 // - un mot réservé COBOL, SQL ou CICS, ou un nom (donnée, paragraphe, section), marqueurs :XXXXXX: compris,
 //   est un mot ; sa clé est son texte en majuscules ;
 // - une variable hôte `:WS-X` est le nom `WS-X`, et une variable qualifiée `:WS-REC.WS-ID` deux noms ;
-// - un littéral, un commentaire, une directive, un pseudo-texte, une ponctuation, un niveau, un motif de
-//   `PIC` ou un nombre n'est jamais un mot.
+// - un littéral, un commentaire, une directive, un pseudo-texte (marqueur `==:PFX:==` compris), une
+//   ponctuation, un niveau, un motif de `PIC` ou un nombre n'est jamais un mot.
 // L'index des mots ne se construit qu'au premier clic, pour toute la source.
 //
 // Une sélection de texte cherche, elle, une sous-chaîne quelconque (TextIndex), et le double-clic choisit le
