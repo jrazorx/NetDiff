@@ -14,15 +14,21 @@
 // Une seule mise en évidence est active à la fois (highlight.ts) : celle du mot cliqué, ou celle qu'une
 // autre source lui confie par `highlight()`. Elle reste au défilement, à la navigation, à « Tout déplier »
 // et au passage d'une vue à l'autre ; un clic hors de tout mot ou Échap l'efface.
+//
+// Une sélection de texte dans une seule cellule de code, sur une ligne, de 2 à 200 caractères et pas faite
+// que de blancs, met en évidence, après un court délai, toutes les occurrences de son texte (spec, stories
+// 68 à 73). Elle remplace la mise en évidence du clic tant qu'elle est active : une sélection vide, ou qui
+// ne déclenche plus rien, rend la main à celle du clic, qui revient. Redessiner les lignes d'une mise en
+// évidence, ou passer d'une vue à l'autre, garde la sélection sur les mêmes caractères.
 
 import type { NetDiff } from '../engine';
 import './diff-view.css';
 import { displayItems, overlapPlaces, type DisplayItem, type ViewKind } from './display-items';
-import { characterAt, drawSearch, placeSearch, type PlacedOccurrences } from './highlight';
+import { characterAt, domPoint, drawSearch, placeSearch, textOffset, type PlacedOccurrences } from './highlight';
 import { applyIndentGuides, DEFAULT_INDENT_GUIDES, type IndentGuides } from './indent-guides';
 import type { Place } from './layout';
 import { step, type Screen } from './navigation';
-import { WordIndex, type Occurrence, type Search, type SideKind } from './occurrences';
+import { TextIndex, WordIndex, type Occurrence, type Search, type SideKind } from './occurrences';
 import { Ribbon, type OccurrenceLane } from './ribbon';
 import { shortcut, type Target } from './shortcuts';
 import { element, ROW_HEIGHT, type RenderedDiff } from './document';
@@ -74,7 +80,10 @@ export interface DiffView {
   setExpanded(expanded: boolean): void;
   /** Passe dans l'autre vue, en gardant la sélection, les zones dépliées, les bandeaux ouverts et la ligne en haut de l'écran. */
   setViewKind(viewKind: ViewKind): void;
-  /** Met en évidence les occurrences d'une recherche, à la place de la mise en évidence active ; null l'efface. */
+  /**
+   * Met en évidence les occurrences d'une recherche, à la place de la mise en évidence active ; null l'efface.
+   * Comme celle d'un clic, une sélection de texte la remplace tant qu'elle est active.
+   */
   highlight(search: Search | null): void;
   /**
    * Les occurrences de la mise en évidence active que compte la ligne d'état, dans l'ordre du document de la
@@ -93,6 +102,28 @@ const NOTHING: Selection = { difference: null, overlap: null };
 
 /** La place qu'occupe le losange d'un chevauchement dans le ruban : un carré de 5 px tourné de 45°. */
 const DIAMOND_SIZE = 7;
+
+/** Le court délai après lequel une sélection de texte met ses occurrences en évidence, en millisecondes, comme dans VS Code. */
+const SELECTION_DELAY = 300;
+
+/** Les bornes, en caractères, d'une sélection qui déclenche la recherche de son texte. */
+const SELECTION_LENGTH = { min: 2, max: 200 };
+
+/** La ligne que montre une cellule de code : son côté, et son rang. */
+interface ShownLine {
+  readonly side: SideKind;
+  readonly line: number;
+}
+
+/**
+ * Un bout de la sélection de texte, dans une cellule de code : la cellule, la ligne qu'elle montre (null pour
+ * une ligne de bandeau), et le rang du bout dans son texte.
+ */
+interface CellPoint {
+  readonly cell: Element;
+  readonly line: ShownLine | null;
+  readonly offset: number;
+}
 
 const RENDERERS: Record<ViewKind, (netDiff: NetDiff, items: readonly DisplayItem[], names: SideNames) => RenderedDiff> = {
   'side-by-side': renderSideBySide,
@@ -148,12 +179,22 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
   let selection = NOTHING;
   /** La hauteur de la piste de l'ascenseur : celle de la zone visible. */
   let track = 0;
-  /** La mise en évidence active, et ses occurrences comptées, à leur place dans la vue affichée. */
+  /** La mise en évidence affichée, et ses occurrences comptées, à leur place dans la vue affichée. */
   let shown: { readonly search: Search; readonly placed: PlacedOccurrences } | null = null;
-  /** La clé du mot cliqué dont les occurrences sont en évidence. */
+  /** La mise en évidence du clic, ou celle confiée par `highlight()`. */
+  let clicked: Search | null = null;
+  /** La clé du mot cliqué dont les occurrences sont celles du clic. */
   let shownWord: string | null = null;
+  /** La mise en évidence de la sélection de texte active, qui remplace celle du clic. */
+  let selected: Search | null = null;
+  /** Le texte de la dernière sélection examinée ; null pour une sélection vide ou qui ne déclenche rien. */
+  let examined: string | null = null;
+  /** L'attente du court délai d'une sélection. */
+  let selectionTimer: ReturnType<typeof setTimeout> | undefined;
   /** L'index des mots de la source, construit au premier clic sur un mot. */
   let words: WordIndex | null = null;
+  /** Le texte affiché de la source, préparé à la première sélection. */
+  let texts: TextIndex | null = null;
   /** Ce que la ligne d'état dit de la mise en évidence, tel que transmis la dernière fois. */
   let reported = '';
 
@@ -235,7 +276,11 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     if (command === 'deselect' && selection.difference === null && selection.overlap === null && !shown) return;
     event.preventDefault();
     if (command === 'deselect') {
-      // D'une seule pression : la différence et la mise en évidence.
+      // D'une seule pression : la différence et la mise en évidence, et la sélection de texte qui l'allume ou
+      // allait l'allumer.
+      clearTimeout(selectionTimer);
+      if (selectionText() !== null) document.getSelection()!.removeAllRanges();
+      examined = null;
       view.select(null);
       view.highlight(null);
     } else {
@@ -290,12 +335,103 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
   };
 
   /** La ligne que montre une cellule de code : son côté et son rang ; null pour une ligne de bandeau ou de remplissage. */
-  const lineOf = (cell: Element): { side: SideKind; line: number } | null => {
+  const lineOf = (cell: Element): ShownLine | null => {
     for (const side of ['base', 'after'] as const) {
       const line = sides[side].cells.indexOf(cell);
       if (line >= 0) return { side, line };
     }
     return null;
+  };
+
+  /** La cellule qui montre une ligne : en vue unifiée, une ligne inchangée de la base est montrée par celle de l'Après. */
+  const cellOf = ({ side, line }: ShownLine): Element | undefined => {
+    const cell = sides[side].cells[line];
+    if (cell || side === 'after') return cell;
+    for (const item of items) {
+      if (item.kind === 'unchanged' && item.base <= line && line < item.base + item.length) {
+        return sides.after.cells[item.after + line - item.base];
+      }
+    }
+    return undefined;
+  };
+
+  /** La cellule de code de ce diff qui contient un nœud, ou null. */
+  const cellAround = (node: Node | null): Element | null => {
+    const cell = (node instanceof Element ? node : (node?.parentElement ?? null))?.closest('.code') ?? null;
+    return cell && scroller.contains(cell) ? cell : null;
+  };
+
+  /** Le bout de la sélection placé au point (`node`, `offset`) du DOM, s'il est dans une cellule de code. */
+  const cellPoint = (node: Node | null, offset: number): CellPoint | null => {
+    const cell = cellAround(node);
+    return cell && { cell, line: lineOf(cell), offset: textOffset(cell, node!, offset) };
+  };
+
+  /**
+   * Fait `change`, qui redessine des cellules de code ou tout le document, sans perdre la sélection de texte
+   * qui y a un bout : elle se repose sur les mêmes caractères de la même ligne, dans la vue affichée.
+   */
+  const keepSelection = (change: () => void) => {
+    const selection = document.getSelection();
+    if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return change();
+    const { anchorNode, anchorOffset, focusNode, focusOffset } = selection;
+    const anchor = cellPoint(anchorNode, anchorOffset);
+    const focus = cellPoint(focusNode, focusOffset);
+    if (!anchor && !focus) return change();
+    change();
+    const back = (point: CellPoint | null, node: Node, offset: number): [Node, number] | null => {
+      if (!point) return node.isConnected ? [node, offset] : null;
+      const cell = point.line ? cellOf(point.line) : point.cell.isConnected ? point.cell : undefined;
+      return cell ? domPoint(cell, point.offset) : null;
+    };
+    const start = back(anchor, anchorNode!, anchorOffset);
+    const end = back(focus, focusNode!, focusOffset);
+    if (start && end) selection.setBaseAndExtent(...start, ...end);
+  };
+
+  /** Affiche une mise en évidence à la place de celle qui l'est, ou plus rien (null). */
+  const show = (search: Search | null) => {
+    keepSelection(() => {
+      if (shown) drawSearch(sides, shown.search, false);
+      shown = search && { search, placed: placeSearch(items, search) };
+      if (shown) drawSearch(sides, shown.search, true);
+    });
+    ribbon.setOccurrences(lane());
+    report();
+  };
+
+  /**
+   * Le texte de la sélection, s'il déclenche une recherche : dans une seule cellule de code, de 2 à 200
+   * caractères, pas fait que de blancs ; null sinon.
+   */
+  const selectionText = (): string | null => {
+    const selection = document.getSelection();
+    if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
+    const range = selection.getRangeAt(0);
+    if (!cellAround(range.commonAncestorContainer)) return null;
+    const text = range.toString();
+    const length = Array.from(text).length;
+    return length >= SELECTION_LENGTH.min && length <= SELECTION_LENGTH.max && /\S/.test(text) ? text : null;
+  };
+
+  /** Met en évidence le texte sélectionné, ou rend la main à la mise en évidence du clic si la sélection ne déclenche rien. */
+  const examineSelection = () => {
+    const text = selectionText();
+    if (text === examined) return;
+    examined = text;
+    if (text === null) {
+      if (!selected) return;
+      selected = null;
+      return show(clicked);
+    }
+    texts ??= new TextIndex(netDiff.reconstructedBase, netDiff.after);
+    selected = texts.search(text);
+    show(selected);
+  };
+
+  const onSelectionChange = () => {
+    clearTimeout(selectionTimer);
+    selectionTimer = setTimeout(examineSelection, SELECTION_DELAY);
   };
 
   /**
@@ -307,19 +443,28 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     const cell = (event.target as Element).closest('.code');
     const shownLine = cell && lineOf(cell);
     const character = shownLine && characterAt(cell!, event.clientX, event.clientY);
-    words ??= new WordIndex(
-      { lines: netDiff.reconstructedBase, tokens: netDiff.tokens.reconstructedBase },
-      { lines: netDiff.after, tokens: netDiff.tokens.after },
-    );
     const word =
       shownLine && character !== null
-        ? words.wordAt(shownLine.side, shownLine.line, firstShown(sides[shownLine.side].tokens, shownLine.line) + character)
+        ? wordIndex().wordAt(shownLine.side, shownLine.line, firstShown(sides[shownLine.side].tokens, shownLine.line) + character)
         : null;
     if (!word) return view.highlight(null);
-    if (word.key === shownWord) return;
-    view.highlight(words.search(word.key));
-    shownWord = word.key;
+    if (word.key !== shownWord) {
+      view.highlight(wordIndex().search(word.key));
+      shownWord = word.key;
+    } else if (selected) {
+      // Le clic a vidé la sélection : le mot cliqué reprend la main.
+      selected = null;
+      show(clicked);
+    }
   };
+
+  /** L'index des mots de la source, construit au premier besoin. */
+  const wordIndex = () =>
+    (words ??= new WordIndex(
+      { lines: netDiff.reconstructedBase, tokens: netDiff.tokens.reconstructedBase },
+      { lines: netDiff.after, tokens: netDiff.tokens.after },
+    ));
+
 
   // Un seul recalage pour tous les replis d'une même action (« Tout déplier »), avant la peinture suivante.
   let placing = false;
@@ -404,12 +549,10 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
       return shown?.placed.occurrences ?? [];
     },
     highlight(search) {
-      if (shown) drawSearch(sides, shown.search, false);
-      shown = search && { search, placed: placeSearch(items, search) };
+      clicked = search;
       shownWord = null;
-      if (shown) drawSearch(sides, shown.search, true);
-      ribbon.setOccurrences(lane());
-      report();
+      selected = null;
+      show(search);
     },
     revealOccurrence(index) {
       const place = shown?.placed.places[index];
@@ -426,15 +569,17 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
       viewKind = next;
       hover(null);
       hoverWord(null);
-      ({ root, differences, folds, banners, overlaps, layout, sides, items, places } = render(netDiff, viewKind, names));
-      indexElements();
-      scroller.replaceChildren(root);
-      unfolded.forEach((isUnfolded, index) => isUnfolded && setFolded(index, false));
-      open.forEach((isOpened, index) => isOpened && setOpen(index, true));
+      keepSelection(() => {
+        ({ root, differences, folds, banners, overlaps, layout, sides, items, places } = render(netDiff, viewKind, names));
+        indexElements();
+        scroller.replaceChildren(root);
+        unfolded.forEach((isUnfolded, index) => isUnfolded && setFolded(index, false));
+        open.forEach((isOpened, index) => isOpened && setOpen(index, true));
+        if (shown) drawSearch(sides, shown.search, true);
+      });
       if (selection.difference !== null) markDifference(selection.difference, true);
       if (selection.overlap !== null) markOverlap(selection.overlap, true);
       if (shown) {
-        drawSearch(sides, shown.search, true);
         shown = { search: shown.search, placed: placeSearch(items, shown.search) };
         ribbon.setOccurrences(lane());
       }
@@ -446,6 +591,8 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     },
     destroy() {
       document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('selectionchange', onSelectionChange);
+      clearTimeout(selectionTimer);
       resize.disconnect();
       frame.remove();
     },
@@ -515,6 +662,8 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
   });
   resize.observe(scroller);
   document.addEventListener('keydown', onKeyDown);
+  // Sans ligne d'état pour la dire, une sélection ne met rien en évidence (diff d'un écart tiers).
+  if (options.onHighlight) document.addEventListener('selectionchange', onSelectionChange);
 
   if (options.expanded) view.setExpanded(true);
   container.replaceChildren(frame);
