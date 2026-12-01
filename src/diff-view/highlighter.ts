@@ -23,7 +23,7 @@ import { ROW_HEIGHT, type Side } from './document';
 import { countedRank, drawSearch, placeSearch, type PlacedOccurrences } from './highlight';
 import type { Layout } from './layout';
 import { step, type Screen } from './navigation';
-import { TextIndex, WordIndex, wordAround, type Occurrence, type Search, type SideKind } from './occurrences';
+import { TextIndex, WordIndex, wordAround, type Occurrence, type Search, type SideKind, type Word } from './occurrences';
 import type { OccurrenceLane, Ribbon } from './ribbon';
 import { occurrenceMarkerTitle, type HighlightSummary, type SideNames } from './texts';
 
@@ -32,6 +32,19 @@ const SELECTION_DELAY = 300;
 
 /** Les bornes, en caractères, d'une sélection qui déclenche la recherche de son texte. */
 const SELECTION_LENGTH = { min: 2, max: 200 };
+
+/** Le caractère d'une cellule de code sous la souris, au clic ou au double-clic. */
+interface PointedCharacter {
+  readonly cell: Element;
+  /** La ligne que montre la cellule ; null pour une ligne de bandeau. */
+  readonly line: CellLine | null;
+  /** Le rang du caractère dans le texte de la cellule. */
+  readonly character: number;
+  /** Le rang, dans la ligne, du premier caractère de la cellule : celui de la colonne 7. */
+  readonly first: number;
+  /** Le mot d'un clic qui contient le caractère, rangé dans la ligne ; null hors des mots et dans un bandeau. */
+  readonly word: Word | null;
+}
 
 /** Ce que la mise en évidence lit du document de la vue affichée, qui change au passage d'une vue à l'autre. */
 export interface DisplayedDocument {
@@ -167,11 +180,8 @@ export class Highlighter {
    */
   click(event: MouseEvent): void {
     if (document.getSelection()?.isCollapsed === false) return;
-    const cell = (event.target as Element).closest('.code');
-    const cellLine = cell && this.#host.cells.lineOf(cell);
-    const character = cellLine && characterAt(cell!, event.clientX, event.clientY);
-    const word =
-      cellLine && character !== null ? this.#wordIndex().wordAt(cellLine.side, cellLine.line, this.#firstVisible(cellLine) + character) : null;
+    const pointed = this.#pointedCharacter(event);
+    const word = pointed?.word;
     if (!word) return this.highlight(null);
     if (word.key !== this.#clickedKey) {
       this.highlight(this.#wordIndex().search(word.key));
@@ -181,7 +191,7 @@ export class Highlighter {
       this.#selected = null;
       this.#show(this.#clicked);
     }
-    const { side, line } = cellLine!;
+    const { side, line } = pointed.line!;
     const { search, placed } = this.#active!;
     this.#current = countedRank(this.#host.document().items, search, placed, { side, line, start: word.start, end: word.end });
     // La ligne d'état redonne le compte, jusqu'au prochain F7.
@@ -196,12 +206,9 @@ export class Highlighter {
    * tirets autour du caractère double-cliqué.
    */
   doubleClick(event: MouseEvent): void {
-    const cell = this.#host.cells.around(event.target as Node);
-    const character = cell && characterAt(cell, event.clientX, event.clientY);
-    if (!cell || character === null) return;
-    const cellLine = this.#host.cells.lineOf(cell);
-    const first = cellLine ? this.#firstVisible(cellLine) : 0;
-    const word = cellLine && this.#wordIndex().wordAt(cellLine.side, cellLine.line, first + character);
+    const pointed = this.#pointedCharacter(event);
+    if (!pointed) return;
+    const { cell, character, first, word } = pointed;
     const range = word ? { start: word.start - first, end: word.end - first } : wordAround(cell.textContent ?? '', character);
     if (range) document.getSelection()?.setBaseAndExtent(...domPoint(cell, range.start), ...domPoint(cell, range.end));
   }
@@ -321,6 +328,20 @@ export class Highlighter {
     const at = this.#firstVisible(start.line) + start.offset;
     const occurrence = active.search[side].find((other) => other.line === line && other.start <= at && at < other.end);
     return occurrence ? countedRank(this.#host.document().items, active.search, active.placed, occurrence) : null;
+  }
+
+  /**
+   * Le caractère d'une cellule de code sous la souris, et le mot d'un clic qui le contient ; null hors des
+   * caractères d'une cellule (un blanc après la fin de la ligne, la marge).
+   */
+  #pointedCharacter(event: MouseEvent): PointedCharacter | null {
+    const cell = this.#host.cells.around(event.target as Node);
+    const character = cell && characterAt(cell, event.clientX, event.clientY);
+    if (!cell || character === null) return null;
+    const line = this.#host.cells.lineOf(cell);
+    const first = line ? this.#firstVisible(line) : 0;
+    const word = line && this.#wordIndex().wordAt(line.side, line.line, first + character);
+    return { cell, line, character, first, word };
   }
 
   /** Le rang, dans sa ligne, du premier caractère affiché d'une ligne d'un côté : celui de sa colonne 7. */
