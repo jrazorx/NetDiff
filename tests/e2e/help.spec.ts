@@ -97,6 +97,18 @@ test('l’aide rappelle la confidentialité : rien ne quitte le navigateur, rien
   await expect(help).toContainText("rien n'est conservé");
 });
 
+test('l’aide décrit les guides d’indentation : où ils se dessinent, et sur quelles lignes', async ({ app, page }) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help.getByRole('heading', { name: "Guides d'indentation" })).toBeVisible();
+  await expect(help).toContainText('tous les 3 caractères à partir de la Colonne B (colonnes 12, 15, 18…)');
+  await expect(help).toContainText('dans les blancs en tête de ligne');
+  await expect(help).toContainText('la colonne 7 ne compte pas');
+  await expect(help).toContainText("Une ligne blanche prend l'indentation de la plus indentée de ses voisines");
+});
+
 test('l’aide emploie le vocabulaire du glossaire, jamais les mots qu’il écarte', async ({ app, page }) => {
   await app.open();
 

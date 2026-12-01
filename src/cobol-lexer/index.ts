@@ -6,6 +6,7 @@
 //   fonction au lieu de les allouer) ;
 // - `lexSource(lignes)` : les jetons de toute une source, avec les règles qui portent sur la source
 //   entière (`WITH DEBUGGING MODE`, `DECIMAL-POINT IS COMMA`), en tableaux typés ; `lineTokens` les relit ;
+//   `lexSource(lignes, { debuggingMode: true })` lit ses lignes `D` comme du code, clause ou non ;
 // - `isReservedKind(catégorie)` : vrai pour les mots réservés, que l'appariement ignore.
 //
 // Les blocs `EXEC SQL` et `EXEC CICS` suivent les règles de leur langage : mots SQL de Db2 13, variables
@@ -22,5 +23,5 @@ export {
   type Quote,
   type TokenSink,
 } from './lexer';
-export { lexSource } from './source';
+export { lexSource, type SourceOptions } from './source';
 export { isReservedKind, lineTokens, TOKEN_KINDS, type SourceTokens, type Token, type TokenKind } from './tokens';
