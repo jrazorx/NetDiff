@@ -186,6 +186,19 @@ test('l’aide décrit la mise en évidence au clic : ce qui est un mot, le ruba
   await expect(help).toContainText("un clic hors de tout mot ou Échap l'efface");
 });
 
+test('l’aide décrit la mise en évidence d’une sélection et le double-clic', async ({ app, page }) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help).toContainText('Sélectionner du texte dans une ligne du code allume aussi, après un court délai, toutes ses occurrences');
+  await expect(help).toContainText("même à l'intérieur d'un mot plus long, d'un littéral ou d'un commentaire");
+  await expect(help).toContainText('tenir sur une ligne, compter de 2 à 200 caractères et ne pas être faite que de blancs');
+  await expect(help).toContainText('« « appel » : 5 occurrences »');
+  await expect(help).toContainText('Tant qu\'elle est active, elle remplace la mise en évidence du mot cliqué');
+  await expect(help).toContainText('Un double-clic sélectionne le mot COBOL entier, tirets et marqueurs :XXXXXX: compris');
+});
+
 test('l’aide décrit F7 et ⇧F7 : d’une occurrence à l’autre, le bouclage, « 4 sur 12 », et quand ils ne font rien', async ({ app, page }) => {
   await app.open();
 
