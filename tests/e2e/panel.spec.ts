@@ -33,14 +33,18 @@ test('deux colonnes, sans en-tête pleine largeur : le haut du panneau à gauche
   expect(banner.y).toBe(0);
   expect(Math.abs(banner.width - 280)).toBeLessThanOrEqual(10);
 
-  // La colonne du diff, à droite du panneau, commence en haut de la fenêtre par sa barre d'outils.
+  // La colonne du diff, à droite du panneau, commence en haut de la fenêtre par sa barre d'outils. Celle-ci
+  // passe à la ligne si la colonne est trop étroite pour elle, ce qui dépend des polices : on la mesure
+  // entière, de sa première commande à sa navigation.
   const diff = (await app.diff.boundingBox())!;
   expect(diff.x).toBeGreaterThanOrEqual(banner.x + banner.width);
-  const toolbar = (await app.sideBySide.boundingBox())!;
-  expect(toolbar.y).toBeLessThan(12);
+  const controls = [app.sideBySide, app.unified, app.expandAll, app.ignoreWhitespace, app.ignoreCase, app.copyUnified, app.differenceNavigation];
+  const toolbar = await Promise.all(controls.map(async (control) => (await control.boundingBox())!));
+  expect(Math.min(...toolbar.map(({ y }) => y))).toBeLessThan(12);
+  const toolbarBottom = Math.max(...toolbar.map(({ y, height }) => y + height));
   // Sous la barre d'outils, seulement la ligne d'état et le titre des colonnes (20 px chacun), puis le diff.
   const view = (await app.ribbon.boundingBox())!;
-  expect(view.y - (toolbar.y + toolbar.height)).toBeLessThanOrEqual(52);
+  expect(view.y - toolbarBottom).toBeLessThanOrEqual(52);
   // Le diff occupe la hauteur de la fenêtre.
   expect(view.y + view.height).toBeGreaterThan(page.viewportSize()!.height - 24);
 });

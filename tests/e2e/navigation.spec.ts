@@ -413,11 +413,17 @@ test.describe('barre d’outils du diff', () => {
       // Les deux boutons de vue sont accolés : leurs bordures se recouvrent d'un pixel.
       if (index > 0) expect(box.x, `commande ${index + 1} à droite de la précédente`).toBeGreaterThanOrEqual(boxes[index - 1]!.x + boxes[index - 1]!.width - 1);
     }
-    // La navigation finit au bord droit de la colonne du diff ; la place libre la sépare de la copie.
+    // Les commandes de gauche se suivent depuis le bord gauche de la colonne du diff, la navigation finit à son
+    // bord droit, et la place libre les sépare : bien plus que l'espace entre deux commandes de gauche. Rien
+    // ici ne dépend de la largeur des polices, tant que la barre tient dans cette fenêtre large.
     const diff = (await app.diff.boundingBox())!;
+    const right = ({ x, width }: { x: number; width: number }) => x + width;
+    const left = boxes.slice(0, 6);
+    const spacing = Math.max(...left.slice(1).map((box, index) => box.x - right(left[index]!)));
     const [copy, differences, overlaps] = boxes.slice(5);
-    expect(Math.abs(overlaps!.x + overlaps!.width - (diff.x + diff.width))).toBeLessThanOrEqual(1);
-    expect(differences!.x - (copy!.x + copy!.width)).toBeGreaterThan(100);
+    expect(Math.abs(left[0]!.x - diff.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(right(overlaps!) - right(diff))).toBeLessThanOrEqual(1);
+    expect(differences!.x - right(copy!)).toBeGreaterThan(2 * spacing);
   });
 
   test('dans une fenêtre étroite, elle passe à la ligne sans sortir de la colonne du diff', async ({ app, page }) => {
