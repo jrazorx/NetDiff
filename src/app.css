@@ -43,6 +43,12 @@
   --word-added-hover: #2b7e4b;
   --word-text: #fff;
   --word-ring: rgba(255, 255, 255, 0.85);
+  /* Les occurrences d'une mise en évidence : un fond gris discret, où chaque couleur de mot tient 4,5:1,
+     voile de la sélection compris ; dans un mot changé, un trait en bas (--occurrence-edge). Leurs
+     repères gris sur le ruban (--occurrence-marker, 3:1 sur --panel-2). */
+  --occurrence-bg: #33383f;
+  --occurrence-edge: #c3cad6;
+  --occurrence-marker: #8a93a3;
   --filler-a: #1c1f25;
   --filler-b: #23272e;
   --guide: rgba(255, 255, 255, 0.07);
@@ -116,6 +122,9 @@
   --word-removed-hover: #fde0e0;
   --word-added-hover: #c6efd1;
   --word-ring: rgba(0, 0, 0, 0.6);
+  --occurrence-bg: #dcdfe5;
+  --occurrence-edge: #4a5263;
+  --occurrence-marker: #6b7280;
   --filler-a: #f4f5f7;
   --filler-b: #e9ebef;
   --guide: rgba(0, 0, 0, 0.07);

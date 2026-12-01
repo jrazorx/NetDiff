@@ -10,21 +10,37 @@
 //
 // La sélection est une différence, un chevauchement, ou les deux : sélectionner un chevauchement situé
 // dans une différence sélectionne aussi la différence (spec, story 63).
+//
+// Une seule mise en évidence est active à la fois (highlight.ts) : celle du mot cliqué, ou celle qu'une
+// autre source lui confie par `highlight()`. Elle reste au défilement, à la navigation, à « Tout déplier »
+// et au passage d'une vue à l'autre ; un clic hors de tout mot ou Échap l'efface.
 
 import type { NetDiff } from '../engine';
 import './diff-view.css';
 import { displayItems, overlapPlaces, type DisplayItem, type ViewKind } from './display-items';
+import { characterAt, drawSearch, placeSearch, type PlacedOccurrences } from './highlight';
 import type { Place } from './layout';
 import { step, type Screen } from './navigation';
-import { Ribbon } from './ribbon';
+import { WordIndex, type Occurrence, type Search, type SideKind } from './occurrences';
+import { Ribbon, type OccurrenceLane } from './ribbon';
 import { shortcut, type Target } from './shortcuts';
 import { element, ROW_HEIGHT, type RenderedDiff } from './document';
 import { renderSideBySide } from './side-by-side';
-import { markerTitle, NET_DIFF_SIDE_NAMES, overlapMarkerTitle, type Selection, type SideNames } from './texts';
+import { firstShown } from './syntax';
+import {
+  markerTitle,
+  NET_DIFF_SIDE_NAMES,
+  occurrenceMarkerTitle,
+  overlapMarkerTitle,
+  type HighlightSummary,
+  type Selection,
+  type SideNames,
+} from './texts';
 import { renderUnified } from './unified';
 
 export type { ViewKind } from './display-items';
-export type { Selection, SideNames } from './texts';
+export type { Occurrence, Search } from './occurrences';
+export type { HighlightSummary, Selection, SideNames } from './texts';
 
 export interface DiffViewOptions {
   /** La vue affichée : côte à côte par défaut. */
@@ -37,6 +53,11 @@ export interface DiffViewOptions {
   readonly onNotice?: (message: string) => void;
   /** Le nom des deux côtés dans les textes : la base et l'Après du diff net par défaut. */
   readonly sideNames?: SideNames;
+  /**
+   * Appelé à chaque changement de la mise en évidence ou de son compte, avec ce qu'en dit la ligne d'état
+   * (null : plus rien). Sans lui, un clic sur un mot ne met rien en évidence (diff d'un écart tiers).
+   */
+  readonly onHighlight?: (summary: HighlightSummary | null) => void;
 }
 
 export interface DiffView {
@@ -49,6 +70,15 @@ export interface DiffView {
   setExpanded(expanded: boolean): void;
   /** Passe dans l'autre vue, en gardant la sélection, les zones dépliées, les bandeaux ouverts et la ligne en haut de l'écran. */
   setViewKind(viewKind: ViewKind): void;
+  /** Met en évidence les occurrences d'une recherche, à la place de la mise en évidence active ; null l'efface. */
+  highlight(search: Search | null): void;
+  /**
+   * Les occurrences de la mise en évidence active que compte la ligne d'état, dans l'ordre du document de la
+   * vue affichée : une ligne inchangée y compte une fois. Vide sans mise en évidence.
+   */
+  readonly occurrences: readonly Occurrence[];
+  /** Amène au milieu de l'écran l'occurrence de rang `index` de `occurrences`, en dépliant au besoin sa zone repliée. */
+  revealOccurrence(index: number): void;
   destroy(): void;
 }
 
@@ -63,16 +93,20 @@ const RENDERERS: Record<ViewKind, (netDiff: NetDiff, items: readonly DisplayItem
   unified: renderUnified,
 };
 
-/** Le document d'une vue, et la place de chaque chevauchement dans ses éléments. */
-function render(netDiff: NetDiff, viewKind: ViewKind, names: SideNames): RenderedDiff & { readonly places: readonly Place[] } {
+/** Le document d'une vue, ses éléments affichés, et la place de chaque chevauchement dans ces éléments. */
+function render(
+  netDiff: NetDiff,
+  viewKind: ViewKind,
+  names: SideNames,
+): RenderedDiff & { readonly items: readonly DisplayItem[]; readonly places: readonly Place[] } {
   const items = displayItems(netDiff, viewKind);
-  return { ...RENDERERS[viewKind](netDiff, items, names), places: overlapPlaces(netDiff, items) };
+  return { ...RENDERERS[viewKind](netDiff, items, names), items, places: overlapPlaces(netDiff, items) };
 }
 
 export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options: DiffViewOptions = {}): DiffView {
   let viewKind = options.viewKind ?? 'side-by-side';
   const names = options.sideNames ?? NET_DIFF_SIDE_NAMES;
-  let { root, differences, folds, banners, overlaps, layout, places } = render(netDiff, viewKind, names);
+  let { root, differences, folds, banners, overlaps, layout, sides, items, places } = render(netDiff, viewKind, names);
   const scroller = element('div', 'diff-scroller');
   scroller.append(root);
   // Les repères des différences, puis les losanges des chevauchements.
@@ -84,6 +118,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     ],
     (index) => (index < differenceCount ? pick(index) : pickOverlap(index - differenceCount)),
     (fraction) => jump(fraction),
+    (index) => view.revealOccurrence(index),
   );
   const frame = element('div', 'diff-view');
   frame.append(scroller, ribbon.element);
@@ -91,8 +126,12 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
   let foldOf = new Map<Element, number>();
   let bannerOf = new Map<Element, number>();
   let overlapOf = new Map<Element, number>();
+  /** Le rang, parmi les zones repliables, de chaque élément affiché qui en est une. */
+  let foldOfItem = new Map<number, number>();
   const indexElements = () => {
     rankOf = new Map(differences.map((element, rank) => [element, rank]));
+    foldOfItem = new Map();
+    items.forEach((item, index) => item.kind === 'unchanged' && item.folded && foldOfItem.set(index, foldOfItem.size));
     foldOf = new Map(folds.flatMap((fold, index) => [[fold.bar, index] as const, [fold.body, index] as const]));
     bannerOf = new Map(banners.flatMap((banner, index) => [[banner.bar, index] as const, [banner.body, index] as const]));
     overlapOf = new Map(overlaps.flatMap(({ markers }, index) => markers.map((marker) => [marker, index] as const)));
@@ -101,6 +140,14 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
   let selection = NOTHING;
   /** La hauteur de la piste de l'ascenseur : celle de la zone visible. */
   let track = 0;
+  /** La mise en évidence active, et ses occurrences comptées, à leur place dans la vue affichée. */
+  let shown: { readonly search: Search; readonly placed: PlacedOccurrences } | null = null;
+  /** La clé du mot cliqué dont les occurrences sont en évidence. */
+  let shownWord: string | null = null;
+  /** L'index des mots de la source, construit au premier clic sur un mot. */
+  let words: WordIndex | null = null;
+  /** Ce que la ligne d'état dit de la mise en évidence, tel que transmis la dernière fois. */
+  let reported = '';
 
   /** La rangée d'un chevauchement : celle de sa première ligne, ou de la barre de son bandeau. */
   const overlapRow = (index: number) => layout.rowOf(places[index]!);
@@ -177,10 +224,15 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     const command = shortcut(event);
     if (!command || !inFront()) return;
     // Rien de sélectionné : Échap garde son effet ordinaire, fermer la fenêtre où est le diff par exemple.
-    if (command === 'deselect' && selection.difference === null && selection.overlap === null) return;
+    if (command === 'deselect' && selection.difference === null && selection.overlap === null && !shown) return;
     event.preventDefault();
-    if (command === 'deselect') view.select(null);
-    else go(command.target, command.direction);
+    if (command === 'deselect') {
+      // D'une seule pression : la différence et la mise en évidence.
+      view.select(null);
+      view.highlight(null);
+    } else {
+      go(command.target, command.direction);
+    }
   };
 
   /** Le diff est au premier plan, et non derrière une fenêtre modale qui ne le contient pas. */
@@ -192,13 +244,74 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
   // de milliers d'éléments) à chaque touche, comme le ferait querySelector.
   const dialogs = document.getElementsByTagName('dialog');
 
-  /** Recale le ruban sur ce qui est affiché. */
-  const placeMarkers = () =>
+  /** Recale le ruban sur ce qui est affiché, et le compte des occurrences repliées. */
+  const placeMarkers = () => {
     ribbon.place(track, layout.totalRows * ROW_HEIGHT, (index) =>
       index < differenceCount
         ? { top: layout.top(index) * ROW_HEIGHT, height: layout.rows(index) * ROW_HEIGHT }
         : { top: overlapRow(index - differenceCount) * ROW_HEIGHT, height: ROW_HEIGHT },
     );
+    report();
+  };
+
+  /** La voie des occurrences de la mise en évidence active, sur le ruban. */
+  const lane = (): OccurrenceLane | null => {
+    if (!shown) return null;
+    const { search, placed } = shown;
+    const total = placed.places.length;
+    return {
+      count: total,
+      height: ROW_HEIGHT,
+      top: (index) => layout.rowOf(placed.places[index]!) * ROW_HEIGHT,
+      title: (first, last) => occurrenceMarkerTitle(search.label, first, last, total, placed.occurrences[first]!, names),
+    };
+  };
+
+  /** Transmet ce que la ligne d'état dit de la mise en évidence, s'il a changé. */
+  const report = () => {
+    if (!options.onHighlight) return;
+    const summary: HighlightSummary | null = shown && {
+      label: shown.search.label,
+      count: shown.placed.places.length,
+      folded: shown.placed.places.reduce((folded, place) => folded + (layout.isCollapsed(place.item) ? 1 : 0), 0),
+    };
+    const key = summary ? `${summary.label}\n${summary.count}\n${summary.folded}` : '';
+    if (key === reported) return;
+    reported = key;
+    options.onHighlight(summary);
+  };
+
+  /** La ligne que montre une cellule de code : son côté et son rang ; null pour une ligne de bandeau ou de remplissage. */
+  const lineOf = (cell: Element): { side: SideKind; line: number } | null => {
+    for (const side of ['base', 'after'] as const) {
+      const line = sides[side].cells.indexOf(cell);
+      if (line >= 0) return { side, line };
+    }
+    return null;
+  };
+
+  /**
+   * Met en évidence les occurrences du mot cliqué, ou efface la mise en évidence si le clic ne tombe sur
+   * aucun mot. Une sélection de texte faite à la souris n'est pas un clic sur un mot.
+   */
+  const clickWord = (event: MouseEvent) => {
+    if (document.getSelection()?.isCollapsed === false) return;
+    const cell = (event.target as Element).closest('.code');
+    const shownLine = cell && lineOf(cell);
+    const character = shownLine && characterAt(cell!, event.clientX, event.clientY);
+    words ??= new WordIndex(
+      { lines: netDiff.reconstructedBase, tokens: netDiff.tokens.reconstructedBase },
+      { lines: netDiff.after, tokens: netDiff.tokens.after },
+    );
+    const word =
+      shownLine && character !== null
+        ? words.wordAt(shownLine.side, shownLine.line, firstShown(sides[shownLine.side].tokens, shownLine.line) + character)
+        : null;
+    if (!word) return view.highlight(null);
+    if (word.key === shownWord) return;
+    view.highlight(words.search(word.key));
+    shownWord = word.key;
+  };
 
   // Un seul recalage pour tous les replis d'une même action (« Tout déplier »), avant la peinture suivante.
   let placing = false;
@@ -279,6 +392,23 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     setExpanded(expanded) {
       folds.forEach((_, index) => setFolded(index, !expanded));
     },
+    get occurrences() {
+      return shown?.placed.occurrences ?? [];
+    },
+    highlight(search) {
+      if (shown) drawSearch(sides, shown.search, false);
+      shown = search && { search, placed: placeSearch(items, search) };
+      shownWord = null;
+      if (shown) drawSearch(sides, shown.search, true);
+      ribbon.setOccurrences(lane());
+      report();
+    },
+    revealOccurrence(index) {
+      const place = shown?.placed.places[index];
+      if (!place) return;
+      if (layout.isCollapsed(place.item)) setFolded(foldOfItem.get(place.item)!, false);
+      scroller.scrollTop = (layout.rowOf(place) + 0.5) * ROW_HEIGHT - track / 2;
+    },
     setViewKind(next) {
       if (next === viewKind) return;
       // Les zones inchangées et les bandeaux sont les mêmes dans les deux vues : seules les différences changent de hauteur.
@@ -288,13 +418,18 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
       viewKind = next;
       hover(null);
       hoverWord(null);
-      ({ root, differences, folds, banners, overlaps, layout, places } = render(netDiff, viewKind, names));
+      ({ root, differences, folds, banners, overlaps, layout, sides, items, places } = render(netDiff, viewKind, names));
       indexElements();
       scroller.replaceChildren(root);
       unfolded.forEach((isUnfolded, index) => isUnfolded && setFolded(index, false));
       open.forEach((isOpened, index) => isOpened && setOpen(index, true));
       if (selection.difference !== null) markDifference(selection.difference, true);
       if (selection.overlap !== null) markOverlap(selection.overlap, true);
+      if (shown) {
+        drawSearch(sides, shown.search, true);
+        shown = { search: shown.search, placed: placeSearch(items, shown.search) };
+        ribbon.setOccurrences(lane());
+      }
       scroller.scrollTop = layout.rowOf(top) * ROW_HEIGHT;
       placeMarkers();
     },
@@ -350,6 +485,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     }
     const marker = target.closest('.diff-overlap-marker');
     if (marker) return view.selectOverlap(overlapOf.get(marker)!);
+    if (options.onHighlight) clickWord(event);
     const difference = target.closest('.diff-difference');
     if (difference) view.select(rankOf.get(difference)!);
   });

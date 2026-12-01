@@ -7,7 +7,8 @@
 // couleur (un commentaire, `END-IF`) n'a donc aucun `<span>` : sa classe est posée sur la cellule.
 //
 // Dans une ligne appariée, chaque groupe de mots changés est un `<del>` ou un `<ins>` qui regroupe ses
-// morceaux colorés : une suite de même couleur est coupée aux bords des mots changés.
+// morceaux colorés : une suite de même couleur est coupée aux bords des mots changés. Chaque occurrence
+// d'une mise en évidence est de même un `<mark>`, à l'intérieur du mot changé qui la contient.
 
 import { TOKEN_KINDS, type SourceTokens, type TokenKind } from '../cobol-lexer';
 import type { ChangedWords } from '../engine';
@@ -51,8 +52,24 @@ export interface WordMarks {
   readonly pair: number;
 }
 
-/** Écrit dans `cell` les colonnes 7 à 72 de la ligne `index`, colorées d'après ses jetons, et ses mots changés. */
-export function fillCode(cell: Element, line: string, tokens: SourceTokens, index: number, marks?: WordMarks): void {
+/** Des caractères d'une ligne : de `start` à `end` (exclu). */
+export interface TextRange {
+  readonly start: number;
+  readonly end: number;
+}
+
+/**
+ * Écrit dans `cell` les colonnes 7 à 72 de la ligne `index`, colorées d'après ses jetons, ses mots changés,
+ * et les occurrences `occurrences` d'une mise en évidence (rangées, sans chevauchement).
+ */
+export function fillCode(
+  cell: Element,
+  line: string,
+  tokens: SourceTokens,
+  index: number,
+  marks?: WordMarks,
+  occurrences: readonly TextRange[] = [],
+): void {
   const first = tokens.lineStarts[index]!;
   const last = tokens.lineStarts[index + 1]!;
   // Des suites [début, fin, classe] de jetons de même couleur.
@@ -83,41 +100,71 @@ export function fillCode(cell: Element, line: string, tokens: SourceTokens, inde
   const words = marks?.words ?? [];
   const single = runs.length === 3;
   if (single && runs[2]) cell.classList.add(runs[2] as string);
-  if (single && words.length === 0) {
+  if (single && words.length === 0 && occurrences.length === 0) {
     cell.textContent = line.slice(runs[0] as number, runs[1] as number);
     return;
   }
-  // Les suites de même couleur, coupées aux bords des mots changés, qui les regroupent.
+  // Les suites de même couleur, coupées aux bords des mots changés et des occurrences, qui les regroupent.
   const nodes: (Node | string)[] = [];
   let w = 0;
+  let o = 0;
   // L'élément du mot changé `w`, une fois créé.
   let mark: HTMLElement | null = null;
   let markedWord = -1;
+  // Le <mark> de l'occurrence `o`, et le mot changé où il est (null : hors des mots changés).
+  let occurrence: HTMLElement | null = null;
+  let markedOccurrence = -1;
+  let occurrenceIn: HTMLElement | null = null;
   for (let r = 0; r < runs.length; r += 3) {
     const className = single ? '' : (runs[r + 2] as string);
     const end = runs[r + 1] as number;
     for (let start = runs[r] as number; start < end; ) {
       while (w < words.length && words[w]!.end <= start) w++;
+      while (o < occurrences.length && occurrences[o]!.end <= start) o++;
       const word = words[w];
       const inWord = word !== undefined && word.start <= start;
-      const stop = word === undefined ? end : Math.min(end, inWord ? word.end : word.start);
+      const found = occurrences[o];
+      const inOccurrence = found !== undefined && found.start <= start;
+      let stop = end;
+      if (word) stop = Math.min(stop, inWord ? word.end : word.start);
+      if (found) stop = Math.min(stop, inOccurrence ? found.end : found.start);
       const piece = coloured(line.slice(start, stop), className);
-      if (!inWord) {
-        nodes.push(piece);
-      } else {
-        if (markedWord !== w) {
-          mark = document.createElement(marks!.tag);
-          mark.dataset.pair = String(marks!.pair);
-          mark.dataset.group = String(word.group);
-          nodes.push(mark);
-          markedWord = w;
+      if (inWord && markedWord !== w) {
+        mark = document.createElement(marks!.tag);
+        mark.dataset.pair = String(marks!.pair);
+        mark.dataset.group = String(word.group);
+        nodes.push(mark);
+        markedWord = w;
+      }
+      const parent = inWord ? mark : null;
+      if (inOccurrence) {
+        // Une occurrence à cheval sur le bord d'un mot changé y est coupée en deux <mark>.
+        if (markedOccurrence !== o || occurrenceIn !== parent) {
+          occurrence = document.createElement('mark');
+          if (parent) parent.append(occurrence);
+          else nodes.push(occurrence);
+          markedOccurrence = o;
+          occurrenceIn = parent;
         }
-        mark!.append(piece);
+        occurrence!.append(piece);
+      } else if (parent) {
+        parent.append(piece);
+      } else {
+        nodes.push(piece);
       }
       start = stop;
     }
   }
   cell.append(...nodes);
+}
+
+/** Le rang, dans la ligne `index`, du premier caractère que fillCode écrit dans sa cellule : celui de la colonne 7. */
+export function firstShown(tokens: SourceTokens, index: number): number {
+  const last = tokens.lineStarts[index + 1]!;
+  for (let t = tokens.lineStarts[index]!, start = 0; t < last; start = tokens.ends[t++]!) {
+    if (CLASS_OF_CODE[tokens.kinds[t]!] !== null) return start;
+  }
+  return 0;
 }
 
 /** Un morceau de texte de la couleur de sa catégorie : un nœud texte pour la couleur du code, un `<span>` sinon. */

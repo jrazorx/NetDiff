@@ -9,7 +9,7 @@
   import { sourceNaming, type SourceNaming } from './chain-input/source-naming';
   import SourcePills, { type SourcePill } from './chain-input/SourcePills.svelte';
   import { mountDiffView, type DiffView, type Selection, type ViewKind } from './diff-view/diff-view';
-  import { describeSelection } from './diff-view/texts';
+  import { describeHighlight, describeSelection } from './diff-view/texts';
   import { unifiedDiff } from './diff-view/unified-diff';
   import type { Chain, NetDiff } from './engine';
   import Help from './help/Help.svelte';
@@ -47,6 +47,8 @@
   let ignoreWhitespace = $state(false);
   let ignoreCase = $state(false);
   let notice = $state('');
+  /** Ce que la ligne d'état dit de la mise en évidence : « WS-CPT : 12 occurrences, dont 3 repliées ». */
+  let highlightText = $state('');
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
   let view: DiffView | undefined;
   // Le thème : sombre à chaque ouverture, comme RDz ; ni le réglage du système ni un choix mémorisé
@@ -157,6 +159,7 @@
         // Appelé aussi pendant le montage, qui rétablit la sélection : sans suivre `selections`.
         onSelect: (next) => (selections = new Map(untrack(() => selections)).set(id, next)),
         onNotice: showNotice,
+        onHighlight: (summary) => (highlightText = summary ? describeHighlight(summary) : ''),
       });
       view = mounted;
       // De retour à l'étape « Diff net », la différence sélectionnée l'est toujours.
@@ -166,6 +169,8 @@
       return () => {
         mounted.destroy();
         view = undefined;
+        // Un nouveau diff net efface la mise en évidence.
+        highlightText = '';
       };
     };
   }
@@ -285,8 +290,11 @@
         <button type="button" aria-pressed={ignoreCase} onclick={() => (ignoreCase = !ignoreCase)}>Ignorer la casse</button>
         <button type="button" disabled={netDiff.differences.length === 0} onclick={copyUnified}>Copier en diff unifié</button>
       </div>
-      <!-- Hauteur fixe : la décrire ne fait jamais bouger l'écran. -->
-      <p class="selection" aria-live="polite" title={selectionText}>{selectionText}</p>
+      <!-- Hauteur fixe : la décrire ne fait jamais bouger l'écran. La mise en évidence s'ajoute à côté. -->
+      <p class="selection" aria-live="polite">
+        <span title={selectionText}>{selectionText}</span>
+        {#if highlightText}<span class="occurrences">{highlightText}</span>{/if}
+      </p>
       <!-- Présent dans les deux vues : la bascule ne déplace pas le diff à l'écran. -->
       <div class="columns" class:unified={viewKind === 'unified'} aria-hidden="true">
         {#if viewKind === 'unified'}
@@ -445,12 +453,24 @@
   }
 
   .selection {
+    display: flex;
+    gap: 2ch;
     height: 20px;
     margin: 0;
     overflow: hidden;
     font: 12px/20px var(--mono);
-    text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* La description s'abrège la première : le compte des occurrences reste lisible en entier. */
+  .selection > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .selection > .occurrences {
+    flex: none;
   }
 
   /* Mêmes colonnes que le diff : marge 16px, numéro 6ch et code 69ch, gouttière 22px. */
