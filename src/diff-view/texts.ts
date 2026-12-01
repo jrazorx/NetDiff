@@ -58,6 +58,22 @@ export function describeSelection(netDiff: NetDiff, { difference, overlap }: Sel
   return difference === null ? 'Aucune sélection' : describeDifference(netDiff, difference, names);
 }
 
+/**
+ * Le compte des différences, à côté des boutons de navigation : « Différence 3 sur 12 » avec une différence
+ * sélectionnée, « 12 différences » sinon, « Aucune différence » sur un diff net vide.
+ */
+export function differenceCount({ differences }: NetDiff, { difference }: Selection): string {
+  if (differences.length === 0) return 'Aucune différence';
+  if (difference !== null) return `Différence ${difference + 1} sur ${differences.length}`;
+  return `${differences.length} ${differences.length > 1 ? 'différences' : 'différence'}`;
+}
+
+/** Le compte des chevauchements : « Chevauchement 1 sur 2 » avec un chevauchement sélectionné, « 2 chevauchements » sinon. */
+export function overlapCount({ overlaps }: NetDiff, { overlap }: Selection): string {
+  if (overlap !== null) return `Chevauchement ${overlap + 1} sur ${overlaps.length}`;
+  return `${overlaps.length} ${overlaps.length > 1 ? 'chevauchements' : 'chevauchement'}`;
+}
+
 /** La lettre du marqueur de chaque nature de chevauchement (spec, story 57). */
 export const OVERLAP_LETTER: Record<OverlapNature, string> = {
   'probable-overwrite': 'É',

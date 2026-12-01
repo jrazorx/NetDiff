@@ -7,8 +7,8 @@
   import { hasText, netDiffTexts, type Computation, type SourceInput } from './chain-input/source-input';
   import { sourceNaming, type SourceNaming } from './chain-input/source-naming';
   import SourcePills, { type SourcePill } from './chain-input/SourcePills.svelte';
-  import { mountDiffView, type DiffView, type Selection, type ViewKind } from './diff-view/diff-view';
-  import { describeSelection } from './diff-view/texts';
+  import { mountDiffView, type DiffView, type Selection, type Target, type ViewKind } from './diff-view/diff-view';
+  import { describeSelection, differenceCount, overlapCount } from './diff-view/texts';
   import { unifiedDiff } from './diff-view/unified-diff';
   import type { Chain, ComparisonOptions, NetDiff } from './engine';
   import Help from './help/Help.svelte';
@@ -254,6 +254,18 @@
   }
 </script>
 
+<!-- Un bouton de navigation : il fait ce que fait son raccourci, qu'il donne dans son infobulle. -->
+{#snippet navigationButton(target: Target, direction: 1 | -1, name: string, shortcut: string, keys: string, disabled = false)}
+  <button
+    type="button"
+    aria-label={name}
+    title="{name} ({shortcut})"
+    aria-keyshortcuts={keys}
+    {disabled}
+    onclick={() => view?.navigate(target, direction)}>{direction > 0 ? '↓' : '↑'}</button
+  >
+{/snippet}
+
 <!-- Le panneau de gauche (ADR-0006) : tout ce qui gère les sources, de haut en bas. Le diff net garde la
      hauteur de la fenêtre, dans la colonne de droite. -->
 <div class="panel">
@@ -339,6 +351,23 @@
           </button>
           <button type="button" aria-pressed={ignoreCase} onclick={() => (ignoreCase = !ignoreCase)}>Ignorer la casse</button>
           <button type="button" disabled={shown.differences.length === 0} onclick={copyUnified}>Copier en diff unifié</button>
+          <!-- À droite, la navigation : chaque groupe dit où en est la sélection, annoncé à chaque changement. -->
+          <div class="navigation">
+            <div class="stepper" role="group" aria-label="Navigation des différences">
+              <span class="count" aria-live="polite">{differenceCount(shown, selection)}</span>
+              <!-- Sans différence, rien à parcourir : les boutons sont sans effet. -->
+              {@render navigationButton('difference', -1, 'Différence précédente', 'P ou Ctrl+,', 'P Control+,', shown.differences.length === 0)}
+              {@render navigationButton('difference', 1, 'Différence suivante', 'N ou Ctrl+.', 'N Control+.', shown.differences.length === 0)}
+            </div>
+            <!-- Seulement si la source a des chevauchements : bandeaux compris, comme C et ⇧C. -->
+            {#if shown.overlaps.length > 0}
+              <div class="stepper" role="group" aria-label="Navigation des chevauchements">
+                <span class="count" aria-live="polite">{overlapCount(shown, selection)}</span>
+                {@render navigationButton('overlap', -1, 'Chevauchement précédent', '⇧C', 'Shift+C')}
+                {@render navigationButton('overlap', 1, 'Chevauchement suivant', 'C', 'C')}
+              </div>
+            {/if}
+          </div>
         </div>
         <!-- Hauteur fixe : la décrire ne fait jamais bouger l'écran. -->
         <p class="selection" aria-live="polite" title={selectionText}>{selectionText}</p>
@@ -477,12 +506,43 @@
     margin: 0 0 0.5rem;
   }
 
-  /* Elle passe à la ligne si la colonne est trop étroite. */
+  /* Une rangée : les commandes à gauche, la navigation à droite. Elle passe à la ligne si la colonne est trop
+     étroite. */
   .toolbar {
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
+    align-items: center;
     margin-bottom: 0.25rem;
+  }
+
+  /* Poussée à droite par la place libre ; seule sur sa ligne, elle reste à droite. */
+  .navigation {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-left: auto;
+  }
+
+  .stepper {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+  }
+
+  /* Assez large pour ses deux formes (« Chevauchement 12 sur 40 », « 40 chevauchements ») : un clic qui
+     change le compte ne déplace pas les boutons sous la souris. */
+  .count {
+    min-width: 11.5em;
+    margin-right: 2px;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .stepper button {
+    padding-inline: 7px;
   }
 
   .toolbar button {
