@@ -206,6 +206,12 @@ export class NetDiffPage {
     await this.pasteChain([{ before, after }]);
   }
 
+  /** Ouvre l'application, puis le diff net d'un seul change set : son Avant et son Après collés. */
+  async openChangeSet(before: string, after: string): Promise<void> {
+    await this.open();
+    await this.pasteChangeSet(before, after);
+  }
+
   /** Remplace un texte déjà collé : un clic sur son point de la frise, « remplacer », puis le collage. */
   async replace(n: number, side: 'Avant' | 'Après', text: string): Promise<void> {
     await this.state(n, side).click();

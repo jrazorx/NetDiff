@@ -1,12 +1,13 @@
 // Le ruban de repères le long de l'ascenseur, la navigation au clavier d'une différence à l'autre, et la
 // barre d'outils du diff avec ses boutons de navigation, qui font ce que font les raccourcis.
 
-import type { LaunchOptions, Locator, Page } from '@playwright/test';
+import type { LaunchOptions, Locator } from '@playwright/test';
 import { OVERLAP_CHAIN } from '../cobol/overlap-chain.ts';
 import { PGM0_LINES, insertBefore, text } from '../cobol/pgm0.ts';
 import { syntheticChangeSet } from '../cobol/volume.ts';
 import { expect, test as base, type NetDiffPage } from './fixtures.ts';
 import { cssColor, hex, pixels } from './pixels.ts';
+import { ribbonMismatches } from './ribbon.ts';
 
 /**
  * Le ruban longe l'ascenseur : ici, il faut le voir. Playwright masque les ascenseurs de Chromium sans
@@ -42,39 +43,6 @@ const ONE_AND_THREE = text(
     i === 2 ? '           PERFORM 1500-INIT' : line,
   ),
 );
-
-/**
- * Ce qui, dans le ruban, ne correspond pas au document affiché : le ruban doit longer la piste de
- * l'ascenseur (même haut, même hauteur que la zone visible), et chaque repère doit être centré sur sa
- * différence, à l'échelle de toute la hauteur du document, sans sortir du ruban. Vide si tout concorde.
- */
-async function ribbonMismatches(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const ribbon = document.querySelector('nav[aria-label="Ruban de repères"]');
-    const differences = [...document.querySelectorAll('[role=group][aria-label^="Différence "]')];
-    // Tant que le Worker n'a pas répondu, une chaîne incomplète n'a pas encore de diff net.
-    if (!ribbon || differences.length === 0) return ['pas encore de diff net'];
-    const markers = [...ribbon.querySelectorAll('button[title^="Différence "]')];
-    let scroller = differences[0]!.parentElement!;
-    while (getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement!;
-    const track = scroller.getBoundingClientRect();
-    const box = ribbon.getBoundingClientRect();
-    const mismatches: string[] = [];
-    if (Math.abs(box.top - track.top) > 0.5) mismatches.push(`ruban : haut ${box.top}, piste ${track.top}`);
-    if (Math.abs(box.height - scroller.clientHeight) > 0.5) mismatches.push(`ruban : hauteur ${box.height}, piste ${scroller.clientHeight}`);
-    if (markers.length !== differences.length) mismatches.push(`${markers.length} repères, ${differences.length} différences`);
-    const scale = box.height / scroller.scrollHeight;
-    differences.forEach((difference, i) => {
-      const area = difference.getBoundingClientRect();
-      const marker = markers[i]!.getBoundingClientRect();
-      const center = (area.top - track.top + scroller.scrollTop + area.height / 2) * scale;
-      const expected = Math.min(Math.max(center, marker.height / 2), box.height - marker.height / 2);
-      const actual = marker.top - box.top + marker.height / 2;
-      if (Math.abs(actual - expected) > 1) mismatches.push(`différence ${i + 1} : repère à ${actual}, attendu à ${expected}`);
-    });
-    return mismatches;
-  });
-}
 
 test.describe('ruban de repères', () => {
   test('un repère par différence, de la couleur de son type, tous de la même largeur', async ({ app }) => {

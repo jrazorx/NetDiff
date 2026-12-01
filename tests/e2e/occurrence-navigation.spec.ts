@@ -68,10 +68,7 @@ function highlightStatus(app: NetDiffPage): Locator {
 }
 
 /** Ouvre le diff net du programme fictif. */
-async function open(app: NetDiffPage): Promise<void> {
-  await app.open();
-  await app.pasteChangeSet(text(BEFORE_LINES), text(AFTER_LINES));
-}
+const open = (app: NetDiffPage) => app.openChangeSet(text(BEFORE_LINES), text(AFTER_LINES));
 
 // Un écran bas : deux occurrences éloignées ne s'y voient jamais ensemble.
 test.use({ viewport: { width: 1400, height: 420 } });

@@ -3,11 +3,12 @@
 // d'un mot plus long, d'un littéral ou d'un commentaire, sans la casse ; le double-clic sélectionne le mot
 // COBOL entier. COBOL synthétique uniquement (ADR-0002).
 
-import type { Locator, Page } from '@playwright/test';
+import type { Locator } from '@playwright/test';
 import { text } from '../cobol/pgm0.ts';
 import { clickBlank, clickWord } from './click-word.ts';
 import { paintedBackground } from './contrast.ts';
 import { expect, test, type NetDiffPage } from './fixtures.ts';
+import { lit, litLines } from './lit-occurrences.ts';
 import { hex } from './pixels.ts';
 import { doubleClick, selectAcross, selectedText, selectText } from './select-text.ts';
 
@@ -39,48 +40,13 @@ const AFTER_LINES = BEFORE_LINES.map((line) => (line === '           ADD 1 TO WS
   "           DISPLAY 'FIN DES APPELS'",
 );
 
-/** Une occurrence allumée : son côté, le texte de sa ligne, et son propre texte. */
-interface Lit {
-  readonly side: 'base' | 'after';
-  readonly line: string;
-  readonly text: string;
-}
-
-/**
- * Les occurrences allumées dans le document, dans l'ordre : en vue côte à côte, celles dont la ligne est
- * dans la moitié droite de sa rangée sont dans l'Après ; en vue unifiée, toutes sont comptées côté base.
- */
-async function lit(page: Page): Promise<Lit[]> {
-  return page.evaluate(() =>
-    [...document.querySelectorAll('mark')].map((mark) => {
-      // La ligne : le premier ancêtre qui n'est pas un élément en ligne ; sa rangée la contient.
-      let line: Element = mark.parentElement!;
-      while (getComputedStyle(line).display === 'inline') line = line.parentElement!;
-      const row = line.parentElement!.getBoundingClientRect();
-      return {
-        side: line.getBoundingClientRect().left >= row.left + row.width / 2 ? ('after' as const) : ('base' as const),
-        line: line.textContent!.trim(),
-        text: mark.textContent!,
-      };
-    }),
-  );
-}
-
-/** Les occurrences allumées d'un côté : le texte de leur ligne, sans les blancs de tête. */
-async function litLines(page: Page, side: 'base' | 'after'): Promise<string[]> {
-  return (await lit(page)).filter((occurrence) => occurrence.side === side).map(({ line }) => line);
-}
-
 /** Le nombre d'occurrences dans la ligne d'état, pour une sélection : « « appel » : 7 occurrences ». */
 function occurrenceCount(app: NetDiffPage): Locator {
   return app.diff.getByText(/^« .+ » : \d+ occurrences?(, dont \d+ repliées?)?$/);
 }
 
 /** Ouvre le diff net du programme fictif. */
-async function open(app: NetDiffPage): Promise<void> {
-  await app.open();
-  await app.pasteChangeSet(text(BEFORE_LINES), text(AFTER_LINES));
-}
+const open = (app: NetDiffPage) => app.openChangeSet(text(BEFORE_LINES), text(AFTER_LINES));
 
 test.use({ viewport: { width: 1400, height: 1000 } });
 
