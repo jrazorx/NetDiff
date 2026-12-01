@@ -73,6 +73,9 @@ export class Guard {
     context.on('page', (page) => this.#watch(page));
     context.on('serviceworker', (worker) => signals().serviceWorkers.push(worker.url()));
     context.on('console', (message) => {
+      // Une page interne du navigateur n'est pas la page testée : le panneau de téléchargements d'Edge
+      // signale parfois l'échec d'une de ses propres ressources (« net::ERR_FAILED »).
+      if (BROWSER_PAGE.test(message.page()?.url() ?? '') || BROWSER_PAGE.test(message.location().url)) return;
       const text = message.text();
       if (message.type() === 'error' || /Content.Security.Policy|Trusted.?Type/i.test(text)) {
         signals().console.push(`${message.type()}: ${text}`);
