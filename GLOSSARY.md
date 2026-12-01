@@ -14,6 +14,10 @@ _Avoid_: Personne A, évolution, développeur
 Un programme ou une copy COBOL touché par le Work Item.
 _Avoid_: fichier, membre, objet, copybook
 
+**Colonne B** (Column B):
+La colonne 12 d'une ligne COBOL, où commencent les instructions. C'est le nom que lui donne RDz.
+_Avoid_: zone B, Area B
+
 ### La chaîne de change sets
 
 **Change set** (Change set):
