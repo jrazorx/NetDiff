@@ -206,6 +206,12 @@ export class NetDiffPage {
     await this.pasteChain([{ before, after }]);
   }
 
+  /** Ouvre l'application, puis le diff net d'un seul change set : son Avant et son Après collés. */
+  async openChangeSet(before: string, after: string): Promise<void> {
+    await this.open();
+    await this.pasteChangeSet(before, after);
+  }
+
   /** Remplace un texte déjà collé : un clic sur son point de la frise, « remplacer », puis le collage. */
   async replace(n: number, side: 'Avant' | 'Après', text: string): Promise<void> {
     await this.state(n, side).click();
@@ -246,7 +252,7 @@ export class NetDiffPage {
    * La ligne d'une source dans la liste, d'après son nom : « PGMTST1 », ou « Nouvelle source ». Son nom
    * accessible en dit le reste : « PGMTST1, +1 −1, 1 chevauchement, 1 alerte ».
    */
-  pill(name: string): Locator {
+  sourceRow(name: string): Locator {
     return this.sources.getByRole('button', { name: new RegExp(`^${name.replace(/[?.*+()[\]\\]/g, '\\$&')}(,|$)`) });
   }
 
@@ -257,7 +263,7 @@ export class NetDiffPage {
 
   /** La ✕ de la ligne d'une source, qui n'apparaît qu'au survol de la ligne : la retire de la session. */
   async removeSource(name: string): Promise<void> {
-    await this.pill(name).hover();
+    await this.sourceRow(name).hover();
     await this.sources.getByRole('button', { name: `Supprimer la source ${name}`, exact: true }).click();
   }
 

@@ -158,15 +158,6 @@ export function fillCode(
   cell.append(...nodes);
 }
 
-/** Le rang, dans la ligne `index`, du premier caractère que fillCode écrit dans sa cellule : celui de la colonne 7. */
-export function firstShown(tokens: SourceTokens, index: number): number {
-  const last = tokens.lineStarts[index + 1]!;
-  for (let t = tokens.lineStarts[index]!, start = 0; t < last; start = tokens.ends[t++]!) {
-    if (CLASS_OF_CODE[tokens.kinds[t]!] !== null) return start;
-  }
-  return 0;
-}
-
 /** Un morceau de texte de la couleur de sa catégorie : un nœud texte pour la couleur du code, un `<span>` sinon. */
 function coloured(text: string, className: string): Node | string {
   if (!className) return text;

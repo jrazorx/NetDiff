@@ -11,7 +11,8 @@
 //   gros : la différence est montrée entière, sans surlignage. Les seuils sont à éprouver en recette.
 //
 // L'appariement et les mots changés lisent les lignes `D` comme du code des deux côtés, comme la clé de
-// comparaison (ADR-0003), même quand la clause `WITH DEBUGGING MODE` n'est que d'un côté.
+// comparaison, même quand la clause `WITH DEBUGGING MODE` n'est que d'un côté (spec #20, « Lignes `D` lues
+// comme du code pour comparer (pb2) »).
 
 import { lexSource, TOKEN_KINDS, type SourceTokens } from '../cobol-lexer';
 import { changedWords } from './changed-words';

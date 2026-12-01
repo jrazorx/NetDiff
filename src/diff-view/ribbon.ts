@@ -58,7 +58,7 @@ export class Ribbon {
     markers: readonly Marker[],
     onPick: (index: number) => void,
     onJump: (fraction: number) => void,
-    onPickOccurrence: (index: number) => void = () => {},
+    onPickOccurrence: (index: number) => void,
   ) {
     this.#onPickOccurrence = onPickOccurrence;
     this.element = document.createElement('nav');

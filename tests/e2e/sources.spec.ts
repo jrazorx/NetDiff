@@ -47,7 +47,7 @@ test('la liste des sources : une ligne par source, dans l’ordre, avec nom, +x 
   await app.pasteChangeSet(COPY, program('PGMAUTRE'));
   await app.addSource();
 
-  const rows = [app.pill('PGMTST1'), app.pill('?BCDEFG'), app.pill('Nouvelle source')];
+  const rows = [app.sourceRow('PGMTST1'), app.sourceRow('?BCDEFG'), app.sourceRow('Nouvelle source')];
   await expect(rows[0]!).toHaveAccessibleName('PGMTST1, +1 −1, 1 chevauchement');
   await expect(rows[0]!).toContainText('+1 −1');
   await expect(rows[0]!).toContainText('◆ 1');
@@ -82,23 +82,23 @@ test('la ✕ d’une source n’apparaît qu’au survol de sa ligne et au focus
   await expect(remove('Nouvelle source')).toBeHidden();
 
   // Au survol de sa ligne, la ✕ de cette ligne seulement.
-  await app.pill('PGMTST1').hover();
+  await app.sourceRow('PGMTST1').hover();
   await expect(remove('PGMTST1')).toBeVisible();
   await expect(remove('Nouvelle source')).toBeHidden();
   await page.mouse.move(0, 0);
   await expect(remove('PGMTST1')).toBeHidden();
 
   // Au clavier : la ligne prend le focus, sa ✕ apparaît, et Tab passe dessus.
-  await app.pill('PGMTST1').focus();
+  await app.sourceRow('PGMTST1').focus();
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Tab');
-  await expect(app.pill('PGMTST1')).toBeFocused();
+  await expect(app.sourceRow('PGMTST1')).toBeFocused();
   await expect(remove('PGMTST1')).toBeVisible();
   await page.keyboard.press('Tab');
   await expect(remove('PGMTST1')).toBeFocused();
   await expect(remove('PGMTST1')).toBeVisible();
   await page.keyboard.press('Tab');
-  await expect(app.pill('Nouvelle source')).toBeFocused();
+  await expect(app.sourceRow('Nouvelle source')).toBeFocused();
   await expect(remove('PGMTST1')).toBeHidden();
 });
 
@@ -107,12 +107,12 @@ test('le nom détecté sur le premier texte collé nomme la ligne de la source, 
 
   await app.pasteChangeSet(program('PGMTST1'), program('PGMTST1', ADD_2));
 
-  await expect(app.pill('PGMTST1')).toContainText('+1 −1');
+  await expect(app.sourceRow('PGMTST1')).toContainText('+1 −1');
 });
 
 test('trois sources, chacune avec sa chaîne, sa ligne dans la liste et son nom', async ({ app, page }) => {
   await app.open();
-  await expect(app.pill('Nouvelle source')).toHaveAttribute('aria-current', 'true');
+  await expect(app.sourceRow('Nouvelle source')).toHaveAttribute('aria-current', 'true');
   await expect(app.sourceName).toHaveValue('');
   await expect(page.getByText('détecté au premier collage')).toBeVisible();
 
@@ -120,14 +120,14 @@ test('trois sources, chacune avec sa chaîne, sa ligne dans la liste et son nom'
   await app.pasteChain(OVERLAPPING_CHAIN);
   await expect(app.sourceName).toHaveValue('PGMTST1');
   await expect(page.getByText('détecté', { exact: true })).toBeVisible();
-  await expect(app.pill('PGMTST1')).toContainText('+1 −1');
-  await expect(app.pill('PGMTST1')).toContainText('◆ 1');
-  await expect(app.pill('PGMTST1')).toHaveAccessibleName('PGMTST1, +1 −1, 1 chevauchement');
+  await expect(app.sourceRow('PGMTST1')).toContainText('+1 −1');
+  await expect(app.sourceRow('PGMTST1')).toContainText('◆ 1');
+  await expect(app.sourceRow('PGMTST1')).toHaveAccessibleName('PGMTST1, +1 −1, 1 chevauchement');
 
   // Source 2 : une copy, dont le nom est à compléter. Elle a sa propre chaîne, vide.
   await app.addSource();
-  await expect(app.pill('Nouvelle source')).toHaveAttribute('aria-current', 'true');
-  await expect(app.pill('PGMTST1')).not.toHaveAttribute('aria-current');
+  await expect(app.sourceRow('Nouvelle source')).toHaveAttribute('aria-current', 'true');
+  await expect(app.sourceRow('PGMTST1')).not.toHaveAttribute('aria-current');
   await expect(app.timeline.getByRole('button', { name: /^Change set \d+ — / })).toHaveCount(2);
   await expect(app.zone).toHaveAccessibleName('Change set 1 — Avant');
   await expect(app.zone).toBeFocused();
@@ -141,24 +141,24 @@ test('trois sources, chacune avec sa chaîne, sa ligne dans la liste et son nom'
   await expect(app.sourceName).toHaveValue('abcdefg');
   await expect(page.getByText('à compléter')).toHaveCount(0);
   await app.showNetDiff();
-  await expect(app.pill('ABCDEFG')).toContainText('+1 −0');
-  await expect(app.pill('ABCDEFG')).toContainText('◆ 0');
-  await expect(app.pill('ABCDEFG')).not.toContainText('!');
+  await expect(app.sourceRow('ABCDEFG')).toContainText('+1 −0');
+  await expect(app.sourceRow('ABCDEFG')).toContainText('◆ 0');
+  await expect(app.sourceRow('ABCDEFG')).not.toContainText('!');
 
   // Source 3 : un texte sans nom détecté, que le relecteur nomme.
   await app.addSource();
   await app.pasteChangeSet(PGM0, text(ADD_2));
-  await expect(app.pill('Source sans nom')).toContainText('+1 −1');
+  await expect(app.sourceRow('Source sans nom')).toContainText('+1 −1');
   await expect(page.getByText('non détecté : à saisir')).toBeVisible();
   await app.sourceName.fill('PGMTST3');
-  await expect(app.pill('PGMTST3')).toHaveAttribute('aria-current', 'true');
+  await expect(app.sourceRow('PGMTST3')).toHaveAttribute('aria-current', 'true');
 
   // Chaque source garde sa chaîne : PGMTST1 a deux change sets, ABCDEFG un seul.
-  await app.pill('PGMTST1').click();
+  await app.sourceRow('PGMTST1').click();
   await expect(app.sourceName).toHaveValue('PGMTST1');
   await expect(app.timeline.getByRole('button', { name: /^Change set \d+ — / })).toHaveCount(4);
   await expect(app.difference(1)).toContainText('ADD 2 TO WS-CPT');
-  await app.pill('ABCDEFG').click();
+  await app.sourceRow('ABCDEFG').click();
   await expect(app.timeline.getByRole('button', { name: /^Change set \d+ — / })).toHaveCount(2);
   await expect(app.difference(1)).toContainText(':BCDEFG:-DATE');
 });
@@ -167,7 +167,7 @@ test('un texte collé dans une source porte un autre nom : un avertissement, et 
   const warning = 'Ce texte porte le nom PGMAUTRE, pas PGMTST1 : est-il collé dans la bonne source ?';
   await app.open();
   await app.pasteChangeSet(program('PGMTST1'), program('PGMTST1', ADD_2));
-  await expect(app.pill('PGMTST1')).toHaveAccessibleName('PGMTST1, +1 −1, 0 chevauchement');
+  await expect(app.sourceRow('PGMTST1')).toHaveAccessibleName('PGMTST1, +1 −1, 0 chevauchement');
 
   await app.state(1, 'Après').click();
   await app.nextChangeSet();
@@ -179,15 +179,15 @@ test('un texte collé dans une source porte un autre nom : un avertissement, et 
   await app.state(2, 'Avant').click();
   await expect(page.getByText(warning)).toBeVisible();
   await expect(page.getByText('PGMAUTRE — 25 lignes — collé ✓')).toBeVisible();
-  await expect(app.pill('PGMTST1')).toHaveAccessibleName('PGMTST1, +1 −1, 0 chevauchement, 1 alerte');
-  await expect(app.pill('PGMTST1')).toHaveAttribute('title', new RegExp(warning.replace(/[?.]/g, '\\$&')));
+  await expect(app.sourceRow('PGMTST1')).toHaveAccessibleName('PGMTST1, +1 −1, 0 chevauchement, 1 alerte');
+  await expect(app.sourceRow('PGMTST1')).toHaveAttribute('title', new RegExp(warning.replace(/[?.]/g, '\\$&')));
 
   // Le texte remplacé par le bon, l'avertissement disparaît.
   await page.getByRole('button', { name: 'remplacer' }).click();
   await app.paste(app.zone, program('PGMTST1', ADD_2));
   await expect(app.state(2, 'Avant')).toHaveAttribute('title', 'Change set 2 — Avant');
   await expect(page.getByText(warning)).toHaveCount(0);
-  await expect(app.pill('PGMTST1')).toHaveAccessibleName(/^PGMTST1, \+1 −1, 0 chevauchement$/);
+  await expect(app.sourceRow('PGMTST1')).toHaveAccessibleName(/^PGMTST1, \+1 −1, 0 chevauchement$/);
 });
 
 test('on supprime une source par la ✕ de sa ligne, et « Annuler » la rétablit avec sa chaîne', async ({ app }) => {
@@ -195,23 +195,23 @@ test('on supprime une source par la ✕ de sa ligne, et « Annuler » la rétabl
   await app.pasteChangeSet(program('PGMTST1'), program('PGMTST1', ADD_2));
   await app.addSource();
   await app.pasteChangeSet(COPY, COPY_WITH_DATE);
-  await expect(app.pill('?BCDEFG')).toHaveAttribute('aria-current', 'true');
+  await expect(app.sourceRow('?BCDEFG')).toHaveAttribute('aria-current', 'true');
 
   await app.removeSource('?BCDEFG');
 
-  await expect(app.pill('?BCDEFG')).toHaveCount(0);
-  await expect(app.pill('PGMTST1')).toHaveAttribute('aria-current', 'true');
+  await expect(app.sourceRow('?BCDEFG')).toHaveCount(0);
+  await expect(app.sourceRow('PGMTST1')).toHaveAttribute('aria-current', 'true');
   await expect(app.difference(1)).toContainText('ADD 2 TO WS-CPT');
   await expect(app.sources.getByRole('status')).toContainText('?BCDEFG supprimée.');
   await app.sources.getByRole('button', { name: 'Annuler' }).click();
-  await expect(app.pill('?BCDEFG')).toContainText('+1 −0');
-  await expect(app.pill('?BCDEFG')).toHaveAttribute('aria-current', 'true');
+  await expect(app.sourceRow('?BCDEFG')).toContainText('+1 −0');
+  await expect(app.sourceRow('?BCDEFG')).toHaveAttribute('aria-current', 'true');
   await expect(app.sources.getByRole('status')).toHaveCount(0);
 
   // La dernière source retirée laisse une source neuve.
   await app.removeSource('?BCDEFG');
   await app.removeSource('PGMTST1');
-  await expect(app.pill('Nouvelle source')).toHaveAttribute('aria-current', 'true');
+  await expect(app.sourceRow('Nouvelle source')).toHaveAttribute('aria-current', 'true');
   await expect(app.zone).toHaveAccessibleName('Change set 1 — Avant');
 });
 
@@ -224,36 +224,36 @@ test('au clavier, la ✕ retire la source et le focus passe sur « Annuler », q
   await page.mouse.move(0, 0);
 
   // Une source qui n'est pas affichée : la page reste sur la source neuve.
-  await app.pill('PGMTST1').focus();
+  await app.sourceRow('PGMTST1').focus();
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await expect(app.sources.getByRole('button', { name: 'Supprimer la source PGMTST1' })).toBeFocused();
   await page.keyboard.press('Enter');
 
-  await expect(app.pill('PGMTST1')).toHaveCount(0);
+  await expect(app.sourceRow('PGMTST1')).toHaveCount(0);
   const undo = app.sources.getByRole('button', { name: 'Annuler' });
   await expect(undo).toBeFocused();
-  await expect(app.pill('Nouvelle source')).toHaveAttribute('aria-current', 'true');
+  await expect(app.sourceRow('Nouvelle source')).toHaveAttribute('aria-current', 'true');
   await page.keyboard.press('Enter');
-  await expect(app.pill('PGMTST1')).toBeFocused();
-  await expect(app.pill('PGMTST1')).toContainText('+1 −1');
-  await expect(app.pill('Nouvelle source')).toHaveAttribute('aria-current', 'true');
+  await expect(app.sourceRow('PGMTST1')).toBeFocused();
+  await expect(app.sourceRow('PGMTST1')).toContainText('+1 −1');
+  await expect(app.sourceRow('Nouvelle source')).toHaveAttribute('aria-current', 'true');
 
   // La source affichée : sa voisine prend sa place, et « Annuler » garde le focus.
-  await app.pill('?BCDEFG').focus();
+  await app.sourceRow('?BCDEFG').focus();
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
-  await expect(app.pill('?BCDEFG')).toHaveAttribute('aria-current', 'true');
+  await expect(app.sourceRow('?BCDEFG')).toHaveAttribute('aria-current', 'true');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
-  await expect(app.pill('?BCDEFG')).toHaveCount(0);
-  await expect(app.pill('Nouvelle source')).toHaveAttribute('aria-current', 'true');
+  await expect(app.sourceRow('?BCDEFG')).toHaveCount(0);
+  await expect(app.sourceRow('Nouvelle source')).toHaveAttribute('aria-current', 'true');
   await expect(undo).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(app.pill('?BCDEFG')).toBeFocused();
-  await expect(app.pill('?BCDEFG')).toHaveAttribute('aria-current', 'true');
+  await expect(app.sourceRow('?BCDEFG')).toBeFocused();
+  await expect(app.sourceRow('?BCDEFG')).toHaveAttribute('aria-current', 'true');
 });
 
 test('avec dix sources, toutes restent accessibles dans le panneau, qui défile, sans faire déborder la page', async ({ app, page }) => {

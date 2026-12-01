@@ -17,25 +17,28 @@
   import Settings from './settings/Settings.svelte';
   import SourceEngine from './worker/SourceEngine.svelte';
 
-  /** Où en est le calcul d'une source : le dernier abouti, et celui qui est en cours ou qui a échoué. */
-  interface Computed {
-    /** Résultat volumineux : jamais de proxy profond sur les lignes du diff. */
-    readonly last: Computation | null;
-    /** Le diff net du dernier calcul abouti, null tant que le change set 1 n'est pas complet. */
-    readonly latest: Shown | null;
-    /** Le diff net affiché : le précédent, jusqu'à ce que le calcul se repose (`showLatest`). */
-    readonly shown: Shown | null;
+  /**
+   * Où en est le calcul d'une source : le dernier abouti, le diff net qu'il donne à afficher et celui qui l'est,
+   * et le calcul qui est en cours ou qui a échoué.
+   */
+  interface ComputeState {
+    /** Le dernier calcul abouti. Résultat volumineux : jamais de proxy profond sur les lignes du diff. */
+    readonly computation: Computation | null;
+    /** Le diff net que ce calcul donne à afficher, null tant que le change set 1 n'est pas complet. */
+    readonly next: Display | null;
+    /** Le diff net affiché : le précédent, jusqu'à ce que le calcul se repose (`showNext`). */
+    readonly displayed: Display | null;
     readonly computing: boolean;
     /** Le dernier calcul a échoué : le diff net affiché, s'il y en a un, est celui du calcul précédent. */
     readonly failed: boolean;
   }
 
   /**
-   * Le diff net affiché, et ce dont il est tiré : les textes des change sets complets et les toggles. Un
-   * calcul qui part des mêmes (un Avant collé seul, un change set ajouté) ne le remplace pas : la vue n'est
-   * reconstruite que si le diff net change (ADR-0006).
+   * Un diff net à afficher, et ce dont il est tiré : les textes des change sets complets et les toggles. Un
+   * calcul qui part des mêmes (un Avant collé seul, un change set ajouté) ne remplace pas celui affiché : la
+   * vue n'est reconstruite que si le diff net change (ADR-0006).
    */
-  interface Shown {
+  interface Display {
     readonly netDiff: NetDiff;
     readonly texts: readonly string[];
     readonly options: ComparisonOptions;
@@ -51,7 +54,7 @@
   // proxy sur les textes.
   let session = $state.raw(newSession());
   /** Le dernier calcul de chaque source, par identifiant. */
-  let computed = $state.raw<ReadonlyMap<number, Computed>>(new Map());
+  let computed = $state.raw<ReadonlyMap<number, ComputeState>>(new Map());
   const NOTHING: Selection = { difference: null, overlap: null };
   const NO_CHAIN: Chain = { changeSets: [] };
   const COMPUTE_FAILED =
@@ -98,31 +101,33 @@
 
   const source = $derived(currentSource(session));
   const current = $derived(computed.get(source.id));
-  const netDiff = $derived(current?.last?.netDiff ?? null);
+  const netDiff = $derived(current?.computation?.netDiff ?? null);
   const computing = $derived(current?.computing ?? false);
   const failed = $derived(current?.failed ?? false);
   const selection = $derived(selections.get(source.id) ?? NOTHING);
   const pasted = $derived(session.sources.some(hasText));
-  const shown = $derived(current?.shown?.netDiff ?? null);
-  const selectionText = $derived(shown ? describeSelection(shown, selection) : '');
+  /** Le diff net affiché, qui n'est pas toujours celui du dernier calcul (`netDiff`). */
+  const displayedDiff = $derived(current?.displayed?.netDiff ?? null);
+  const selectionText = $derived(displayedDiff ? describeSelection(displayedDiff, selection) : '');
 
   // Le volume total collé, sur toute la session : son alerte se pose sur la zone qui le fait dépasser 100 Mo.
   const volume = $derived(volumeAlert(session.sources));
   const states = $derived(new Map(session.sources.map((input) => [input.id, stateOf(input, computed.get(input.id), volume)])));
   const naming = $derived(states.get(source.id)!.naming);
   const alerts = $derived(states.get(source.id)!.alerts);
-  const pills = $derived(session.sources.map((input) => pillOf(input, states.get(input.id)!, computed.get(input.id))));
+  const sourceItems = $derived(session.sources.map((input) => sourceItemOf(input, states.get(input.id)!, computed.get(input.id))));
   /** Le nom de la source affichée, celui de sa ligne dans la liste : la bande du panneau replié le garde. */
-  const sourceLabel = $derived(pills.find((pill) => pill.id === source.id)!.label);
+  const listedName = $derived(sourceItems.find((item) => item.id === source.id)!.label);
 
-  function stateOf(input: SourceInput, result: Computed | undefined, volume: VolumeAlert | null): SourceState {
-    const last = result?.last ?? null;
-    const naming = sourceNaming(input, last);
-    return { naming, alerts: sourceAlerts(input, naming, last, volume) };
+  function stateOf(input: SourceInput, result: ComputeState | undefined, volume: VolumeAlert | null): SourceState {
+    const computation = result?.computation ?? null;
+    const naming = sourceNaming(input, computation);
+    return { naming, alerts: sourceAlerts(input, naming, computation, volume) };
   }
 
-  function pillOf(input: SourceInput, { naming, alerts }: SourceState, result: Computed | undefined): SourceItem {
-    const diff = result?.last?.netDiff;
+  /** La ligne d'une source dans la liste : son nom, `+x −y`, ses chevauchements et ses alertes. */
+  function sourceItemOf(input: SourceInput, { naming, alerts }: SourceState, result: ComputeState | undefined): SourceItem {
+    const diff = result?.computation?.netDiff;
     // Le diff net existe dès le premier change set complet.
     const available = diff != null && diff.incomplete?.lastCompleteChangeSet !== 0;
     let added = 0;
@@ -143,9 +148,9 @@
   function computeStarted(id: number) {
     const previous = computed.get(id);
     computed = new Map(computed).set(id, {
-      last: previous?.last ?? null,
-      latest: previous?.latest ?? null,
-      shown: previous?.shown ?? null,
+      computation: previous?.computation ?? null,
+      next: previous?.next ?? null,
+      displayed: previous?.displayed ?? null,
       computing: true,
       failed: false,
     });
@@ -156,15 +161,15 @@
     const previous = computed.get(id);
     if (!previous) return;
     computed = new Map(computed).set(id, { ...previous, computing: false, failed: true });
-    showLatest(id);
+    showNext(id);
   }
 
-  function computeEnded(id: number, netDiff: NetDiff, chain: Chain, options: ComparisonOptions) {
+  function computeEnded(id: number, computation: Computation) {
     if (!session.sources.some((input) => input.id === id)) return;
     const previous = computed.get(id);
-    const latest = shownOf(netDiff, chain, options, previous?.latest ?? null);
-    computed = new Map(computed).set(id, { last: { netDiff, chain }, latest, shown: previous?.shown ?? null, computing: false, failed: false });
-    showLatest(id);
+    const next = displayOf(computation, previous?.next ?? null);
+    computed = new Map(computed).set(id, { computation, next, displayed: previous?.displayed ?? null, computing: false, failed: false });
+    showNext(id);
   }
 
   /**
@@ -173,23 +178,23 @@
    * fin, au lieu de bloquer la page au milieu de la saisie (30 000 lignes à construire). Un nouveau diff net
    * affiché l'est par une nouvelle vue : la sélection s'y perd, et les zones dépliées à la main s'y referment.
    */
-  function showLatest(id: number) {
+  function showNext(id: number) {
     requestAnimationFrame(() =>
       setTimeout(() => {
         const result = computed.get(id);
-        if (!result || result.computing || result.latest === result.shown) return;
-        computed = new Map(computed).set(id, { ...result, shown: result.latest });
+        if (!result || result.computing || result.next === result.displayed) return;
+        computed = new Map(computed).set(id, { ...result, displayed: result.next });
         if (selections.has(id)) {
-          const next = new Map(selections);
-          next.delete(id);
-          selections = next;
+          const kept = new Map(selections);
+          kept.delete(id);
+          selections = kept;
         }
       }),
     );
   }
 
   /** Le diff net à afficher après un calcul : celui d'avant, s'il est tiré des mêmes textes avec les mêmes toggles. */
-  function shownOf(netDiff: NetDiff, chain: Chain, options: ComparisonOptions, previous: Shown | null): Shown | null {
+  function displayOf({ netDiff, chain, options }: Computation, previous: Display | null): Display | null {
     const texts = netDiffTexts(chain);
     if (texts.length === 0) return null;
     const same =
@@ -206,7 +211,7 @@
   const undoable = $derived(removal?.after === session ? removal : null);
 
   function remove(id: number) {
-    const label = pills.find((pill) => pill.id === id)?.label ?? 'Source';
+    const label = sourceItems.find((item) => item.id === id)?.label ?? 'Source';
     const after = removeSource(session, id);
     removal = { id, message: `${label} supprimée.`, before: session, after };
     session = after;
@@ -280,9 +285,9 @@
 
   // Le presse-papiers est le seul endroit où le code quitte la page, et seulement sur ce clic.
   async function copyUnified() {
-    if (!shown) return;
+    if (!displayedDiff) return;
     try {
-      await navigator.clipboard.writeText(unifiedDiff(shown));
+      await navigator.clipboard.writeText(unifiedDiff(displayedDiff));
       showNotice('Diff net copié en diff unifié (texte brut).');
     } catch {
       showNotice('Copie impossible dans ce navigateur.');
@@ -328,7 +333,7 @@
 
   <!-- La liste des sources, une par ligne. -->
   <SourceList
-    items={pills}
+    items={sourceItems}
     current={session.current}
     removed={undoable}
     onSelect={(id) => (session = selectSource(session, id))}
@@ -344,7 +349,7 @@
       <ChainWizard
         bind:source={() => source, (next) => (session = updateSource(session, next))}
         gaps={netDiff?.thirdPartyGaps ?? []}
-        chain={current?.last?.chain ?? NO_CHAIN}
+        chain={current?.computation?.chain ?? NO_CHAIN}
         {computing}
         {naming}
         alerts={alerts.zones}
@@ -358,7 +363,7 @@
      Le diff net prend la largeur libérée. Pas de raccourci clavier : Ctrl+B est pris par Firefox. -->
 {#if folded}
   <div class="band">
-    <p class="name" title={sourceLabel}>{sourceLabel}</p>
+    <p class="name" title={listedName}>{listedName}</p>
     <button
       type="button"
       aria-label="Rouvrir le panneau"
@@ -386,7 +391,7 @@
     {ignoreWhitespace}
     {ignoreCase}
     onCompute={() => computeStarted(input.id)}
-    onResult={(result, chain, options) => computeEnded(input.id, result, chain, options)}
+    onResult={(computation) => computeEnded(input.id, computation)}
     onFailure={() => computeFailed(input.id)}
   />
 {/each}
@@ -394,59 +399,57 @@
 <main>
   <!-- Le diff net, toujours affiché, pendant la saisie comme après (ADR-0006). -->
   <section class="diff" aria-label="Diff net" aria-busy={computing}>
-    {#if shown}
+    {#if displayedDiff}
       {#if netDiff?.incomplete}
         <p class="note">{netDiff.incomplete.message}</p>
       {/if}
-      {#if shown.reconstructedBase.length > 0 || shown.after.length > 0}
-        <div class="toolbar">
-          <div class="segmented" role="group" aria-label="Vue">
-            <button type="button" aria-pressed={viewKind === 'side-by-side'} onclick={() => showView('side-by-side')}>
-              Côte à côte
-            </button>
-            <button type="button" aria-pressed={viewKind === 'unified'} onclick={() => showView('unified')}>Unifiée</button>
-          </div>
-          <button type="button" aria-pressed={expanded} onclick={toggleExpanded}>Tout déplier</button>
-          <button type="button" aria-pressed={ignoreWhitespace} onclick={() => (ignoreWhitespace = !ignoreWhitespace)}>
-            Ignorer les espaces
+      <div class="toolbar">
+        <div class="segmented" role="group" aria-label="Vue">
+          <button type="button" aria-pressed={viewKind === 'side-by-side'} onclick={() => showView('side-by-side')}>
+            Côte à côte
           </button>
-          <button type="button" aria-pressed={ignoreCase} onclick={() => (ignoreCase = !ignoreCase)}>Ignorer la casse</button>
-          <button type="button" disabled={shown.differences.length === 0} onclick={copyUnified}>Copier en diff unifié</button>
-          <!-- À droite, la navigation : chaque groupe dit où en est la sélection, annoncé à chaque changement. -->
-          <div class="navigation">
-            <div class="stepper" role="group" aria-label="Navigation des différences">
-              <span class="count" aria-live="polite">{differenceCount(shown, selection)}</span>
-              <!-- Sans différence, rien à parcourir : les boutons sont sans effet. -->
-              {@render navigationButton('difference', -1, 'Différence précédente', 'P ou Ctrl+,', 'P Control+,', shown.differences.length === 0)}
-              {@render navigationButton('difference', 1, 'Différence suivante', 'N ou Ctrl+.', 'N Control+.', shown.differences.length === 0)}
-            </div>
-            <!-- Seulement si la source a des chevauchements : bandeaux compris, comme C et ⇧C. -->
-            {#if shown.overlaps.length > 0}
-              <div class="stepper" role="group" aria-label="Navigation des chevauchements">
-                <span class="count" aria-live="polite">{overlapCount(shown, selection)}</span>
-                {@render navigationButton('overlap', -1, 'Chevauchement précédent', '⇧C', 'Shift+C')}
-                {@render navigationButton('overlap', 1, 'Chevauchement suivant', 'C', 'C')}
-              </div>
-            {/if}
-          </div>
+          <button type="button" aria-pressed={viewKind === 'unified'} onclick={() => showView('unified')}>Unifiée</button>
         </div>
-        <!-- Hauteur fixe : la décrire ne fait jamais bouger l'écran. La mise en évidence s'ajoute à côté. -->
-        <p class="selection" aria-live="polite">
-          <span title={selectionText}>{selectionText}</span>
-          {#if highlightText}<span class="occurrences">{highlightText}</span>{/if}
-        </p>
-        <!-- Présent dans les deux vues : la bascule ne déplace pas le diff à l'écran. Il suit le défilement
-             horizontal du diff, plus large que sa colonne quand le panneau est ouvert. -->
-        <div class="columns" class:unified={viewKind === 'unified'} aria-hidden="true" bind:this={columns}>
-          {#if viewKind === 'unified'}
-            <span>Base reconstituée → Après</span>
-          {:else}
-            <span>Base reconstituée</span>
-            <span>Après</span>
+        <button type="button" aria-pressed={expanded} onclick={toggleExpanded}>Tout déplier</button>
+        <button type="button" aria-pressed={ignoreWhitespace} onclick={() => (ignoreWhitespace = !ignoreWhitespace)}>
+          Ignorer les espaces
+        </button>
+        <button type="button" aria-pressed={ignoreCase} onclick={() => (ignoreCase = !ignoreCase)}>Ignorer la casse</button>
+        <button type="button" disabled={displayedDiff.differences.length === 0} onclick={copyUnified}>Copier en diff unifié</button>
+        <!-- À droite, la navigation : chaque groupe dit où en est la sélection, annoncé à chaque changement. -->
+        <div class="navigation">
+          <div class="stepper" role="group" aria-label="Navigation des différences">
+            <span class="count" aria-live="polite">{differenceCount(displayedDiff, selection)}</span>
+            <!-- Sans différence, rien à parcourir : les boutons sont sans effet. -->
+            {@render navigationButton('difference', -1, 'Différence précédente', 'P ou Ctrl+,', 'P Control+,', displayedDiff.differences.length === 0)}
+            {@render navigationButton('difference', 1, 'Différence suivante', 'N ou Ctrl+.', 'N Control+.', displayedDiff.differences.length === 0)}
+          </div>
+          <!-- Seulement si la source a des chevauchements : bandeaux compris, comme C et ⇧C. -->
+          {#if displayedDiff.overlaps.length > 0}
+            <div class="stepper" role="group" aria-label="Navigation des chevauchements">
+              <span class="count" aria-live="polite">{overlapCount(displayedDiff, selection)}</span>
+              {@render navigationButton('overlap', -1, 'Chevauchement précédent', '⇧C', 'Shift+C')}
+              {@render navigationButton('overlap', 1, 'Chevauchement suivant', 'C', 'C')}
+            </div>
           {/if}
         </div>
-        <div class="view" {@attach diffView(shown)} onscrollcapture={(event) => columns && (columns.scrollLeft = (event.target as Element).scrollLeft)}></div>
-      {/if}
+      </div>
+      <!-- Hauteur fixe : la décrire ne fait jamais bouger l'écran. La mise en évidence s'ajoute à côté. -->
+      <p class="selection" aria-live="polite">
+        <span title={selectionText}>{selectionText}</span>
+        {#if highlightText}<span class="occurrences">{highlightText}</span>{/if}
+      </p>
+      <!-- Présent dans les deux vues : la bascule ne déplace pas le diff à l'écran. Il suit le défilement
+           horizontal du diff, plus large que sa colonne quand le panneau est ouvert. -->
+      <div class="columns" class:unified={viewKind === 'unified'} aria-hidden="true" bind:this={columns}>
+        {#if viewKind === 'unified'}
+          <span>Base reconstituée → Après</span>
+        {:else}
+          <span>Base reconstituée</span>
+          <span>Après</span>
+        {/if}
+      </div>
+      <div class="view" {@attach diffView(displayedDiff)} onscrollcapture={(event) => columns && (columns.scrollLeft = (event.target as Element).scrollLeft)}></div>
     {:else}
       <p class="waiting">Le diff net s'affichera ici dès que le change set 1 sera complet.</p>
     {/if}

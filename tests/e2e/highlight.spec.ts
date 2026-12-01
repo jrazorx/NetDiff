@@ -2,14 +2,18 @@
 // ses occurrences dans la source, des deux côtés du côte à côte et dans la vue unifiée, avec leurs
 // repères sur le ruban et leur nombre dans la ligne d'état. COBOL synthétique uniquement (ADR-0002).
 
-import type { Locator, Page } from '@playwright/test';
+import type { Locator } from '@playwright/test';
 import { text } from '../cobol/pgm0.ts';
 import { clickBlank, clickWord } from './click-word.ts';
 import { paintedBackground } from './contrast.ts';
 import { expect, test, type NetDiffPage } from './fixtures.ts';
+import { lit, litLines } from './lit-occurrences.ts';
 import { hex } from './pixels.ts';
 
-/** Un programme fictif qui réunit chaque règle de mot : préfixes, casse, marqueur, paragraphe, variable hôte. */
+/**
+ * Un programme fictif qui réunit chaque règle de mot : préfixes, casse, marqueur, pseudo-texte, paragraphe,
+ * variable hôte.
+ */
 const BEFORE_LINES = [
   '       IDENTIFICATION DIVISION.',
   '       PROGRAM-ID. PGMHL.',
@@ -20,6 +24,7 @@ const BEFORE_LINES = [
   '       01  SET-FLAG            PIC X.',
   '       01  WS-LIB              PIC X(10).',
   '       01  :PFX:-CODE          PIC X(4).',
+  '           COPY CPYHL REPLACING ==:PFX:== BY ==WS==.',
   '       PROCEDURE DIVISION.',
   '       0000-PRINCIPAL.',
   '           PERFORM 1000-INIT',
@@ -54,38 +59,6 @@ const AFTER_LINES = BEFORE_LINES.map((line) =>
 const BEFORE = text(BEFORE_LINES);
 const AFTER = text(AFTER_LINES);
 
-/** Une occurrence allumée : son côté, le texte de sa ligne, et son propre texte. */
-interface Lit {
-  readonly side: 'base' | 'after';
-  readonly line: string;
-  readonly text: string;
-}
-
-/**
- * Les occurrences allumées dans le document, dans l'ordre : en vue côte à côte, celles dont la ligne est
- * dans la moitié droite de sa rangée sont dans l'Après ; en vue unifiée, toutes sont comptées côté base.
- */
-async function lit(page: Page): Promise<Lit[]> {
-  return page.evaluate(() =>
-    [...document.querySelectorAll('mark')].map((mark) => {
-      // La ligne : le premier ancêtre qui n'est pas un élément en ligne ; sa rangée la contient.
-      let line: Element = mark.parentElement!;
-      while (getComputedStyle(line).display === 'inline') line = line.parentElement!;
-      const row = line.parentElement!.getBoundingClientRect();
-      return {
-        side: line.getBoundingClientRect().left >= row.left + row.width / 2 ? ('after' as const) : ('base' as const),
-        line: line.textContent!.trim(),
-        text: mark.textContent!,
-      };
-    }),
-  );
-}
-
-/** Les occurrences allumées d'un côté : le texte de leur ligne, sans les blancs de tête. */
-async function litLines(page: Page, side: 'base' | 'after'): Promise<string[]> {
-  return (await lit(page)).filter((occurrence) => occurrence.side === side).map(({ line }) => line);
-}
-
 /** Le nombre d'occurrences dans la ligne d'état : « WS-CPT : 7 occurrences, dont 1 repliée ». */
 function occurrenceCount(app: NetDiffPage): Locator {
   return app.diff.getByText(/^\S+ : \d+ occurrences?(, dont \d+ repliées?)?$/);
@@ -97,10 +70,7 @@ function occurrenceMarkers(app: NetDiffPage): Locator {
 }
 
 /** Ouvre le diff net du programme fictif. */
-async function open(app: NetDiffPage): Promise<void> {
-  await app.open();
-  await app.pasteChangeSet(BEFORE, AFTER);
-}
+const open = (app: NetDiffPage) => app.openChangeSet(BEFORE, AFTER);
 
 test.use({ viewport: { width: 1400, height: 1300 } });
 
@@ -109,8 +79,7 @@ test.describe('règles de mot', () => {
     app,
     page,
   }) => {
-    await app.open();
-    await app.pasteChangeSet(BEFORE, AFTER);
+    await open(app);
 
     await clickWord(app, 'ADD 1 TO WS-CPT', 'WS-CPT');
 
@@ -177,7 +146,7 @@ test.describe('règles de mot', () => {
     expect(await litLines(page, 'base')).toEqual(['PERFORM 1000-INIT', '1000-INIT.', 'PERFORM 1000-INIT']);
   });
 
-  test('un clic dans un littéral, un commentaire, sur un nombre, un niveau, un motif de PIC ou dans un blanc n’allume rien', async ({
+  test('un clic dans un littéral, un commentaire, un pseudo-texte, sur un nombre, un niveau, un motif de PIC ou dans un blanc n’allume rien', async ({
     app,
     page,
   }) => {
@@ -190,6 +159,9 @@ test.describe('règles de mot', () => {
       ['MOVE 42 TO WS-CPT-2', '42'],
       ['01  WS-LIB              PIC X(10).', '01'],
       ['01  WS-LIB              PIC X(10).', 'X(10)'],
+      // Un marqueur dans un pseudo-texte est le motif d'un remplacement, pas un nom.
+      ['COPY CPYHL REPLACING ==:PFX:== BY ==WS==.', ':PFX:'],
+      ['COPY CPYHL REPLACING ==:PFX:== BY ==WS==.', 'WS'],
       ['ADD 1 TO WS-CPT', null],
     ] as const) {
       await clickWord(app, 'MOVE :PFX:-CODE TO WS-LIB', 'WS-LIB');
@@ -230,7 +202,7 @@ test.describe('ruban et ligne d’état', () => {
     // Un clic sur un mot d'une différence sélectionne aussi la différence.
     await clickWord(app, 'ADD 1 TO WS-CPT', 'WS-CPT');
 
-    await expect(app.selection).toHaveText("Différence 2 / 3 — modification : ligne 24 de la base → ligne 24 de l'Après");
+    await expect(app.selection).toHaveText("Différence 2 / 3 — modification : ligne 25 de la base → ligne 25 de l'Après");
     await expect(occurrenceCount(app)).toHaveText('WS-CPT : 7 occurrences, dont 1 repliée');
     await expect(occurrenceCount(app)).toBeVisible();
     expect((await app.selection.boundingBox())!.height).toBe(height);

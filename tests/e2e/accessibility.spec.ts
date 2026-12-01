@@ -175,11 +175,11 @@ test.describe('sans dépendre des couleurs', () => {
     await app.open();
     await threeSources(app);
 
-    await expect(app.pill('?BCDEFG')).toHaveAccessibleName(/, 1 alerte$/);
-    await expect(app.pill('?BCDEFG')).toContainText('!');
-    await expect(app.pill('Source sans nom')).not.toContainText('!');
+    await expect(app.sourceRow('?BCDEFG')).toHaveAccessibleName(/, 1 alerte$/);
+    await expect(app.sourceRow('?BCDEFG')).toContainText('!');
+    await expect(app.sourceRow('Source sans nom')).not.toContainText('!');
     // La source affichée : un trait à gauche de sa ligne, pas seulement une autre couleur.
-    const mark = (name: string) => app.pill(name).evaluate((button) => getComputedStyle(button).boxShadow);
+    const mark = (name: string) => app.sourceRow(name).evaluate((button) => getComputedStyle(button).boxShadow);
     expect(await mark('Nouvelle source')).not.toBe('none');
     expect(await mark('?BCDEFG')).toBe('none');
   });
@@ -375,11 +375,11 @@ for (const { theme, name } of THEMES) {
       await threeSources(app);
 
       await audit('trois sources, la nouvelle affichée');
-      await app.pill('?BCDEFG').click();
+      await app.sourceRow('?BCDEFG').click();
       await audit('nom à compléter, avertissement de nom');
-      await app.pill('Source sans nom').hover();
+      await app.sourceRow('Source sans nom').hover();
       await audit('ligne survolée et sa ✕', 'nav[aria-label="Sources"]');
-      await app.pill('?BCDEFG').hover();
+      await app.sourceRow('?BCDEFG').hover();
       await audit('source affichée survolée et sa ✕', 'nav[aria-label="Sources"]');
       await app.sources.getByRole('button', { name: 'Supprimer la source ?BCDEFG' }).hover();
       await audit('✕ survolée', 'nav[aria-label="Sources"]');
@@ -399,6 +399,9 @@ for (const { theme, name } of THEMES) {
         await app.open();
         await app.useTheme(theme);
         await app.pasteChain(PALETTE_CHAIN);
+        // Le calcul du Worker reposé et son diff net affiché : l'audit « au repos » porte sur lui.
+        await expect(app.netDiffStep).not.toHaveAttribute('aria-busy', 'true');
+        await expect(app.difference(1)).toBeVisible();
         if (view === 'unifiée') await app.unified.click();
 
         await audit('au repos, zones repliées');
@@ -448,11 +451,11 @@ for (const { theme, name } of THEMES) {
         await audit('chevauchement sélectionné');
 
         // Les occurrences d'un mot cliqué, sur leur fond gris : chaque couleur qu'un clic allume (mot réservé,
-        // SQL, nom, paragraphe, marqueur, variable hôte), sur une ligne inchangée, une suppression, une
+        // SQL, nom, paragraphe, nom à marqueur, variable hôte), sur une ligne inchangée, une suppression, une
         // modification et un ajout. Un clic dans une différence la sélectionne : son voile est compté.
         for (const [line, word] of [
           ["05  ws-lib-m     pic x(20) value 'libelle m'.", 'pic'],
-          ['copy cpyerr replacing ==:PFX:== by ==ws-a==.', ':PFX:'],
+          ['01  :PFX:-zone-a.', ':PFX:'],
           ['copy cpyerr replacing ==:PFX:== by ==ws-d==.', 'cpyerr'],
           ['exec sql select a into :ws-a-u from t end-exec', 'select'],
           ['exec sql select a into :ws-a-u from t end-exec', 'ws-a-u'],

@@ -11,47 +11,28 @@
 // La sélection est une différence, un chevauchement, ou les deux : sélectionner un chevauchement situé
 // dans une différence sélectionne aussi la différence (spec, story 63).
 //
-// Une seule mise en évidence est active à la fois (highlight.ts) : celle du mot cliqué, ou celle qu'une
-// autre source lui confie par `highlight()`. Elle reste au défilement, à la navigation, à « Tout déplier »
-// et au passage d'une vue à l'autre ; un clic hors de tout mot ou Échap l'efface.
-//
-// Une sélection de texte dans une seule cellule de code, sur une ligne, de 2 à 200 caractères et pas faite
-// que de blancs, met en évidence, après un court délai, toutes les occurrences de son texte (spec, stories
-// 68 à 73). Elle remplace la mise en évidence du clic tant qu'elle est active : une sélection vide, ou qui
-// ne déclenche plus rien, rend la main à celle du clic, qui revient. Redessiner les lignes d'une mise en
-// évidence, ou passer d'une vue à l'autre, garde la sélection sur les mêmes caractères. Le double-clic
-// sélectionne le mot COBOL entier, tirets et marqueurs compris, et non le mot du navigateur.
-//
-// F7 et ⇧F7 passent d'une occurrence à l'autre de la mise en évidence affichée, par la navigation des
-// différences, depuis le mot cliqué ou le texte sélectionné.
+// La mise en évidence au clic, à la sélection de texte et au double-clic, et F7 / ⇧F7 qui la parcourent,
+// ont leur propre état (highlighter.ts) : la vue ne fait que leur transmettre les gestes du relecteur.
+// Passer d'une vue à l'autre garde la sélection de texte sur les mêmes caractères (code-cells.ts).
 
 import type { NetDiff } from '../engine';
 import './diff-view.css';
+import { CodeCells } from './code-cells';
 import { displayItems, overlapPlaces, type DisplayItem, type ViewKind } from './display-items';
-import { characterAt, countedRank, domPoint, drawSearch, placeSearch, textOffset, type PlacedOccurrences } from './highlight';
+import { element, ROW_HEIGHT, type RenderedDiff } from './document';
+import { Highlighter } from './highlighter';
 import { applyIndentGuides, DEFAULT_INDENT_GUIDES, type IndentGuides } from './indent-guides';
 import type { Place } from './layout';
 import { step, type Screen } from './navigation';
-import { TextIndex, WordIndex, wordAround, type Occurrence, type Search, type SideKind } from './occurrences';
-import { Ribbon, type OccurrenceLane } from './ribbon';
+import { Ribbon } from './ribbon';
 import { shortcut, type Target } from './shortcuts';
-import { element, ROW_HEIGHT, type RenderedDiff } from './document';
 import { renderSideBySide } from './side-by-side';
-import { firstShown } from './syntax';
-import {
-  markerTitle,
-  NET_DIFF_SIDE_NAMES,
-  occurrenceMarkerTitle,
-  overlapMarkerTitle,
-  type HighlightSummary,
-  type Selection,
-  type SideNames,
-} from './texts';
+import { markerTitle, NET_DIFF_SIDE_NAMES, overlapMarkerTitle, type HighlightSummary, type Selection, type SideNames } from './texts';
 import { renderUnified } from './unified';
 
 export type { ViewKind } from './display-items';
-export type { Occurrence, Search } from './occurrences';
 export type { HighlightSummary, Selection, SideNames } from './texts';
+export { LAST_COLUMN, ZONE_A } from './columns';
 export { DEFAULT_INDENT_GUIDES, type IndentGuides } from './indent-guides';
 export type { Target } from './shortcuts';
 
@@ -68,7 +49,7 @@ export interface DiffViewOptions {
   readonly sideNames?: SideNames;
   /**
    * Appelé à chaque changement de la mise en évidence ou de son compte, avec ce qu'en dit la ligne d'état
-   * (null : plus rien). Sans lui, un clic sur un mot ne met rien en évidence (diff d'un écart tiers).
+   * (null : plus rien). Sans lui, pas de mise en évidence, ni au clic ni à la sélection (diff d'un écart tiers).
    */
   readonly onHighlight?: (summary: HighlightSummary | null) => void;
   /** Le réglage des guides d'indentation : départ 12 et pas 3 par défaut ; null, aucun guide. */
@@ -90,21 +71,6 @@ export interface DiffView {
   setExpanded(expanded: boolean): void;
   /** Passe dans l'autre vue, en gardant la sélection, les zones dépliées, les bandeaux ouverts et la ligne en haut de l'écran. */
   setViewKind(viewKind: ViewKind): void;
-  /**
-   * Met en évidence les occurrences d'une recherche, à la place de la mise en évidence active ; null l'efface.
-   * Comme celle d'un clic, une sélection de texte la remplace tant qu'elle est active.
-   */
-  highlight(search: Search | null): void;
-  /**
-   * Les occurrences de la mise en évidence active que compte la ligne d'état, dans l'ordre du document de la
-   * vue affichée : une ligne inchangée y compte une fois. Vide sans mise en évidence.
-   */
-  readonly occurrences: readonly Occurrence[];
-  /**
-   * Amène au milieu de l'écran l'occurrence de rang `index` de `occurrences`, en dépliant au besoin sa zone
-   * repliée. F7 et ⇧F7 repartent d'elle.
-   */
-  revealOccurrence(index: number): void;
   /** Change le réglage des guides d'indentation (null : aucun guide) : ils se redessinent, sans reconstruire le diff. */
   setIndentGuides(guides: IndentGuides | null): void;
   destroy(): void;
@@ -115,28 +81,6 @@ const NOTHING: Selection = { difference: null, overlap: null };
 
 /** La place qu'occupe le losange d'un chevauchement dans le ruban : un carré de 5 px tourné de 45°. */
 const DIAMOND_SIZE = 7;
-
-/** Le court délai après lequel une sélection de texte met ses occurrences en évidence, en millisecondes, comme dans VS Code. */
-const SELECTION_DELAY = 300;
-
-/** Les bornes, en caractères, d'une sélection qui déclenche la recherche de son texte. */
-const SELECTION_LENGTH = { min: 2, max: 200 };
-
-/** La ligne que montre une cellule de code : son côté, et son rang. */
-interface ShownLine {
-  readonly side: SideKind;
-  readonly line: number;
-}
-
-/**
- * Un bout de la sélection de texte, dans une cellule de code : la cellule, la ligne qu'elle montre (null pour
- * une ligne de bandeau), et le rang du bout dans son texte.
- */
-interface CellPoint {
-  readonly cell: Element;
-  readonly line: ShownLine | null;
-  readonly offset: number;
-}
 
 const RENDERERS: Record<ViewKind, (netDiff: NetDiff, items: readonly DisplayItem[], names: SideNames) => RenderedDiff> = {
   'side-by-side': renderSideBySide,
@@ -168,7 +112,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     ],
     (index) => (index < differenceCount ? pick(index) : pickOverlap(index - differenceCount)),
     (fraction) => jump(fraction),
-    (index) => view.revealOccurrence(index),
+    (index) => highlighter?.reveal(index),
   );
   const frame = element('div', 'diff-view');
   frame.append(scroller, ribbon.element);
@@ -192,32 +136,22 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
   let selection = NOTHING;
   /** La hauteur de la piste de l'ascenseur : celle de la zone visible. */
   let track = 0;
-  /** La mise en évidence affichée, et ses occurrences comptées, à leur place dans la vue affichée. */
-  let shown: { readonly search: Search; readonly placed: PlacedOccurrences } | null = null;
-  /** La mise en évidence du clic, ou celle confiée par `highlight()`. */
-  let clicked: Search | null = null;
-  /** La clé du mot cliqué dont les occurrences sont celles du clic. */
-  let shownWord: string | null = null;
-  /** La mise en évidence de la sélection de texte active, qui remplace celle du clic. */
-  let selected: Search | null = null;
-  /** Le texte de la dernière sélection examinée ; null pour une sélection vide ou qui ne déclenche rien. */
-  let examined: string | null = null;
-  /** L'attente du court délai d'une sélection. */
-  let selectionTimer: ReturnType<typeof setTimeout> | undefined;
-  /** L'index des mots de la source, construit au premier clic sur un mot, ou au premier double-clic. */
-  let words: WordIndex | null = null;
-  /** Le texte affiché de la source, préparé à la première sélection. */
-  let texts: TextIndex | null = null;
-  /**
-   * L'occurrence d'où partent F7 et ⇧F7, par son rang dans les occurrences comptées de la mise en évidence
-   * affichée : celle du mot cliqué ou du texte sélectionné, puis celle où ils ont mené. Null sans mise en
-   * évidence, ou pour une mise en évidence venue d'ailleurs : ils partent alors de l'écran.
-   */
-  let currentOccurrence: number | null = null;
-  /** Vrai quand F7 ou ⇧F7 a mené à l'occurrence `currentOccurrence` : la ligne d'état dit alors « 4 sur 12 ». */
-  let reached = false;
-  /** Ce que la ligne d'état dit de la mise en évidence, tel que transmis la dernière fois. */
-  let reported = '';
+  const cells = new CodeCells(scroller, () => ({ sides, items }));
+  const onHighlight = options.onHighlight;
+  // Sans ligne d'état pour la dire (diff d'un écart tiers), pas de mise en évidence.
+  const highlighter = onHighlight
+    ? new Highlighter(netDiff, {
+        document: () => ({ sides, items, layout }),
+        cells,
+        ribbon,
+        names,
+        screen: () => onScreen(),
+        center: (row) => center(row),
+        unfold: (item) => setFolded(foldOfItem.get(item)!, false),
+        notice: (message) => options.onNotice?.(message),
+        report: onHighlight,
+      })
+    : null;
 
   /** La rangée d'un chevauchement : celle de sa première ligne, ou de la barre de son bandeau. */
   const overlapRow = (index: number) => layout.rowOf(places[index]!);
@@ -232,9 +166,9 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     scroller.scrollTop = height > track - 80 ? top - 40 : top + height / 2 - track / 2;
   };
 
-  /** Centre la rangée d'un chevauchement à l'écran. */
-  const revealOverlap = (index: number) => {
-    scroller.scrollTop = (overlapRow(index) + 0.5) * ROW_HEIGHT - track / 2;
+  /** Amène une rangée au milieu de l'écran. */
+  const center = (row: number) => {
+    scroller.scrollTop = (row + 0.5) * ROW_HEIGHT - track / 2;
   };
 
   /** Amène au milieu de l'écran le point du document cliqué sur le ruban, comme la règle d'aperçu de VS Code. */
@@ -248,10 +182,10 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     reveal(index);
   };
 
-  /** Sélectionne un chevauchement et le fait défiler à l'écran. */
+  /** Sélectionne un chevauchement et centre sa rangée à l'écran. */
   const pickOverlap = (index: number) => {
     view.selectOverlap(index);
-    revealOverlap(index);
+    center(overlapRow(index));
   };
 
   /** Les rangées visibles à l'écran. */
@@ -263,7 +197,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
    * sinon depuis l'écran. Ou à l'occurrence suivante ou précédente de la mise en évidence active.
    */
   const go = (target: Target, direction: 1 | -1) => {
-    if (target === 'occurrence') return goToOccurrence(direction);
+    if (target === 'occurrence') return highlighter?.next(direction);
     const isOverlap = target === 'overlap';
     const count = isOverlap ? overlaps.length : differences.length;
     if (isOverlap && count === 0) return options.onNotice?.('Aucun chevauchement dans cette source.');
@@ -291,37 +225,19 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     else pick(next.index);
   };
 
-  /**
-   * Passe à l'occurrence suivante ou précédente de la mise en évidence active, par la même navigation que
-   * les différences, bouclage et avis compris : depuis l'occurrence courante, sinon depuis l'écran. Sans
-   * mise en évidence, rien.
-   */
-  const goToOccurrence = (direction: 1 | -1) => {
-    if (!shown) return;
-    const { places } = shown.placed;
-    const next = step(places.length, (index) => layout.rowOf(places[index]!), currentOccurrence, direction, onScreen());
-    if (!next) return;
-    if (next.wrapped) options.onNotice?.(`Retour à la ${direction > 0 ? 'première' : 'dernière'} occurrence.`);
-    reached = true;
-    view.revealOccurrence(next.index);
-  };
-
   const onKeyDown = (event: KeyboardEvent) => {
     const command = shortcut(event);
     if (!command || !inFront()) return;
     // Rien de sélectionné : Échap garde son effet ordinaire, fermer la fenêtre où est le diff par exemple.
     // Sans mise en évidence, F7 aussi : la navigation au curseur de Chrome et d'Edge.
     const idle = command === 'deselect' ? selection.difference === null && selection.overlap === null : command.target === 'occurrence';
-    if (idle && !shown) return;
+    if (idle && !highlighter?.active) return;
     event.preventDefault();
     if (command === 'deselect') {
       // D'une seule pression : la différence et la mise en évidence, et la sélection de texte qui l'allume ou
       // allait l'allumer.
-      clearTimeout(selectionTimer);
-      if (selectionText() !== null) document.getSelection()!.removeAllRanges();
-      examined = null;
+      highlighter?.clear();
       view.select(null);
-      view.highlight(null);
     } else {
       go(command.target, command.direction);
     }
@@ -343,204 +259,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
         ? { top: layout.top(index) * ROW_HEIGHT, height: layout.rows(index) * ROW_HEIGHT }
         : { top: overlapRow(index - differenceCount) * ROW_HEIGHT, height: ROW_HEIGHT },
     );
-    report();
-  };
-
-  /** La voie des occurrences de la mise en évidence active, sur le ruban. */
-  const lane = (): OccurrenceLane | null => {
-    if (!shown) return null;
-    const { search, placed } = shown;
-    const total = placed.places.length;
-    return {
-      count: total,
-      height: ROW_HEIGHT,
-      top: (index) => layout.rowOf(placed.places[index]!) * ROW_HEIGHT,
-      title: (first, last) => occurrenceMarkerTitle(search.label, first, last, total, placed.occurrences[first]!, names),
-    };
-  };
-
-  /** Transmet ce que la ligne d'état dit de la mise en évidence, s'il a changé. */
-  const report = () => {
-    if (!options.onHighlight) return;
-    const summary: HighlightSummary | null = shown && {
-      label: shown.search.label,
-      count: shown.placed.places.length,
-      folded: shown.placed.places.reduce((folded, place) => folded + (layout.isCollapsed(place.item) ? 1 : 0), 0),
-      position: reached ? currentOccurrence : null,
-    };
-    const key = summary ? `${summary.label}\n${summary.count}\n${summary.folded}\n${summary.position}` : '';
-    if (key === reported) return;
-    reported = key;
-    options.onHighlight(summary);
-  };
-
-  /** La ligne que montre une cellule de code : son côté et son rang ; null pour une ligne de bandeau ou de remplissage. */
-  const lineOf = (cell: Element): ShownLine | null => {
-    for (const side of ['base', 'after'] as const) {
-      const line = sides[side].cells.indexOf(cell);
-      if (line >= 0) return { side, line };
-    }
-    return null;
-  };
-
-  /** La cellule qui montre une ligne : en vue unifiée, une ligne inchangée de la base est montrée par celle de l'Après. */
-  const cellOf = ({ side, line }: ShownLine): Element | undefined => {
-    const cell = sides[side].cells[line];
-    if (cell || side === 'after') return cell;
-    for (const item of items) {
-      if (item.kind === 'unchanged' && item.base <= line && line < item.base + item.length) {
-        return sides.after.cells[item.after + line - item.base];
-      }
-    }
-    return undefined;
-  };
-
-  /** La cellule de code de ce diff qui contient un nœud, ou null. */
-  const cellAround = (node: Node | null): Element | null => {
-    const cell = (node instanceof Element ? node : (node?.parentElement ?? null))?.closest('.code') ?? null;
-    return cell && scroller.contains(cell) ? cell : null;
-  };
-
-  /** Le bout de la sélection placé au point (`node`, `offset`) du DOM, s'il est dans une cellule de code. */
-  const cellPoint = (node: Node | null, offset: number): CellPoint | null => {
-    const cell = cellAround(node);
-    return cell && { cell, line: lineOf(cell), offset: textOffset(cell, node!, offset) };
-  };
-
-  /**
-   * Fait `change`, qui redessine des cellules de code ou tout le document, sans perdre la sélection de texte
-   * qui y a un bout : elle se repose sur les mêmes caractères de la même ligne, dans la vue affichée.
-   */
-  const keepSelection = (change: () => void) => {
-    const selection = document.getSelection();
-    if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return change();
-    const { anchorNode, anchorOffset, focusNode, focusOffset } = selection;
-    const anchor = cellPoint(anchorNode, anchorOffset);
-    const focus = cellPoint(focusNode, focusOffset);
-    if (!anchor && !focus) return change();
-    change();
-    const back = (point: CellPoint | null, node: Node, offset: number): [Node, number] | null => {
-      if (!point) return node.isConnected ? [node, offset] : null;
-      const cell = point.line ? cellOf(point.line) : point.cell.isConnected ? point.cell : undefined;
-      return cell ? domPoint(cell, point.offset) : null;
-    };
-    const start = back(anchor, anchorNode!, anchorOffset);
-    const end = back(focus, focusNode!, focusOffset);
-    if (start && end) selection.setBaseAndExtent(...start, ...end);
-  };
-
-  /** Affiche une mise en évidence à la place de celle qui l'est, ou plus rien (null) : F7 part alors de l'écran. */
-  const show = (search: Search | null) => {
-    keepSelection(() => {
-      if (shown) drawSearch(sides, shown.search, false);
-      shown = search && { search, placed: placeSearch(items, search) };
-      if (shown) drawSearch(sides, shown.search, true);
-    });
-    currentOccurrence = null;
-    reached = false;
-    ribbon.setOccurrences(lane());
-    report();
-  };
-
-  /**
-   * Le texte de la sélection, s'il déclenche une recherche : dans une seule cellule de code, de 2 à 200
-   * caractères, pas fait que de blancs ; null sinon.
-   */
-  const selectionText = (): string | null => {
-    const selection = document.getSelection();
-    if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
-    const range = selection.getRangeAt(0);
-    if (!cellAround(range.commonAncestorContainer)) return null;
-    const text = range.toString();
-    const length = Array.from(text).length;
-    return length >= SELECTION_LENGTH.min && length <= SELECTION_LENGTH.max && /\S/.test(text) ? text : null;
-  };
-
-  /** Met en évidence le texte sélectionné, ou rend la main à la mise en évidence du clic si la sélection ne déclenche rien. */
-  const examineSelection = () => {
-    const text = selectionText();
-    if (text === examined) return;
-    examined = text;
-    if (text === null) {
-      if (!selected) return;
-      selected = null;
-      return show(clicked);
-    }
-    texts ??= new TextIndex(netDiff.reconstructedBase, netDiff.after);
-    selected = texts.search(text);
-    show(selected);
-    currentOccurrence = selectedOccurrence();
-  };
-
-  /** Le rang, parmi les occurrences comptées de la mise en évidence affichée, de celle où commence la sélection de texte. */
-  const selectedOccurrence = (): number | null => {
-    const selection = document.getSelection();
-    const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
-    const start = range && cellPoint(range.startContainer, range.startOffset);
-    if (!shown || !start?.line) return null;
-    const { side, line } = start.line;
-    const at = firstShown(sides[side].tokens, line) + start.offset;
-    const occurrence = shown.search[side].find((other) => other.line === line && other.start <= at && at < other.end);
-    return occurrence ? countedRank(items, shown.search, shown.placed, occurrence) : null;
-  };
-
-  const onSelectionChange = () => {
-    clearTimeout(selectionTimer);
-    selectionTimer = setTimeout(examineSelection, SELECTION_DELAY);
-  };
-
-  /**
-   * Met en évidence les occurrences du mot cliqué, ou efface la mise en évidence si le clic ne tombe sur
-   * aucun mot. Une sélection de texte faite à la souris n'est pas un clic sur un mot. F7 et ⇧F7 partent
-   * ensuite du mot cliqué, même s'il était déjà en évidence.
-   */
-  const clickWord = (event: MouseEvent) => {
-    if (document.getSelection()?.isCollapsed === false) return;
-    const cell = (event.target as Element).closest('.code');
-    const shownLine = cell && lineOf(cell);
-    const character = shownLine && characterAt(cell!, event.clientX, event.clientY);
-    const word =
-      shownLine && character !== null
-        ? wordIndex().wordAt(shownLine.side, shownLine.line, firstShown(sides[shownLine.side].tokens, shownLine.line) + character)
-        : null;
-    if (!word) return view.highlight(null);
-    if (word.key !== shownWord) {
-      view.highlight(wordIndex().search(word.key));
-      shownWord = word.key;
-    } else if (selected) {
-      // Le clic a vidé la sélection : le mot cliqué reprend la main.
-      selected = null;
-      show(clicked);
-    }
-    const { side, line } = shownLine!;
-    currentOccurrence = countedRank(items, shown!.search, shown!.placed, { side, line, start: word.start, end: word.end });
-    // La ligne d'état redonne le compte, jusqu'au prochain F7.
-    reached = false;
-    report();
-  };
-
-  /** L'index des mots de la source, construit au premier besoin. */
-  const wordIndex = () =>
-    (words ??= new WordIndex(
-      { lines: netDiff.reconstructedBase, tokens: netDiff.tokens.reconstructedBase },
-      { lines: netDiff.after, tokens: netDiff.tokens.after },
-    ));
-
-  /**
-   * Au double-clic dans une cellule de code, sélectionne le mot COBOL entier, tirets et marqueurs compris,
-   * au lieu du mot du navigateur, qui s'arrête aux tirets : le mot d'un clic (une variable hôte sans son
-   * deux-points), ou, hors des mots (un littéral, un commentaire), la suite de lettres, de chiffres et de
-   * tirets autour du caractère double-cliqué.
-   */
-  const selectWord = (event: MouseEvent) => {
-    const cell = cellAround(event.target as Node);
-    const character = cell && characterAt(cell, event.clientX, event.clientY);
-    if (!cell || character === null) return;
-    const shownLine = lineOf(cell);
-    const first = shownLine ? firstShown(sides[shownLine.side].tokens, shownLine.line) : 0;
-    const word = shownLine && wordIndex().wordAt(shownLine.side, shownLine.line, first + character);
-    const range = word ? { start: word.start - first, end: word.end - first } : wordAround(cell.textContent ?? '', character);
-    if (range) document.getSelection()?.setBaseAndExtent(...domPoint(cell, range.start), ...domPoint(cell, range.end));
+    highlighter?.layoutChanged();
   };
 
   // Un seul recalage pour tous les replis d'une même action (« Tout déplier »), avant la peinture suivante.
@@ -623,23 +342,6 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     setExpanded(expanded) {
       folds.forEach((_, index) => setFolded(index, !expanded));
     },
-    get occurrences() {
-      return shown?.placed.occurrences ?? [];
-    },
-    highlight(search) {
-      clicked = search;
-      shownWord = null;
-      selected = null;
-      show(search);
-    },
-    revealOccurrence(index) {
-      const place = shown?.placed.places[index];
-      if (!place) return;
-      if (layout.isCollapsed(place.item)) setFolded(foldOfItem.get(place.item)!, false);
-      scroller.scrollTop = (layout.rowOf(place) + 0.5) * ROW_HEIGHT - track / 2;
-      currentOccurrence = index;
-      report();
-    },
     setViewKind(next) {
       if (next === viewKind) return;
       // Les zones inchangées et les bandeaux sont les mêmes dans les deux vues : seules les différences changent de hauteur.
@@ -649,23 +351,16 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
       viewKind = next;
       hover(null);
       hoverWord(null);
-      keepSelection(() => {
+      cells.keepSelection(() => {
         ({ root, differences, folds, banners, overlaps, layout, sides, items, places } = render(netDiff, viewKind, names));
         indexElements();
         scroller.replaceChildren(root);
         unfolded.forEach((isUnfolded, index) => isUnfolded && setFolded(index, false));
         open.forEach((isOpened, index) => isOpened && setOpen(index, true));
-        if (shown) drawSearch(sides, shown.search, true);
       });
+      highlighter?.documentReplaced();
       if (selection.difference !== null) markDifference(selection.difference, true);
       if (selection.overlap !== null) markOverlap(selection.overlap, true);
-      if (shown) {
-        // Les mêmes occurrences comptées, parfois dans un autre ordre au sein d'une différence : F7 repart de la même.
-        const from = currentOccurrence === null ? undefined : shown.placed.occurrences[currentOccurrence];
-        shown = { search: shown.search, placed: placeSearch(items, shown.search) };
-        currentOccurrence = from ? shown.placed.occurrences.indexOf(from) : null;
-        ribbon.setOccurrences(lane());
-      }
       scroller.scrollTop = layout.rowOf(top) * ROW_HEIGHT;
       placeMarkers();
     },
@@ -674,8 +369,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     },
     destroy() {
       document.removeEventListener('keydown', onKeyDown);
-      document.removeEventListener('selectionchange', onSelectionChange);
-      clearTimeout(selectionTimer);
+      highlighter?.destroy();
       resize.disconnect();
       frame.remove();
     },
@@ -728,12 +422,10 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     if (marker) return view.selectOverlap(overlapOf.get(marker)!);
     // Avant la mise en évidence, qui redessine la ligne cliquée et en retire l'élément cliqué.
     const difference = target.closest('.diff-difference');
-    if (options.onHighlight) clickWord(event);
+    highlighter?.click(event);
     if (difference) view.select(rankOf.get(difference)!);
   });
-  scroller.addEventListener('dblclick', (event) => {
-    if (options.onHighlight) selectWord(event);
-  });
+  scroller.addEventListener('dblclick', (event) => highlighter?.doubleClick(event));
   // Ctrl+F a trouvé du texte dans une zone repliée, ou dans un bandeau fermé : le navigateur le montre.
   scroller.addEventListener('beforematch', (event) => {
     const fold = foldOf.get(event.target as Element);
@@ -748,8 +440,6 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
   });
   resize.observe(scroller);
   document.addEventListener('keydown', onKeyDown);
-  // Sans ligne d'état pour la dire, une sélection ne met rien en évidence (diff d'un écart tiers).
-  if (options.onHighlight) document.addEventListener('selectionchange', onSelectionChange);
 
   if (options.expanded) view.setExpanded(true);
   container.replaceChildren(frame);

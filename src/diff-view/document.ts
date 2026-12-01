@@ -19,7 +19,8 @@
 // l'indentation de sa ligne, qu'elle porte dans sa propriété CSS --indent.
 
 import type { SourceTokens } from '../cobol-lexer';
-import type { LinePair, NetDiff } from '../engine';
+import type { LinePair, NetDiff, SideText } from '../engine';
+import { visibleColumns } from './columns';
 import type { BannerItem, DifferenceItem, DisplayItem, Row, UnchangedItem } from './display-items';
 import { indentations, setIndent } from './indent-guides';
 import { Layout } from './layout';
@@ -184,9 +185,7 @@ function guides(codeColumns: number): HTMLElement {
  * guides, et, une fois le document construit, la cellule de code de chaque ligne affichée et les mots
  * changés de chaque ligne appariée.
  */
-export interface Side {
-  readonly lines: readonly string[];
-  readonly tokens: SourceTokens;
+export interface Side extends SideText {
   readonly indents: Uint8Array;
   /** Par ligne : sa cellule de code. En vue unifiée, une ligne inchangée de la base n'en a pas : l'Après la montre. */
   readonly cells: (Element | undefined)[];
@@ -281,11 +280,6 @@ export function redraw(side: Side, index: number, occurrences?: readonly TextRan
   if (!cell) return;
   cell.replaceChildren();
   fillCode(cell, side.lines[index]!, side.tokens, index, side.wordMarks.get(index), occurrences);
-}
-
-/** Les colonnes 7 à 72 d'une ligne, comptées en caractères. */
-export function visibleColumns(line: string): string {
-  return /[\uD800-\uDFFF]/.test(line) ? Array.from(line).slice(6, 72).join('') : line.slice(6, 72);
 }
 
 export function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] {

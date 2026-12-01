@@ -8,6 +8,7 @@ import { syntheticChangeSet } from '../cobol/volume.ts';
 import { lowContrastTexts } from './contrast.ts';
 import { expect, test as base, type NetDiffPage } from './fixtures.ts';
 import { colorsIn } from './pixels.ts';
+import { ribbonMismatches } from './ribbon.ts';
 
 /**
  * Le repli change la largeur du diff, donc la présence de son ascenseur horizontal : ici, il faut voir les
@@ -36,39 +37,6 @@ function foldButton(page: Page) {
 /** Le bouton de la bande qui rouvre le panneau replié. */
 function unfoldButton(page: Page) {
   return page.getByRole('button', { name: 'Rouvrir le panneau' });
-}
-
-/**
- * Ce qui, dans le ruban, ne correspond pas au document affiché (comme dans navigation.spec.ts) : le ruban
- * doit longer la piste de l'ascenseur, juste à sa droite (même haut, même hauteur que la zone visible), et
- * chaque repère doit être centré sur sa différence, à l'échelle de toute la hauteur du document, sans sortir
- * du ruban. Vide si tout concorde.
- */
-function ribbonMismatches(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const ribbon = document.querySelector('nav[aria-label="Ruban de repères"]')!;
-    const differences = [...document.querySelectorAll('[role=group][aria-label^="Différence "]')];
-    const markers = [...ribbon.querySelectorAll('button[title^="Différence "]')];
-    let scroller = differences[0]!.parentElement!;
-    while (getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement!;
-    const track = scroller.getBoundingClientRect();
-    const box = ribbon.getBoundingClientRect();
-    const mismatches: string[] = [];
-    if (Math.abs(box.left - track.right) > 0.5) mismatches.push(`ruban : à ${box.left}, ascenseur jusqu'à ${track.right}`);
-    if (Math.abs(box.top - track.top) > 0.5) mismatches.push(`ruban : haut ${box.top}, piste ${track.top}`);
-    if (Math.abs(box.height - scroller.clientHeight) > 0.5) mismatches.push(`ruban : hauteur ${box.height}, piste ${scroller.clientHeight}`);
-    if (markers.length !== differences.length) mismatches.push(`${markers.length} repères, ${differences.length} différences`);
-    const scale = box.height / scroller.scrollHeight;
-    differences.forEach((difference, i) => {
-      const area = difference.getBoundingClientRect();
-      const marker = markers[i]!.getBoundingClientRect();
-      const center = (area.top - track.top + scroller.scrollTop + area.height / 2) * scale;
-      const expected = Math.min(Math.max(center, marker.height / 2), box.height - marker.height / 2);
-      const actual = marker.top - box.top + marker.height / 2;
-      if (Math.abs(actual - expected) > 1) mismatches.push(`différence ${i + 1} : repère à ${actual}, attendu à ${expected}`);
-    });
-    return mismatches;
-  });
 }
 
 /** La largeur visible de la zone qui défile du diff, et celle de son document. */

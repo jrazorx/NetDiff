@@ -4,15 +4,17 @@
 // - un mot réservé COBOL, SQL ou CICS, ou un nom (donnée, paragraphe, section), marqueurs :XXXXXX: compris,
 //   est un mot ; sa clé est son texte en majuscules ;
 // - une variable hôte `:WS-X` est le nom `WS-X`, et une variable qualifiée `:WS-REC.WS-ID` deux noms ;
-// - un littéral, un commentaire, une directive, un pseudo-texte, une ponctuation, un niveau, un motif de
-//   `PIC` ou un nombre n'est jamais un mot.
+// - un littéral, un commentaire, une directive, un pseudo-texte (marqueur `==:PFX:==` compris), une
+//   ponctuation, un niveau, un motif de `PIC` ou un nombre n'est jamais un mot.
 // L'index des mots ne se construit qu'au premier clic, pour toute la source.
 //
 // Une sélection de texte cherche, elle, une sous-chaîne quelconque (TextIndex), et le double-clic choisit le
 // mot à sélectionner : le mot d'un clic, ou, hors des mots, une suite de lettres, de chiffres et de tirets
 // (wordAround).
 
-import { forEachWord, isNameKind, isReservedKind, type SourceTokens } from '../cobol-lexer';
+import { forEachWord, isNameKind, isReservedKind } from '../cobol-lexer';
+import type { SideText } from '../engine';
+import { visibleRange } from './columns';
 import type { TextRange } from './syntax';
 
 /** Les deux côtés du diff net : la base reconstituée et l'Après. */
@@ -26,19 +28,13 @@ export interface Occurrence extends TextRange {
 
 /**
  * Ce que montre une mise en évidence : son nom dans la ligne d'état (`WS-CPT`), et ses occurrences de
- * chaque côté, rangées par ligne puis par position. Un clic en fabrique une ; une autre source (une
- * sélection de texte) peut en fabriquer d'autres.
+ * chaque côté, rangées par ligne puis par position. Un clic sur un mot en fabrique une (WordIndex), une
+ * sélection de texte aussi (TextIndex).
  */
 export interface Search {
   readonly label: string;
   readonly base: readonly Occurrence[];
   readonly after: readonly Occurrence[];
-}
-
-/** Un côté du diff net : ses lignes et leurs jetons de coloration. */
-interface SideText {
-  readonly lines: readonly string[];
-  readonly tokens: SourceTokens;
 }
 
 /** Un mot qu'un clic met en évidence : ses caractères, et sa clé. */
@@ -134,7 +130,7 @@ interface FoldedSide {
   /** Par ligne : le rang de son texte affiché dans `text`, puis la fin de `text`. */
   readonly starts: Int32Array;
   /** Par ligne : le rang, dans la ligne, du premier caractère affiché, celui de la colonne 7. */
-  readonly shown: Int32Array;
+  readonly visibleStarts: Int32Array;
 }
 
 /**
@@ -157,12 +153,12 @@ export class TextIndex {
     this.#folded ??= { base: foldSide(this.#lines.base), after: foldSide(this.#lines.after) };
     const needle = fold(text);
     const occurrences = (side: SideKind): Occurrence[] => {
-      const { text: haystack, starts, shown } = this.#folded![side];
+      const { text: haystack, starts, visibleStarts } = this.#folded![side];
       const list: Occurrence[] = [];
       let line = 0;
       for (let at = needle ? haystack.indexOf(needle) : -1; at >= 0; at = haystack.indexOf(needle, at + needle.length)) {
         while (starts[line + 1]! <= at) line++;
-        const start = shown[line]! + at - starts[line]!;
+        const start = visibleStarts[line]! + at - starts[line]!;
         list.push({ side, line, start, end: start + needle.length });
       }
       return list;
@@ -173,19 +169,19 @@ export class TextIndex {
 
 function foldSide(lines: readonly string[]): FoldedSide {
   const starts = new Int32Array(lines.length + 1);
-  const shown = new Int32Array(lines.length);
+  const visibleStarts = new Int32Array(lines.length);
   const texts: string[] = [];
   let length = 0;
   lines.forEach((line, index) => {
-    const { start, end } = shownRange(line);
+    const { start, end } = visibleRange(line);
     const text = fold(line.slice(start, end));
     starts[index] = length;
-    shown[index] = start;
+    visibleStarts[index] = start;
     texts.push(text);
     length += text.length + 1;
   });
   starts[lines.length] = length;
-  return { text: texts.join('\n'), starts, shown };
+  return { text: texts.join('\n'), starts, visibleStarts };
 }
 
 /**
@@ -201,16 +197,4 @@ function fold(text: string): string {
     folded += capital.length === character.length ? capital : character;
   }
   return folded;
-}
-
-/** Les caractères affichés d'une ligne, colonnes 7 à 72, comptées en caractères : une paire de substitution UTF-16 n'en fait qu'un. */
-function shownRange(line: string): TextRange {
-  if (!/[\uD800-\uDFFF]/.test(line)) return { start: Math.min(6, line.length), end: Math.min(72, line.length) };
-  let start = line.length;
-  let index = 0;
-  for (let column = 0; column < 72 && index < line.length; column++) {
-    if (column === 6) start = index;
-    index += /[\uD800-\uDBFF]/.test(line[index]!) && /[\uDC00-\uDFFF]/.test(line[index + 1] ?? '') ? 2 : 1;
-  }
-  return { start: Math.min(start, index), end: index };
 }

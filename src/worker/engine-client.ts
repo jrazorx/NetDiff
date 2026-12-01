@@ -12,7 +12,8 @@
 // Un calcul qui échoue (la mémoire manque près de 100 Mo, par exemple) ne répond pas : le Worker est
 // remplacé par un neuf, et la page en est prévenue, sauf si une demande plus récente attendait déjà.
 
-import type { Chain, ComparisonOptions, NetDiff, ThirdPartyGapLines } from '../engine';
+import type { Computation } from '../chain-input/source-input';
+import type { Chain, ComparisonOptions, ThirdPartyGapLines } from '../engine';
 import EngineWorker from './engine.worker.ts?worker&inline';
 import { StateTextEncoder, type EngineRequest, type EngineResponse } from './protocol';
 
@@ -23,11 +24,8 @@ export interface EngineClient {
 }
 
 export interface EngineCallbacks {
-  /**
-   * Le diff net de la dernière chaîne demandée, avec cette chaîne (les plages de lignes renvoient à ses
-   * textes) et les options de comparaison du calcul.
-   */
-  readonly onResult: (netDiff: NetDiff, chain: Chain, options: ComparisonOptions) => void;
+  /** Le calcul de la dernière chaîne demandée : son diff net, cette chaîne et les options de comparaison. */
+  readonly onResult: (computation: Computation) => void;
   /** Le calcul de la dernière chaîne demandée a échoué. */
   readonly onFailure: () => void;
 }
@@ -73,7 +71,7 @@ export function createEngineClient({ onResult, onFailure }: EngineCallbacks): En
     const { id, netDiff } = event.data;
     if (id !== latest || !latestDemand) return;
     busy = false;
-    onResult(netDiff, latestDemand.chain, latestDemand.options);
+    onResult({ netDiff, chain: latestDemand.chain, options: latestDemand.options });
   }
 
   function failed(event: ErrorEvent) {
