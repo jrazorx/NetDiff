@@ -99,6 +99,27 @@ describe('jetons de coloration du diff net', () => {
     expect(lexemes(result.after, result.tokens.after, 6)).toEqual(D_LINE_AS_CODE);
   });
 
+  test('une ligne D modifiée, clause d’un seul côté : avec les toggles, chaque côté garde les jetons de son propre texte, bien que la paire compare la ligne D comme du code (pb2)', () => {
+    // La ligne D est modifiée : elle forme une paire, dont les mots changés se calculent sur la ligne lue comme du code.
+    const toggles = { ignoreWhitespace: true, ignoreCase: true };
+    const modified = debugProgram(WITH_DEBUGGING_MODE).with(6, "      D    display 'trace' ws-cpt.");
+    const modifiedAsCode = [...D_LINE_AS_CODE.slice(0, 4), ['word', 'ws-cpt'], ['punctuation', '.']];
+    const modifiedAsComment = [...D_LINE_AS_COMMENT.slice(0, 2), ['comment', "    display 'trace' ws-cpt."]];
+
+    // Clause seulement dans l'Après.
+    let result = computeNetDiff({ changeSets: [{ before: text(debugProgram(WITHOUT_DEBUGGING_MODE)), after: text(modified) }] }, toggles);
+    expect(result.pairs.flat()).toContainEqual(expect.objectContaining({ base: 6, after: 6 }));
+    expect(lexemes(result.reconstructedBase, result.tokens.reconstructedBase, 6)).toEqual(D_LINE_AS_COMMENT);
+    expect(lexemes(result.after, result.tokens.after, 6)).toEqual(modifiedAsCode);
+
+    // Clause seulement dans l'Avant.
+    const withoutClause = modified.with(4, WITHOUT_DEBUGGING_MODE);
+    result = computeNetDiff({ changeSets: [{ before: text(debugProgram(WITH_DEBUGGING_MODE)), after: text(withoutClause) }] }, toggles);
+    expect(result.pairs.flat()).toContainEqual(expect.objectContaining({ base: 6, after: 6 }));
+    expect(lexemes(result.reconstructedBase, result.tokens.reconstructedBase, 6)).toEqual(D_LINE_AS_CODE);
+    expect(lexemes(result.after, result.tokens.after, 6)).toEqual(modifiedAsComment);
+  });
+
   test('sans texte, aucun jeton', () => {
     const result = computeNetDiff({ changeSets: [] });
 
