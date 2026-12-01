@@ -399,6 +399,9 @@ for (const { theme, name } of THEMES) {
         await app.open();
         await app.useTheme(theme);
         await app.pasteChain(PALETTE_CHAIN);
+        // Le calcul du Worker reposé et son diff net affiché : l'audit « au repos » porte sur lui.
+        await expect(app.netDiffStep).not.toHaveAttribute('aria-busy', 'true');
+        await expect(app.difference(1)).toBeVisible();
         if (view === 'unifiée') await app.unified.click();
 
         await audit('au repos, zones repliées');
