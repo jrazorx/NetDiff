@@ -59,6 +59,11 @@
     Le diff net reste affiché à droite pendant la saisie. Il se met à jour dès qu'un change set est complet,
     qu'un texte est remplacé ou qu'un toggle bascule ; un Avant collé seul ne le redessine pas.
   </p>
+  <p>
+    Le bouton « Replier le panneau », en bas du panneau, le réduit à une bande étroite qui garde le nom de la
+    source affichée : le diff net prend toute la largeur, de quoi lire le côte à côte sur un écran étroit. Le
+    bouton » de la bande rouvre le panneau tel qu'il était. NetDiff s'ouvre toujours avec le panneau déplié.
+  </p>
 
   <h3>Ce qu'aucun contrôle ne détecte</h3>
   <p>
@@ -74,6 +79,19 @@
     commentaires ont leurs guides comme les autres. Une ligne blanche prend l'indentation de la plus indentée de ses
     voisines, pour que les lignes aérées restent reliées. Les traits des colonnes 8, 12 et 72 restent sur toute la
     hauteur.
+  </p>
+  <p>
+    Le bouton ⚙, en haut du panneau, règle leur pas (de 1 à 12 caractères) et la colonne du premier guide (de 8 à
+    72), ou les retire avec « Aucun guide ». Le diff affiché se redessine aussitôt. Une valeur hors de ces bornes est
+    refusée, et l'ancienne gardée.
+  </p>
+
+  <h3>Retrouver ses réglages</h3>
+  <p>
+    Le réglage des guides et le thème s'écrivent dans l'adresse de la page, après le « # », par exemple
+    #guides=8,4&theme=clair. Mets cette adresse en favori pour les retrouver à chaque ouverture. Aux réglages par
+    défaut, l'adresse n'a rien après le « # ». Rien d'autre n'y va : ni le code collé, ni les toggles « Ignorer les
+    espaces » et « Ignorer la casse », désactivés à chaque ouverture.
   </p>
 
   <h3>Mettre un mot en évidence</h3>

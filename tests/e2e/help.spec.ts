@@ -88,6 +88,20 @@ test('l’aide dit la limite qu’aucun contrôle ne détecte : un change set ou
   await expect(help).toContainText('Un change set oublié est compté comme écart tiers');
 });
 
+test('l’aide décrit le repli du panneau : la bande qui garde le nom de la source, la réouverture, le panneau déplié à chaque ouverture', async ({
+  app,
+  page,
+}) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help).toContainText('Le bouton « Replier le panneau », en bas du panneau, le réduit à une bande étroite');
+  await expect(help).toContainText('qui garde le nom de la source affichée');
+  await expect(help).toContainText("Le bouton » de la bande rouvre le panneau tel qu'il était");
+  await expect(help).toContainText("NetDiff s'ouvre toujours avec le panneau déplié");
+});
+
 test('l’aide rappelle la confidentialité : rien ne quitte le navigateur, rien n’est conservé', async ({ app, page }) => {
   await app.open();
 
@@ -107,6 +121,22 @@ test('l’aide décrit les guides d’indentation : où ils se dessinent, et sur
   await expect(help).toContainText('dans les blancs en tête de ligne');
   await expect(help).toContainText('la colonne 7 ne compte pas');
   await expect(help).toContainText("Une ligne blanche prend l'indentation de la plus indentée de ses voisines");
+});
+
+test('l’aide décrit le réglage des guides par ⚙, et le favori qui retient les guides et le thème', async ({ app, page }) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help).toContainText('Le bouton ⚙, en haut du panneau, règle leur pas (de 1 à 12 caractères)');
+  await expect(help).toContainText('et la colonne du premier guide (de 8 à 72)');
+  await expect(help).toContainText('« Aucun guide »');
+  await expect(help).toContainText("Une valeur hors de ces bornes est refusée, et l'ancienne gardée.");
+  await expect(help.getByRole('heading', { name: 'Retrouver ses réglages' })).toBeVisible();
+  await expect(help).toContainText("Le réglage des guides et le thème s'écrivent dans l'adresse de la page");
+  await expect(help).toContainText('#guides=8,4&theme=clair');
+  await expect(help).toContainText('Mets cette adresse en favori');
+  await expect(help).toContainText('ni le code collé, ni les toggles');
 });
 
 test('l’aide emploie le vocabulaire du glossaire, jamais les mots qu’il écarte', async ({ app, page }) => {
