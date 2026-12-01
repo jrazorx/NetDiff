@@ -21,11 +21,14 @@
 // ne déclenche plus rien, rend la main à celle du clic, qui revient. Redessiner les lignes d'une mise en
 // évidence, ou passer d'une vue à l'autre, garde la sélection sur les mêmes caractères. Le double-clic
 // sélectionne le mot COBOL entier, tirets et marqueurs compris, et non le mot du navigateur.
+//
+// F7 et ⇧F7 passent d'une occurrence à l'autre de la mise en évidence affichée, par la navigation des
+// différences, depuis le mot cliqué ou le texte sélectionné.
 
 import type { NetDiff } from '../engine';
 import './diff-view.css';
 import { displayItems, overlapPlaces, type DisplayItem, type ViewKind } from './display-items';
-import { characterAt, domPoint, drawSearch, placeSearch, textOffset, type PlacedOccurrences } from './highlight';
+import { characterAt, countedRank, domPoint, drawSearch, placeSearch, textOffset, type PlacedOccurrences } from './highlight';
 import { applyIndentGuides, DEFAULT_INDENT_GUIDES, type IndentGuides } from './indent-guides';
 import type { Place } from './layout';
 import { step, type Screen } from './navigation';
@@ -97,7 +100,10 @@ export interface DiffView {
    * vue affichée : une ligne inchangée y compte une fois. Vide sans mise en évidence.
    */
   readonly occurrences: readonly Occurrence[];
-  /** Amène au milieu de l'écran l'occurrence de rang `index` de `occurrences`, en dépliant au besoin sa zone repliée. */
+  /**
+   * Amène au milieu de l'écran l'occurrence de rang `index` de `occurrences`, en dépliant au besoin sa zone
+   * repliée. F7 et ⇧F7 repartent d'elle.
+   */
   revealOccurrence(index: number): void;
   /** Change le réglage des guides d'indentation (null : aucun guide) : ils se redessinent, sans reconstruire le diff. */
   setIndentGuides(guides: IndentGuides | null): void;
@@ -202,6 +208,14 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
   let words: WordIndex | null = null;
   /** Le texte affiché de la source, préparé à la première sélection. */
   let texts: TextIndex | null = null;
+  /**
+   * L'occurrence d'où partent F7 et ⇧F7, par son rang dans les occurrences comptées de la mise en évidence
+   * affichée : celle du mot cliqué ou du texte sélectionné, puis celle où ils ont mené. Null sans mise en
+   * évidence, ou pour une mise en évidence venue d'ailleurs : ils partent alors de l'écran.
+   */
+  let currentOccurrence: number | null = null;
+  /** Vrai quand F7 ou ⇧F7 a mené à l'occurrence `currentOccurrence` : la ligne d'état dit alors « 4 sur 12 ». */
+  let reached = false;
   /** Ce que la ligne d'état dit de la mise en évidence, tel que transmis la dernière fois. */
   let reported = '';
 
@@ -240,12 +254,16 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     revealOverlap(index);
   };
 
+  /** Les rangées visibles à l'écran. */
+  const onScreen = (): Screen => ({ top: scroller.scrollTop / ROW_HEIGHT, bottom: (scroller.scrollTop + track) / ROW_HEIGHT });
+
   /**
    * Passe à la différence, ou au chevauchement, suivant ou précédent : depuis celui qui est sélectionné ;
    * sinon depuis l'autre cible sélectionnée (un chevauchement hors des différences, une différence) ;
-   * sinon depuis l'écran.
+   * sinon depuis l'écran. Ou à l'occurrence suivante ou précédente de la mise en évidence active.
    */
   const go = (target: Target, direction: 1 | -1) => {
+    if (target === 'occurrence') return goToOccurrence(direction);
     const isOverlap = target === 'overlap';
     const count = isOverlap ? overlaps.length : differences.length;
     if (isOverlap && count === 0) return options.onNotice?.('Aucun chevauchement dans cette source.');
@@ -258,10 +276,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
       : selection.overlap === null
         ? null
         : overlapRow(selection.overlap);
-    const from: Screen =
-      other === null
-        ? { top: scroller.scrollTop / ROW_HEIGHT, bottom: (scroller.scrollTop + track) / ROW_HEIGHT }
-        : { top: other, bottom: other };
+    const from: Screen = other === null ? onScreen() : { top: other, bottom: other };
     const next = step(count, top, current, direction, from);
     if (!next) return;
     if (next.wrapped) {
@@ -276,11 +291,28 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     else pick(next.index);
   };
 
+  /**
+   * Passe à l'occurrence suivante ou précédente de la mise en évidence active, par la même navigation que
+   * les différences, bouclage et avis compris : depuis l'occurrence courante, sinon depuis l'écran. Sans
+   * mise en évidence, rien.
+   */
+  const goToOccurrence = (direction: 1 | -1) => {
+    if (!shown) return;
+    const { places } = shown.placed;
+    const next = step(places.length, (index) => layout.rowOf(places[index]!), currentOccurrence, direction, onScreen());
+    if (!next) return;
+    if (next.wrapped) options.onNotice?.(`Retour à la ${direction > 0 ? 'première' : 'dernière'} occurrence.`);
+    reached = true;
+    view.revealOccurrence(next.index);
+  };
+
   const onKeyDown = (event: KeyboardEvent) => {
     const command = shortcut(event);
     if (!command || !inFront()) return;
     // Rien de sélectionné : Échap garde son effet ordinaire, fermer la fenêtre où est le diff par exemple.
-    if (command === 'deselect' && selection.difference === null && selection.overlap === null && !shown) return;
+    // Sans mise en évidence, F7 aussi : la navigation au curseur de Chrome et d'Edge.
+    const idle = command === 'deselect' ? selection.difference === null && selection.overlap === null : command.target === 'occurrence';
+    if (idle && !shown) return;
     event.preventDefault();
     if (command === 'deselect') {
       // D'une seule pression : la différence et la mise en évidence, et la sélection de texte qui l'allume ou
@@ -334,8 +366,9 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
       label: shown.search.label,
       count: shown.placed.places.length,
       folded: shown.placed.places.reduce((folded, place) => folded + (layout.isCollapsed(place.item) ? 1 : 0), 0),
+      position: reached ? currentOccurrence : null,
     };
-    const key = summary ? `${summary.label}\n${summary.count}\n${summary.folded}` : '';
+    const key = summary ? `${summary.label}\n${summary.count}\n${summary.folded}\n${summary.position}` : '';
     if (key === reported) return;
     reported = key;
     options.onHighlight(summary);
@@ -396,13 +429,15 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     if (start && end) selection.setBaseAndExtent(...start, ...end);
   };
 
-  /** Affiche une mise en évidence à la place de celle qui l'est, ou plus rien (null). */
+  /** Affiche une mise en évidence à la place de celle qui l'est, ou plus rien (null) : F7 part alors de l'écran. */
   const show = (search: Search | null) => {
     keepSelection(() => {
       if (shown) drawSearch(sides, shown.search, false);
       shown = search && { search, placed: placeSearch(items, search) };
       if (shown) drawSearch(sides, shown.search, true);
     });
+    currentOccurrence = null;
+    reached = false;
     ribbon.setOccurrences(lane());
     report();
   };
@@ -434,6 +469,19 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     texts ??= new TextIndex(netDiff.reconstructedBase, netDiff.after);
     selected = texts.search(text);
     show(selected);
+    currentOccurrence = selectedOccurrence();
+  };
+
+  /** Le rang, parmi les occurrences comptées de la mise en évidence affichée, de celle où commence la sélection de texte. */
+  const selectedOccurrence = (): number | null => {
+    const selection = document.getSelection();
+    const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
+    const start = range && cellPoint(range.startContainer, range.startOffset);
+    if (!shown || !start?.line) return null;
+    const { side, line } = start.line;
+    const at = firstShown(sides[side].tokens, line) + start.offset;
+    const occurrence = shown.search[side].find((other) => other.line === line && other.start <= at && at < other.end);
+    return occurrence ? countedRank(items, shown.search, shown.placed, occurrence) : null;
   };
 
   const onSelectionChange = () => {
@@ -443,7 +491,8 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
 
   /**
    * Met en évidence les occurrences du mot cliqué, ou efface la mise en évidence si le clic ne tombe sur
-   * aucun mot. Une sélection de texte faite à la souris n'est pas un clic sur un mot.
+   * aucun mot. Une sélection de texte faite à la souris n'est pas un clic sur un mot. F7 et ⇧F7 partent
+   * ensuite du mot cliqué, même s'il était déjà en évidence.
    */
   const clickWord = (event: MouseEvent) => {
     if (document.getSelection()?.isCollapsed === false) return;
@@ -463,6 +512,11 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
       selected = null;
       show(clicked);
     }
+    const { side, line } = shownLine!;
+    currentOccurrence = countedRank(items, shown!.search, shown!.placed, { side, line, start: word.start, end: word.end });
+    // La ligne d'état redonne le compte, jusqu'au prochain F7.
+    reached = false;
+    report();
   };
 
   /** L'index des mots de la source, construit au premier besoin. */
@@ -583,6 +637,8 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
       if (!place) return;
       if (layout.isCollapsed(place.item)) setFolded(foldOfItem.get(place.item)!, false);
       scroller.scrollTop = (layout.rowOf(place) + 0.5) * ROW_HEIGHT - track / 2;
+      currentOccurrence = index;
+      report();
     },
     setViewKind(next) {
       if (next === viewKind) return;
@@ -604,7 +660,10 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
       if (selection.difference !== null) markDifference(selection.difference, true);
       if (selection.overlap !== null) markOverlap(selection.overlap, true);
       if (shown) {
+        // Les mêmes occurrences comptées, parfois dans un autre ordre au sein d'une différence : F7 repart de la même.
+        const from = currentOccurrence === null ? undefined : shown.placed.occurrences[currentOccurrence];
         shown = { search: shown.search, placed: placeSearch(items, shown.search) };
+        currentOccurrence = from ? shown.placed.occurrences.indexOf(from) : null;
         ribbon.setOccurrences(lane());
       }
       scroller.scrollTop = layout.rowOf(top) * ROW_HEIGHT;

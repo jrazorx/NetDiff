@@ -232,3 +232,16 @@ test('l’aide décrit la mise en évidence d’une sélection et le double-clic
   await expect(help).toContainText('Tant qu\'elle est active, elle remplace la mise en évidence du mot cliqué');
   await expect(help).toContainText('Un double-clic sélectionne le mot COBOL entier, tirets et marqueurs :XXXXXX: compris');
 });
+
+test('l’aide décrit F7 et ⇧F7 : d’une occurrence à l’autre, le bouclage, « 4 sur 12 », et quand ils ne font rien', async ({ app, page }) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help.getByRole('heading', { name: "Passer d'une occurrence à l'autre" })).toBeVisible();
+  await expect(help).toContainText("F7 et ⇧F7 amènent à l'occurrence suivante ou précédente de la mise en évidence");
+  await expect(help).toContainText('ils partent du mot cliqué ou du texte sélectionné');
+  await expect(help).toContainText('« WS-CPT : 4 sur 12 »');
+  await expect(help).toContainText('après la dernière occurrence, F7 revient à la première');
+  await expect(help).toContainText('Sans mise en évidence, ou pendant une saisie, F7 ne fait rien');
+});
