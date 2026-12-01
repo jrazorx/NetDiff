@@ -10,7 +10,8 @@ import { SourceTokensBuilder, type SourceTokens, type TokenKind } from './tokens
 export interface SourceOptions {
   /**
    * Lire les lignes `D` comme du code, comme si la source avait la clause `WITH DEBUGGING MODE`. Le moteur
-   * compare ainsi les lignes `D` des deux côtés d'un diff, même quand la clause n'est que d'un côté (ADR-0003).
+   * compare ainsi les lignes `D` des deux côtés d'un diff, même quand la clause n'est que d'un côté (spec #20,
+   * « Lignes `D` lues comme du code pour comparer (pb2) »).
    */
   readonly debuggingMode?: boolean;
 }
