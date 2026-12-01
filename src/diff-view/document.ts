@@ -24,7 +24,7 @@ import type { BannerItem, DifferenceItem, DisplayItem, Row, UnchangedItem } from
 import { indentations, setIndent } from './indent-guides';
 import { Layout } from './layout';
 import type { OverlapElements, OverlapMarks } from './overlap-marks';
-import { fillCode, type WordMarks } from './syntax';
+import { fillCode, type TextRange, type WordMarks } from './syntax';
 import { bannerLabel, describeDifference, describeOverlap, foldLabel, type SideNames } from './texts';
 
 /** La hauteur de toutes les rangées, en pixels : zones repliées et différences comprises. */
@@ -60,6 +60,8 @@ export interface RenderedDiff {
   readonly overlaps: readonly OverlapElements[];
   /** Les positions verticales de ce qui est rendu, en rangées, selon les zones repliées. */
   readonly layout: Layout;
+  /** Les deux côtés affichés, avec la cellule de code de chacune de leurs lignes : la mise en évidence les redessine. */
+  readonly sides: { readonly base: Side; readonly after: Side };
 }
 
 /** Ce qui distingue une vue d'une autre : son document, ses rangées, et ce qu'elle ajoute à une différence. */
@@ -108,7 +110,15 @@ export function renderDocument(
   }
   // Les rangées d'une différence sont celles de la vue : côte à côte, une par paire de lignes alignées ;
   // en vue unifiée, une par ligne de la base et de l'Après.
-  return { root, differences, folds, banners, overlaps: marks.elements, layout: new Layout(items, (item) => item.rows.length) };
+  return {
+    root,
+    differences,
+    folds,
+    banners,
+    overlaps: marks.elements,
+    layout: new Layout(items, (item) => item.rows.length),
+    sides: { base: rows.base, after: rows.after },
+  };
 }
 
 function bannerElements(netDiff: NetDiff, item: BannerItem, marks: OverlapMarks, rows: RowBuilder): Banner {
@@ -169,11 +179,23 @@ function guides(codeColumns: number): HTMLElement {
   return guides;
 }
 
-/** Un côté du diff net affiché : ses lignes, leurs jetons de coloration, et l'indentation de chacune pour ses guides. */
+/**
+ * Un côté du diff net affiché : ses lignes, leurs jetons de coloration, l'indentation de chacune pour ses
+ * guides, et, une fois le document construit, la cellule de code de chaque ligne affichée et les mots
+ * changés de chaque ligne appariée.
+ */
 export interface Side {
   readonly lines: readonly string[];
   readonly tokens: SourceTokens;
   readonly indents: Uint8Array;
+  /** Par ligne : sa cellule de code. En vue unifiée, une ligne inchangée de la base n'en a pas : l'Après la montre. */
+  readonly cells: (Element | undefined)[];
+  readonly wordMarks: Map<number, WordMarks>;
+}
+
+/** Un côté, avant la construction du document : ses cellules restent à poser. */
+function side(lines: readonly string[], tokens: SourceTokens): Side {
+  return { lines, tokens, indents: indentations(lines), cells: new Array(lines.length), wordMarks: new Map() };
 }
 
 /**
@@ -182,14 +204,14 @@ export interface Side {
  * cellule de code ; ses autres cellules de code restent des lignes de remplissage.
  */
 export abstract class RowBuilder {
-  protected readonly base: Side;
-  protected readonly after: Side;
+  readonly base: Side;
+  readonly after: Side;
   protected readonly marks: OverlapMarks;
   readonly #template: HTMLElement;
 
   constructor({ reconstructedBase, after, tokens }: NetDiff, marks: OverlapMarks, cells: readonly string[]) {
-    this.base = { lines: reconstructedBase, tokens: tokens.reconstructedBase, indents: indentations(reconstructedBase) };
-    this.after = { lines: after, tokens: tokens.after, indents: indentations(after) };
+    this.base = side(reconstructedBase, tokens.reconstructedBase);
+    this.after = side(after, tokens.after);
     this.marks = marks;
     this.#template = element('div', 'diff-row');
     this.#template.append(...cells.map((className) => element('span', className)));
@@ -246,6 +268,19 @@ export function fill(number: Element, code: HTMLElement, side: Side, index: numb
   number.setAttribute('data-line', String(index + 1));
   fillCode(code, side.lines[index]!, side.tokens, index, marks);
   setIndent(code, side.indents[index]!);
+  side.cells[index] = code;
+  if (marks) side.wordMarks.set(index, marks);
+}
+
+/**
+ * Redessine le code de la ligne `index` d'un côté, s'il est affiché, avec les occurrences `occurrences` d'une
+ * mise en évidence. Ses guides, posés sur la cellule, restent.
+ */
+export function redraw(side: Side, index: number, occurrences?: readonly TextRange[]): void {
+  const cell = side.cells[index];
+  if (!cell) return;
+  cell.replaceChildren();
+  fillCode(cell, side.lines[index]!, side.tokens, index, side.wordMarks.get(index), occurrences);
 }
 
 /** Les colonnes 7 à 72 d'une ligne, comptées en caractères. */
