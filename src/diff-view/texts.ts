@@ -65,14 +65,14 @@ export function describeSelection(netDiff: NetDiff, { difference, overlap }: Sel
  */
 export function differenceCount({ differences }: NetDiff, { difference }: Selection): string {
   if (differences.length === 0) return 'Aucune différence';
-  if (difference !== null) return `Différence ${difference + 1} sur ${differences.length}`;
-  return `${differences.length} ${differences.length > 1 ? 'différences' : 'différence'}`;
+  if (difference !== null) return `Différence ${number(difference + 1)} sur ${number(differences.length)}`;
+  return count(differences.length, 'différence', 'différences');
 }
 
 /** Le compte des chevauchements : « Chevauchement 1 sur 2 » avec un chevauchement sélectionné, « 2 chevauchements » sinon. */
 export function overlapCount({ overlaps }: NetDiff, { overlap }: Selection): string {
-  if (overlap !== null) return `Chevauchement ${overlap + 1} sur ${overlaps.length}`;
-  return `${overlaps.length} ${overlaps.length > 1 ? 'chevauchements' : 'chevauchement'}`;
+  if (overlap !== null) return `Chevauchement ${number(overlap + 1)} sur ${number(overlaps.length)}`;
+  return count(overlaps.length, 'chevauchement', 'chevauchements');
 }
 
 /**
@@ -89,7 +89,7 @@ export interface HighlightSummary {
 
 /** « WS-CPT : 12 occurrences, dont 3 repliées » ; pendant F7, « WS-CPT : 4 sur 12 ». */
 export function describeHighlight({ label, count: n, folded, position }: HighlightSummary): string {
-  if (position !== null) return `${label} : ${(position + 1).toLocaleString('fr-FR')} sur ${n.toLocaleString('fr-FR')}`;
+  if (position !== null) return `${label} : ${number(position + 1)} sur ${number(n)}`;
   const hidden = folded > 0 ? `, dont ${count(folded, 'repliée', 'repliées')}` : '';
   return `${label} : ${count(n, 'occurrence', 'occurrences')}${hidden}`;
 }
@@ -107,8 +107,8 @@ export function occurrenceMarkerTitle(
   where: { readonly side: SideKind; readonly line: number },
   names = NET_DIFF_SIDE_NAMES,
 ): string {
-  const of = total.toLocaleString('fr-FR');
-  const rank = (n: number) => (n + 1).toLocaleString('fr-FR');
+  const of = number(total);
+  const rank = (n: number) => number(n + 1);
   return first === last
     ? `${label} : occurrence ${rank(first)} sur ${of} · ligne ${where.line + 1} ${names[where.side].of} · Cliquer pour y aller`
     : `${label} : occurrences ${rank(first)} à ${rank(last)} sur ${of} · Cliquer pour y aller`;
@@ -262,6 +262,12 @@ function plural({ start, end }: LineRange, one: string, many: string): string {
   return end - start > 1 ? many : one;
 }
 
-function count(n: number, one: string, many: string): string {
-  return `${n.toLocaleString('fr-FR')} ${n > 1 ? many : one}`;
+/** Un nombre et ce qu'il compte, au singulier ou au pluriel : « 1 occurrence », « 12 345 occurrences ». */
+export function count(n: number, one: string, many: string): string {
+  return `${number(n)} ${n > 1 ? many : one}`;
+}
+
+/** Un nombre écrit à la française : « 12 345 ». */
+function number(n: number): string {
+  return n.toLocaleString('fr-FR');
 }

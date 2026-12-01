@@ -20,6 +20,7 @@
 
 <script lang="ts">
   import { tick } from 'svelte';
+  import { count } from '../diff-view/texts';
 
   interface Props {
     items: readonly SourceItem[];
@@ -55,17 +56,13 @@
     if (id !== undefined) rows[id]?.focus();
   }
 
-  function plural(count: number, word: string): string {
-    return `${count} ${word}${count > 1 ? 's' : ''}`;
-  }
-
   /** Ce que la ligne dit, en clair : « PGMFACT1, +12 −3, 2 chevauchements, 1 alerte ». */
   function describe({ label, stat, overlaps, alerts }: SourceItem): string {
     return [
       label,
       stat && `+${stat.added} −${stat.removed}`,
-      overlaps !== null && plural(overlaps, 'chevauchement'),
-      alerts.length > 0 && plural(alerts.length, 'alerte'),
+      overlaps !== null && count(overlaps, 'chevauchement', 'chevauchements'),
+      alerts.length > 0 && count(alerts.length, 'alerte', 'alertes'),
     ]
       .filter(Boolean)
       .join(', ');
