@@ -158,3 +158,17 @@ test('Échap ferme l’aide sans désélectionner la différence du diff net', a
   await expect(help).toBeHidden();
   await expect(app.difference(1)).toHaveAttribute('aria-current', 'true');
 });
+
+test('l’aide décrit la mise en évidence au clic : ce qui est un mot, le ruban, la ligne d’état, l’effacement', async ({ app, page }) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help.getByRole('heading', { name: 'Mettre un mot en évidence' })).toBeVisible();
+  await expect(help).toContainText('Un clic sur un mot du code allume toutes ses occurrences dans la source, des deux côtés');
+  await expect(help).toContainText('une variable hôte :WS-CPT compte comme WS-CPT');
+  await expect(help).toContainText("Un littéral, un commentaire, un nombre ou un blanc n'allume rien");
+  await expect(help).toContainText('un repère gris sur le ruban');
+  await expect(help).toContainText('« WS-CPT : 12 occurrences, dont 3 repliées »');
+  await expect(help).toContainText("un clic hors de tout mot ou Échap l'efface");
+});

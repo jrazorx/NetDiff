@@ -143,7 +143,7 @@
 /* Le thème sombre les écrit en blanc, coloration comprise ; le thème clair leur garde les couleurs du
    code (app.css ne lui donne pas de --word-text). */
 :root:not([data-theme='light']) .diff-row > .code :is(del, ins),
-:root:not([data-theme='light']) .diff-row > .code :is(del, ins) > span {
+:root:not([data-theme='light']) .diff-row > .code :is(del, ins) span {
   color: var(--word-text);
 }
 
@@ -156,6 +156,19 @@
 .diff-row > .code ins.hovered {
   background: var(--word-added-hover);
   outline: 1px solid var(--word-ring);
+}
+
+/* Les occurrences de la mise en évidence : un fond gris, sans changer la couleur du texte. Dans un mot
+   changé, le rouge ou le vert du mot reste visible : l'occurrence n'y a qu'un trait gris en bas. */
+.diff-row > .code mark {
+  color: inherit;
+  background: var(--occurrence-bg);
+  border-radius: 2px;
+}
+
+.diff-row > .code :is(del, ins) mark {
+  background: none;
+  box-shadow: inset 0 -2px var(--occurrence-edge);
 }
 
 /* Le signe de chaque ligne d'une différence, dans les 2ch qui précèdent le code, dans les deux vues : −
@@ -403,12 +416,13 @@
   background-color: var(--scrollbar-thumb-hover);
 }
 
-/* Ruban de repères : un repère par différence, tous de la même largeur, de la couleur de leur type. */
+/* Ruban de repères : un repère par différence, tous de la même largeur, de la couleur de leur type ; à
+   droite, la voie des losanges des chevauchements, puis celle des repères gris des occurrences. */
 .diff-ribbon {
   position: relative;
   flex: none;
   align-self: flex-start;
-  width: 19px;
+  width: 25px;
   cursor: pointer;
   background: var(--panel-2);
   border-left: 1px solid var(--border);
@@ -471,6 +485,33 @@
   height: 5px;
   margin: 1px;
   transform: rotate(45deg);
+}
+
+/* Le repère d'une ou de plusieurs occurrences voisines de la mise en évidence : gris, dans la voie de droite. */
+.diff-occurrence-marker {
+  position: absolute;
+  left: 19px;
+  display: block;
+  width: 4px;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  background: var(--occurrence-marker);
+  border: 0;
+  border-radius: 1px;
+}
+
+.diff-occurrence-marker:hover {
+  z-index: 3;
+  outline: 2px solid var(--selection);
+  outline-offset: 1px;
+}
+
+/* La zone cliquable déborde, comme celle des autres repères. */
+.diff-occurrence-marker::before {
+  position: absolute;
+  inset: -3px -2px;
+  content: '';
 }
 
 /* Marqueur de chevauchement, dans la marge de sa rangée : la lettre de sa nature (attr(), hors du texte). */

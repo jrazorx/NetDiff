@@ -74,6 +74,42 @@ export function overlapCount({ overlaps }: NetDiff, { overlap }: Selection): str
   return `${overlaps.length} ${overlaps.length > 1 ? 'chevauchements' : 'chevauchement'}`;
 }
 
+/**
+ * Ce que la ligne d'état dit d'une mise en évidence : son nom, le nombre de ses occurrences (une ligne
+ * inchangée compte une fois), et combien d'entre elles sont dans une zone repliée.
+ */
+export interface HighlightSummary {
+  readonly label: string;
+  readonly count: number;
+  readonly folded: number;
+}
+
+/** « WS-CPT : 12 occurrences, dont 3 repliées ». */
+export function describeHighlight({ label, count: n, folded }: HighlightSummary): string {
+  const hidden = folded > 0 ? `, dont ${count(folded, 'repliée', 'repliées')}` : '';
+  return `${label} : ${count(n, 'occurrence', 'occurrences')}${hidden}`;
+}
+
+/**
+ * L'infobulle d'un repère gris du ruban, qui lui sert aussi de nom : « WS-CPT : occurrence 3 sur 12 ·
+ * ligne 42 de l'Après · Cliquer pour y aller », ou, pour des occurrences voisines, « WS-CPT : occurrences
+ * 3 à 5 sur 12 · Cliquer pour y aller ».
+ */
+export function occurrenceMarkerTitle(
+  label: string,
+  first: number,
+  last: number,
+  total: number,
+  where: { readonly side: 'base' | 'after'; readonly line: number },
+  names = NET_DIFF_SIDE_NAMES,
+): string {
+  const of = total.toLocaleString('fr-FR');
+  const rank = (n: number) => (n + 1).toLocaleString('fr-FR');
+  return first === last
+    ? `${label} : occurrence ${rank(first)} sur ${of} · ligne ${where.line + 1} ${names[where.side].of} · Cliquer pour y aller`
+    : `${label} : occurrences ${rank(first)} à ${rank(last)} sur ${of} · Cliquer pour y aller`;
+}
+
 /** La lettre du marqueur de chaque nature de chevauchement (spec, story 57). */
 export const OVERLAP_LETTER: Record<OverlapNature, string> = {
   'probable-overwrite': 'É',
