@@ -125,6 +125,11 @@ export class NetDiffPage {
   readonly zone: Locator;
   /** La frise de la chaîne : un point par état, l'écart tiers entre deux change sets, l'étape « Diff net ». */
   readonly timeline: Locator;
+  /**
+   * La saisie de la source affichée, dans le panneau de gauche : son nom, la frise, puis la carte de l'étape
+   * en cours, ou les alertes de la source à l'étape « Diff net ».
+   */
+  readonly input: Locator;
   readonly diff: Locator;
   readonly page: Page;
 
@@ -134,6 +139,7 @@ export class NetDiffPage {
     this.after = page.getByLabel('Change set 1 — Après', { exact: true });
     this.zone = page.getByRole('textbox', { name: /^Change set \d+ — (Avant|Après)$/ });
     this.timeline = page.getByRole('list', { name: 'Chaîne' });
+    this.input = page.getByRole('region', { name: 'Saisie de la source' });
     this.diff = page.getByRole('region', { name: 'Diff net' });
   }
 
@@ -220,7 +226,7 @@ export class NetDiffPage {
   /** Après le dernier Après : « Voir le diff net → ». */
   async showNetDiff(): Promise<void> {
     await this.page.getByRole('button', { name: 'Voir le diff net →' }).click();
-    // Le diff prend la place de l'étape : le pointeur laissé là le survolerait.
+    // Les alertes prennent la place de la carte : le pointeur laissé là les survolerait.
     await this.page.mouse.move(0, 0);
   }
 
@@ -231,7 +237,7 @@ export class NetDiffPage {
     await this.showNetDiff();
   }
 
-  /** Les pastilles des sources de la session, dans l'en-tête. */
+  /** Les pastilles des sources de la session, en haut du panneau. */
   get sources(): Locator {
     return this.page.getByRole('navigation', { name: 'Sources' });
   }
@@ -266,12 +272,12 @@ export class NetDiffPage {
     return this.timeline.getByRole('listitem', { name: `Écart tiers entre les change sets ${n} et ${n + 1}` });
   }
 
-  /** L'icône qui bascule le thème, dans l'en-tête : enfoncée en thème clair. */
+  /** L'icône qui bascule le thème, en haut du panneau : enfoncée en thème clair. */
   get themeButton(): Locator {
     return this.page.getByRole('banner').getByRole('button', { name: 'Thème clair' });
   }
 
-  /** Passe dans le thème voulu, par l'icône de l'en-tête : la page s'ouvre toujours en sombre. */
+  /** Passe dans le thème voulu, par l'icône du haut du panneau : la page s'ouvre toujours en sombre. */
   async useTheme(theme: 'dark' | 'light'): Promise<void> {
     const light = String(theme === 'light');
     if ((await this.themeButton.getAttribute('aria-pressed')) !== light) await this.themeButton.click();
@@ -330,7 +336,7 @@ export class NetDiffPage {
     return this.diff.getByText(/^(Aucune (sélection|différence)|(Différence|Chevauchement) \d+ \/ \d+ — )/);
   }
 
-  /** La ligne de statut, au-dessus du diff : calcul en cours, ou un avis passager. */
+  /** La ligne de statut, posée sur le bas du diff : calcul en cours, ou un avis passager. */
   get status(): Locator {
     return this.diff.getByRole('status');
   }

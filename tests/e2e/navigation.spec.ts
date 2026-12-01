@@ -17,6 +17,10 @@ const test = base.extend<object, { launchOptions: LaunchOptions }>({
   ],
 });
 
+// Un écran large : le côte à côte (environ 1 150 px) tient en entier à côté du panneau ouvert (ADR-0006),
+// et chaque différence défilée à l'écran s'y voit sur toute sa largeur.
+test.use({ viewport: { width: 1600, height: 720 } });
+
 /**
  * PGM0 dont le change set supprime `MOVE SPACES TO WS-LIB` (ligne 9), remplace `MOVE 'E001'` (ligne 15)
  * par `MOVE 'E010'` et ajoute `DISPLAY WS-RC` après `DISPLAY WS-ERR` (ligne 22).
@@ -355,13 +359,10 @@ test.describe('clavier', () => {
     await app.open();
     await app.pasteChangeSet(text(PGM0_LINES), THREE_KINDS);
     await app.line('DISPLAY WS-RC').click();
-    // Les zones de collage de l'assistant ne côtoient pas le diff net : un champ de saisie en tient lieu.
-    await page.evaluate(() => {
-      const input = document.createElement('input');
-      input.setAttribute('aria-label', 'Champ de saisie');
-      document.querySelector('header')!.append(input);
-    });
-    await page.getByLabel('Champ de saisie').focus();
+    // La zone de collage de l'étape en cours, dans le panneau, à côté du diff : « remplacer » lui donne le focus.
+    await app.state(1, 'Après').click();
+    await page.getByRole('button', { name: 'remplacer' }).click();
+    await expect(app.zone).toBeFocused();
 
     await page.keyboard.press('Control+.');
     await page.keyboard.press('Escape');

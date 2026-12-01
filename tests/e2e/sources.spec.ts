@@ -1,4 +1,4 @@
-// Plusieurs sources dans une session (un Work Item) : chacune a sa chaîne, une pastille dans l'en-tête,
+// Plusieurs sources dans une session (un Work Item) : chacune a sa chaîne, une pastille en haut du panneau,
 // et un nom détecté sur le premier texte collé, que le relecteur peut corriger. COBOL synthétique
 // uniquement (ADR-0002) : programmes et copys fictifs.
 
@@ -149,20 +149,22 @@ test('on supprime une source, et « Annuler » la rétablit avec sa chaîne', as
   await expect(app.zone).toHaveAccessibleName('Change set 1 — Avant');
 });
 
-test('dix pastilles passent à la ligne quand elles ne tiennent plus sur la largeur, l’en-tête gardant une hauteur entière', async ({ app, page }) => {
+test('dix pastilles passent à la ligne dans la largeur du panneau, sous son titre, sans faire déborder la page', async ({ app, page }) => {
   await page.setViewportSize({ width: 900, height: 700 });
-  const header = page.getByRole('banner');
   await app.open();
-  expect((await header.boundingBox())!.height).toBe(44);
   for (let n = 1; n < 10; n++) await app.addSource();
 
   const pills = app.sources.getByRole('button', { name: /^Nouvelle source/ });
   await expect(pills).toHaveCount(10);
   const rows = new Set(await Promise.all((await pills.all()).map(async (pill) => Math.round((await pill.boundingBox())!.y))));
   expect(rows.size).toBeGreaterThan(1);
-  // Une hauteur fractionnaire décalerait d'un demi-pixel tout ce qui suit : 30 px par rangée de plus.
-  expect((await header.boundingBox())!.height).toBe(44 + 30 * (rows.size - 1));
-  for (const pill of await pills.all()) await expect(pill).toBeInViewport();
+  const banner = (await page.getByRole('banner').boundingBox())!;
+  for (const pill of await pills.all()) {
+    await expect(pill).toBeInViewport();
+    const box = (await pill.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(banner.y + banner.height);
+    expect(box.x + box.width).toBeLessThanOrEqual(banner.x + banner.width);
+  }
   await expect(page.getByRole('button', { name: 'Aide' })).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 });
