@@ -60,6 +60,15 @@
     qu'un texte est remplacé ou qu'un toggle bascule ; un Avant collé seul ne le redessine pas.
   </p>
 
+  <h3>Naviguer dans le diff</h3>
+  <p>
+    À droite de la barre d'outils du diff, les boutons ↑ et ↓ passent à la différence précédente ou suivante, comme
+    P et N, ou Ctrl+, et Ctrl+. : l'infobulle de chaque bouton rappelle son raccourci. À côté, « Différence 3 sur 12 »
+    dit où tu en es, « 12 différences » quand aucune n'est sélectionnée. Après la dernière différence, la navigation
+    revient à la première, et le signale. Si la source a des chevauchements, un second groupe ↑ ↓ les parcourt,
+    bandeaux compris, comme ⇧C et C. Échap désélectionne.
+  </p>
+
   <h3>Ce qu'aucun contrôle ne détecte</h3>
   <p>
     Un change set oublié est compté comme écart tiers : son travail passe pour celui d'un autre Work Item et
