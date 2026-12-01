@@ -8,6 +8,7 @@ import { INVERTED_PAIR } from '../cobol/input-errors.ts';
 import { OVERLAP_CHAIN } from '../cobol/overlap-chain.ts';
 import { PGM0, PGM0_LINES, text } from '../cobol/pgm0.ts';
 import { contrastRatio, lowContrastTexts, paintedBackground, parseColor, shownColors, type Box, type ContrastFailure } from './contrast.ts';
+import { clickWord } from './click-word.ts';
 import { expect, test, type NetDiffPage } from './fixtures.ts';
 import { hex } from './pixels.ts';
 
@@ -440,6 +441,25 @@ for (const { theme, name } of THEMES) {
         await app.diff.getByRole('img', { name: /^Chevauchement / }).first().click();
         await page.mouse.move(0, 0);
         await audit('chevauchement sélectionné');
+
+        // Les occurrences d'un mot cliqué, sur leur fond gris : chaque couleur qu'un clic allume (mot réservé,
+        // SQL, nom, paragraphe, marqueur, variable hôte), sur une ligne inchangée, une suppression, une
+        // modification et un ajout. Un clic dans une différence la sélectionne : son voile est compté.
+        for (const [line, word] of [
+          ["05  ws-lib-m     pic x(20) value 'libelle m'.", 'pic'],
+          ['copy cpyerr replacing ==:PFX:== by ==ws-a==.', ':PFX:'],
+          ['copy cpyerr replacing ==:PFX:== by ==ws-d==.', 'cpyerr'],
+          ['exec sql select a into :ws-a-u from t end-exec', 'select'],
+          ['exec sql select a into :ws-a-u from t end-exec', 'ws-a-u'],
+          ['1000-traiter-u.', '1000-traiter-u'],
+          ['1000-traiter-d.', '1000-traiter-d'],
+        ] as const) {
+          await clickWord(app, line, word);
+          await page.mouse.move(0, 0);
+          await expect(app.diff.locator('mark').first()).toBeVisible();
+          await audit(`occurrences de « ${word} »`);
+        }
+        await page.keyboard.press('Escape');
 
         // La couleur de chaque sorte de mot colorée figure bien dans ce qui a été vérifié.
         await page.mouse.move(0, 0);

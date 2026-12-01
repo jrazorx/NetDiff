@@ -4,6 +4,7 @@
 
 import type { Locator, Page } from '@playwright/test';
 import { text } from '../cobol/pgm0.ts';
+import { clickBlank, clickWord } from './click-word.ts';
 import { paintedBackground } from './contrast.ts';
 import { expect, test, type NetDiffPage } from './fixtures.ts';
 import { hex } from './pixels.ts';
@@ -83,43 +84,6 @@ async function lit(page: Page): Promise<Lit[]> {
 /** Les occurrences allumées d'un côté : le texte de leur ligne, sans les blancs de tête. */
 async function litLines(page: Page, side: 'base' | 'after'): Promise<string[]> {
   return (await lit(page)).filter((occurrence) => occurrence.side === side).map(({ line }) => line);
-}
-
-/**
- * Clique au milieu du mot `word` dans la ligne de code `line` : sa première ligne de ce texte, côté base
- * en vue côte à côte, ou la `nth`.
- */
-async function clickWord(app: NetDiffPage, line: string, word: string, nth = 0): Promise<void> {
-  const cell = app.line(line).nth(nth);
-  await cell.scrollIntoViewIfNeeded();
-  const point = await cell.evaluate((cell, word) => {
-      const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
-      const nodes: { node: Text; at: number }[] = [];
-      let all = '';
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        nodes.push({ node: node as Text, at: all.length });
-        all += node.textContent;
-      }
-      const start = all.indexOf(word);
-      if (start < 0) throw new Error(`Mot introuvable : ${word}`);
-      const position = (offset: number) => {
-        const { node, at } = nodes.findLast(({ at }) => at <= offset)!;
-        return [node, offset - at] as const;
-      };
-      const range = document.createRange();
-      range.setStart(...position(start));
-      range.setEnd(...position(start + word.length));
-      const box = range.getBoundingClientRect();
-      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-    }, word);
-  await app.page.mouse.click(point.x, point.y);
-}
-
-/** Clique dans le blanc qui suit la fin de la ligne de code `line`. */
-async function clickBlank(app: NetDiffPage, line: string): Promise<void> {
-  await app.line(line).first().scrollIntoViewIfNeeded();
-  const box = (await app.line(line).first().boundingBox())!;
-  await app.page.mouse.click(box.x + box.width - 20, box.y + box.height / 2);
 }
 
 /** Le nombre d'occurrences dans la ligne d'état : « WS-CPT : 7 occurrences, dont 1 repliée ». */
