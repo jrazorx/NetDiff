@@ -79,6 +79,23 @@ test('l’aide décrit le panneau de gauche : les sources, la frise, la carte de
   await expect(help).toContainText("Il se met à jour dès qu'un change set est complet");
 });
 
+test('l’aide décrit la liste des sources : une ligne par source, ses chiffres, le clic, « + Source », la ✕ et « Annuler »', async ({
+  app,
+  page,
+}) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help).toContainText('en haut, la liste des sources du Work Item');
+  await expect(help).toContainText(
+    "Chaque ligne de la liste donne le nom d'une source, les lignes ajoutées et supprimées par son diff net (+12 −3), son nombre de chevauchements (◆) et un point orange",
+  );
+  await expect(help).toContainText("Un clic sur une ligne affiche sa source, à l'étape où tu l'avais laissée");
+  await expect(help).toContainText('« + Source », sous la liste, en ajoute une');
+  await expect(help).toContainText("La ✕ qui apparaît au survol d'une ligne, ou quand le clavier y est, retire sa source ; « Annuler » la rétablit");
+});
+
 test('l’aide dit la limite qu’aucun contrôle ne détecte : un change set oublié', async ({ app, page }) => {
   await app.open();
 
