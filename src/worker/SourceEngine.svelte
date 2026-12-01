@@ -4,8 +4,7 @@
 -->
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
-  import { chainOf, type SourceInput } from '../chain-input/source-input';
-  import type { Chain, ComparisonOptions, NetDiff } from '../engine';
+  import { chainOf, type Computation, type SourceInput } from '../chain-input/source-input';
   import { createEngineClient } from './engine-client';
 
   interface Props {
@@ -15,8 +14,8 @@
     ignoreCase: boolean;
     /** Un calcul part : son résultat suivra. */
     onCompute: () => void;
-    /** Le diff net de la dernière chaîne demandée, avec cette chaîne et les options de comparaison du calcul. */
-    onResult: (netDiff: NetDiff, chain: Chain, options: ComparisonOptions) => void;
+    /** Le calcul de la dernière chaîne demandée : son diff net, cette chaîne et les options de comparaison. */
+    onResult: (computation: Computation) => void;
     /** Le calcul de la dernière chaîne demandée a échoué. */
     onFailure: () => void;
   }
@@ -24,7 +23,7 @@
   let { changeSets, ignoreWhitespace, ignoreCase, onCompute, onResult, onFailure }: Props = $props();
 
   const engine = createEngineClient({
-    onResult: (netDiff, chain, options) => onResult(netDiff, chain, options),
+    onResult: (computation) => onResult(computation),
     onFailure: () => onFailure(),
   });
 

@@ -5,7 +5,7 @@
 // Les zones d'une chaîne de n change sets sont numérotées dans l'ordre où l'assistant les demande (zones.ts).
 // Une étape est une zone, ou le diff net, la dernière étape.
 
-import type { Chain, NetDiff } from '../engine';
+import type { Chain, ComparisonOptions, NetDiff } from '../engine';
 import { zoneAt, zoneOf } from './zones';
 
 /** D'où vient le texte d'une zone. */
@@ -78,12 +78,13 @@ export function netDiffTexts(chain: Chain): string[] {
 }
 
 /**
- * Le dernier calcul d'une source : son diff net, et la chaîne dont il a été calculé. Les plages de lignes
- * de ses écarts tiers, ses noms détectés et ses alertes renvoient aux textes de cette chaîne.
+ * Un calcul d'une source : son diff net, la chaîne et les options de comparaison dont il a été calculé. Les
+ * plages de lignes de ses écarts tiers, ses noms détectés et ses alertes renvoient aux textes de cette chaîne.
  */
 export interface Computation {
   readonly netDiff: NetDiff;
   readonly chain: Chain;
+  readonly options: ComparisonOptions;
 }
 
 /** Vrai si le texte d'une zone est toujours celui de la chaîne du calcul : ce que le calcul en dit vaut encore. */

@@ -159,11 +159,11 @@
     showLatest(id);
   }
 
-  function computeEnded(id: number, netDiff: NetDiff, chain: Chain, options: ComparisonOptions) {
+  function computeEnded(id: number, computation: Computation) {
     if (!session.sources.some((input) => input.id === id)) return;
     const previous = computed.get(id);
-    const latest = shownOf(netDiff, chain, options, previous?.latest ?? null);
-    computed = new Map(computed).set(id, { last: { netDiff, chain }, latest, shown: previous?.shown ?? null, computing: false, failed: false });
+    const latest = shownOf(computation, previous?.latest ?? null);
+    computed = new Map(computed).set(id, { last: computation, latest, shown: previous?.shown ?? null, computing: false, failed: false });
     showLatest(id);
   }
 
@@ -189,7 +189,7 @@
   }
 
   /** Le diff net à afficher après un calcul : celui d'avant, s'il est tiré des mêmes textes avec les mêmes toggles. */
-  function shownOf(netDiff: NetDiff, chain: Chain, options: ComparisonOptions, previous: Shown | null): Shown | null {
+  function shownOf({ netDiff, chain, options }: Computation, previous: Shown | null): Shown | null {
     const texts = netDiffTexts(chain);
     if (texts.length === 0) return null;
     const same =
@@ -386,7 +386,7 @@
     {ignoreWhitespace}
     {ignoreCase}
     onCompute={() => computeStarted(input.id)}
-    onResult={(result, chain, options) => computeEnded(input.id, result, chain, options)}
+    onResult={(computation) => computeEnded(input.id, computation)}
     onFailure={() => computeFailed(input.id)}
   />
 {/each}
