@@ -96,6 +96,23 @@ test('l’aide décrit la liste des sources : une ligne par source, ses chiffres
   await expect(help).toContainText("La ✕ qui apparaît au survol d'une ligne, ou quand le clavier y est, retire sa source ; « Annuler » la rétablit");
 });
 
+test('l’aide décrit les boutons de navigation : le compte, le tour, les chevauchements, et les raccourcis qu’ils doublent', async ({
+  app,
+  page,
+}) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help.getByRole('heading', { name: 'Naviguer dans le diff' })).toBeVisible();
+  await expect(help).toContainText('les boutons ↑ et ↓ passent à la différence précédente ou suivante, comme P et N, ou Ctrl+, et Ctrl+.');
+  await expect(help).toContainText("l'infobulle de chaque bouton rappelle son raccourci");
+  await expect(help).toContainText("« Différence 3 sur 12 » dit où tu en es, « 12 différences » quand aucune n'est sélectionnée");
+  await expect(help).toContainText('Après la dernière différence, la navigation revient à la première');
+  await expect(help).toContainText('Si la source a des chevauchements, un second groupe ↑ ↓ les parcourt, bandeaux compris, comme ⇧C et C');
+  await expect(help).toContainText('Échap désélectionne');
+});
+
 test('l’aide dit la limite qu’aucun contrôle ne détecte : un change set oublié', async ({ app, page }) => {
   await app.open();
 

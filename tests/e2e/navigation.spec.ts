@@ -1,9 +1,11 @@
-// Le ruban de repères le long de l'ascenseur, et la navigation au clavier d'une différence à l'autre.
+// Le ruban de repères le long de l'ascenseur, la navigation au clavier d'une différence à l'autre, et la
+// barre d'outils du diff avec ses boutons de navigation, qui font ce que font les raccourcis.
 
-import type { LaunchOptions, Page } from '@playwright/test';
+import type { LaunchOptions, Locator, Page } from '@playwright/test';
+import { OVERLAP_CHAIN } from '../cobol/overlap-chain.ts';
 import { PGM0_LINES, insertBefore, text } from '../cobol/pgm0.ts';
 import { syntheticChangeSet } from '../cobol/volume.ts';
-import { expect, test as base } from './fixtures.ts';
+import { expect, test as base, type NetDiffPage } from './fixtures.ts';
 import { cssColor, hex, pixels } from './pixels.ts';
 
 /**
@@ -410,5 +412,196 @@ test.describe('en vue unifiée', () => {
     await page.keyboard.press('n');
     await expect(app.difference(1)).toHaveAttribute('aria-current', 'true');
     await expect(app.difference(1)).toBeInViewport({ ratio: 1 });
+  });
+});
+
+/** Un bouton de navigation de la barre d'outils du diff, par son nom : « Différence suivante »… */
+function navigationButton(app: NetDiffPage, name: string): Locator {
+  return app.diff.getByRole('button', { name, exact: true });
+}
+
+test.describe('barre d’outils du diff', () => {
+  /** Les commandes de la barre, de gauche à droite : la vue, « Tout déplier », les toggles, la copie, puis la navigation. */
+  const controls = (app: NetDiffPage) => [
+    app.sideBySide,
+    app.unified,
+    app.expandAll,
+    app.ignoreWhitespace,
+    app.ignoreCase,
+    app.copyUnified,
+    app.differenceNavigation,
+    app.overlapNavigation,
+  ];
+
+  test('elle tient sur une rangée : la vue, « Tout déplier », les toggles et la copie à gauche, la navigation à droite', async ({ app }) => {
+    await app.open();
+    await app.pasteChain(OVERLAP_CHAIN);
+    await expect(app.overlapNavigation).toBeVisible();
+
+    const boxes = await Promise.all(controls(app).map(async (control) => (await control.boundingBox())!));
+    const middle = ({ y, height }: { y: number; height: number }) => y + height / 2;
+    for (const [index, box] of boxes.entries()) {
+      expect(Math.abs(middle(box) - middle(boxes[0]!)), `commande ${index + 1} sur la rangée`).toBeLessThanOrEqual(1);
+      // Les deux boutons de vue sont accolés : leurs bordures se recouvrent d'un pixel.
+      if (index > 0) expect(box.x, `commande ${index + 1} à droite de la précédente`).toBeGreaterThanOrEqual(boxes[index - 1]!.x + boxes[index - 1]!.width - 1);
+    }
+    // La navigation finit au bord droit de la colonne du diff ; la place libre la sépare de la copie.
+    const diff = (await app.diff.boundingBox())!;
+    const [copy, differences, overlaps] = boxes.slice(5);
+    expect(Math.abs(overlaps!.x + overlaps!.width - (diff.x + diff.width))).toBeLessThanOrEqual(1);
+    expect(differences!.x - (copy!.x + copy!.width)).toBeGreaterThan(100);
+  });
+
+  test('dans une fenêtre étroite, elle passe à la ligne sans sortir de la colonne du diff', async ({ app, page }) => {
+    await page.setViewportSize({ width: 900, height: 720 });
+    await app.open();
+    await app.pasteChain(OVERLAP_CHAIN);
+    await expect(app.overlapNavigation).toBeVisible();
+
+    const diff = (await app.diff.boundingBox())!;
+    const boxes = await Promise.all(controls(app).map(async (control) => (await control.boundingBox())!));
+    for (const [index, box] of boxes.entries()) {
+      expect(box.x, `commande ${index + 1} dans la colonne`).toBeGreaterThanOrEqual(diff.x);
+      expect(box.x + box.width, `commande ${index + 1} dans la colonne`).toBeLessThanOrEqual(diff.x + diff.width);
+    }
+    expect(boxes.at(-1)!.y, 'la navigation sous la vue').toBeGreaterThanOrEqual(boxes[0]!.y + boxes[0]!.height);
+  });
+});
+
+test.describe('boutons de navigation', () => {
+  test('le compte dit « N différences » sans sélection, « Différence n sur N » avec, et « Aucune différence » sur un diff net vide', async ({
+    app,
+  }) => {
+    await app.open();
+    await app.pasteChangeSet(text(PGM0_LINES), THREE_KINDS);
+    const count = app.count(app.differenceNavigation);
+
+    await expect(count).toHaveText('3 différences');
+    await app.line("MOVE 'E010' TO WS-ERR").click();
+    await expect(count).toHaveText('Différence 2 sur 3');
+    await app.page.keyboard.press('Escape');
+    await expect(count).toHaveText('3 différences');
+
+    await app.replaceChangeSet(text(PGM0_LINES), ONE_AND_THREE.replace('1500-INIT', '1000-INIT'));
+    await expect(count).toHaveText('1 différence');
+
+    await app.replaceChangeSet(text(PGM0_LINES), text(PGM0_LINES));
+    await expect(count).toHaveText('Aucune différence');
+    await expect(app.selection).toHaveText('Aucune différence');
+    // Rien à parcourir : les boutons sont sans effet.
+    await expect(navigationButton(app, 'Différence précédente')).toBeDisabled();
+    await expect(navigationButton(app, 'Différence suivante')).toBeDisabled();
+  });
+
+  test('↓ et ↑ font comme N et P : la différence suivante ou précédente, à l’écran, en faisant le tour avec le même avis', async ({
+    app,
+    page,
+  }) => {
+    const changeSet = syntheticChangeSet(3000, 10);
+    const last = changeSet.differences;
+    await app.open();
+    await app.pasteChangeSet(changeSet.before, changeSet.after);
+    await expect(app.difference(last)).toBeAttached();
+    const next = navigationButton(app, 'Différence suivante');
+    const previous = navigationButton(app, 'Différence précédente');
+    const count = app.count(app.differenceNavigation);
+
+    await next.click();
+    await expect(app.difference(1)).toHaveAttribute('aria-current', 'true');
+    await expect(count).toHaveText(`Différence 1 sur ${last}`);
+    // Clavier et boutons partagent la même sélection.
+    await page.keyboard.press('n');
+    await next.click();
+    await expect(app.selection).toHaveText(new RegExp(`^Différence 3 / ${last} — `));
+    await previous.click();
+    await expect(count).toHaveText(`Différence 2 sur ${last}`);
+    await previous.click();
+
+    await previous.click();
+    await expect(app.difference(last)).toHaveAttribute('aria-current', 'true');
+    await expect(app.difference(last)).toBeInViewport({ ratio: 1 });
+    await expect(app.status).toHaveText('Retour à la dernière différence.');
+    await expect(count).toHaveText(`Différence ${last} sur ${last}`);
+
+    await next.click();
+    await expect(app.difference(1)).toHaveAttribute('aria-current', 'true');
+    await expect(app.difference(1)).toBeInViewport({ ratio: 1 });
+    await expect(app.status).toHaveText('Retour à la première différence.');
+  });
+
+  test('sans sélection, ↓ part du haut de l’écran, comme N', async ({ app }) => {
+    const changeSet = syntheticChangeSet(3000, 10);
+    await app.open();
+    await app.pasteChangeSet(changeSet.before, changeSet.after);
+    // La différence 20 commence trois rangées sous le haut de l'écran ; la 19 est plus haut, hors de l'écran.
+    await app.difference(20).evaluate((difference) => {
+      difference.scrollIntoView({ block: 'start' });
+      let scroller = difference.parentElement!;
+      while (getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement!;
+      scroller.scrollTop -= 60;
+    });
+
+    await navigationButton(app, 'Différence suivante').click();
+
+    await expect(app.difference(20)).toHaveAttribute('aria-current', 'true');
+  });
+
+  test('le groupe des chevauchements n’existe que si la source en a ; ses boutons font comme C et ⇧C, bandeau compris', async ({ app }) => {
+    await app.open();
+    await app.pasteChangeSet(text(PGM0_LINES), THREE_KINDS);
+    await expect(app.count(app.differenceNavigation)).toHaveText('3 différences');
+    await expect(app.overlapNavigation).toHaveCount(0);
+
+    await app.addSource();
+    await app.pasteChain(OVERLAP_CHAIN);
+    const overlaps = app.count(app.overlapNavigation);
+    const differences = app.count(app.differenceNavigation);
+    await expect(overlaps).toHaveText('4 chevauchements');
+    const next = navigationButton(app, 'Chevauchement suivant');
+    const previous = navigationButton(app, 'Chevauchement précédent');
+
+    await next.click();
+    await expect(overlaps).toHaveText('Chevauchement 1 sur 4');
+    await expect(app.selection).toHaveText(/^Chevauchement 1 \/ 4 — /);
+    // Le chevauchement est dans la différence 1 : elle est sélectionnée aussi.
+    await expect(differences).toHaveText('Différence 1 sur 3');
+    await next.click();
+    await expect(overlaps).toHaveText('Chevauchement 2 sur 4');
+    await expect(differences).toHaveText('3 différences');
+    await next.click();
+    await next.click();
+    await expect(app.selection).toHaveText(/^Chevauchement 4 \/ 4 — autre chevauchement : 1 ligne du WI supprimée par un tiers/);
+    await expect(app.diff.getByRole('button', { name: /^Chevauchement 4 \/ 4 — [^·:]+ : / })).toBeInViewport();
+
+    await next.click();
+    await expect(overlaps).toHaveText('Chevauchement 1 sur 4');
+    await expect(app.status).toHaveText('Retour au premier chevauchement.');
+    await previous.click();
+    await expect(overlaps).toHaveText('Chevauchement 4 sur 4');
+    await expect(app.status).toHaveText('Retour au dernier chevauchement.');
+  });
+
+  test('chaque bouton a un nom accessible et donne son raccourci dans son infobulle ; il s’utilise au clavier', async ({ app, page }) => {
+    await app.open();
+    await app.pasteChain(OVERLAP_CHAIN);
+
+    for (const [name, title, keys] of [
+      ['Différence précédente', 'Différence précédente (P ou Ctrl+,)', 'P Control+,'],
+      ['Différence suivante', 'Différence suivante (N ou Ctrl+.)', 'N Control+.'],
+      ['Chevauchement précédent', 'Chevauchement précédent (⇧C)', 'Shift+C'],
+      ['Chevauchement suivant', 'Chevauchement suivant (C)', 'C'],
+    ] as const) {
+      const button = navigationButton(app, name);
+      await expect(button).toHaveAccessibleName(name);
+      await expect(button).toHaveAttribute('title', title);
+      await expect(button).toHaveAttribute('aria-keyshortcuts', keys);
+    }
+
+    await navigationButton(app, 'Différence suivante').focus();
+    await page.keyboard.press('Enter');
+    await expect(app.count(app.differenceNavigation)).toHaveText('Différence 1 sur 3');
+    // Le focus sur un bouton laisse les raccourcis actifs.
+    await page.keyboard.press('n');
+    await expect(app.count(app.differenceNavigation)).toHaveText('Différence 2 sur 3');
   });
 });

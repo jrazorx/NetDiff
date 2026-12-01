@@ -50,6 +50,7 @@ export type { ViewKind } from './display-items';
 export type { Occurrence, Search } from './occurrences';
 export type { HighlightSummary, Selection, SideNames } from './texts';
 export { DEFAULT_INDENT_GUIDES, type IndentGuides } from './indent-guides';
+export type { Target } from './shortcuts';
 
 export interface DiffViewOptions {
   /** La vue affichée : côte à côte par défaut. */
@@ -77,6 +78,11 @@ export interface DiffView {
   select(difference: number | null): void;
   /** Sélectionne un chevauchement, par rang, et la différence où il se trouve. */
   selectOverlap(overlap: number): void;
+  /**
+   * Passe à la différence, ou au chevauchement, suivant (1) ou précédent (-1) et le fait défiler à l'écran :
+   * la navigation des raccourcis, avec leur bouclage et leurs avis, pour les boutons de la barre d'outils.
+   */
+  navigate(target: Target, direction: 1 | -1): void;
   /** Déplie toutes les zones inchangées, ou les replie toutes, y compris celles dépliées à la main. */
   setExpanded(expanded: boolean): void;
   /** Passe dans l'autre vue, en gardant la sélection, les zones dépliées, les bandeaux ouverts et la ligne en haut de l'écran. */
@@ -559,6 +565,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     selectOverlap(overlap) {
       setSelection({ difference: netDiff.overlaps[overlap]!.difference, overlap });
     },
+    navigate: go,
     setExpanded(expanded) {
       folds.forEach((_, index) => setFolded(index, !expanded));
     },
