@@ -1,5 +1,6 @@
 // Les sélections du relecteur dans le code du diff, à la souris : un glisser sur un texte d'une ligne, ou
-// d'une ligne à une autre. Pour la mise en évidence d'une sélection (spec, stories 68 à 73).
+// d'une ligne à une autre, et le double-clic sur un mot. Pour la mise en évidence d'une sélection (spec,
+// stories 68 à 73).
 
 import type { NetDiffPage } from './fixtures.ts';
 
@@ -64,6 +65,12 @@ export async function selectAcross(app: NetDiffPage, from: { line: string; text:
   const start = await edges(app, from.line, from.text, 0);
   const end = await edges(app, to.line, to.text, 0);
   await drag(app, start.left, end.right);
+}
+
+/** Double-clique au milieu de la première apparition du texte `text` dans la ligne de code `line`. */
+export async function doubleClick(app: NetDiffPage, line: string, text: string): Promise<void> {
+  const { left, right } = await edges(app, line, text, 0);
+  await app.page.mouse.dblclick((left.x + right.x) / 2, left.y);
 }
 
 /** Le texte sélectionné dans la page. */

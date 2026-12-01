@@ -19,7 +19,8 @@
 // que de blancs, met en évidence, après un court délai, toutes les occurrences de son texte (spec, stories
 // 68 à 73). Elle remplace la mise en évidence du clic tant qu'elle est active : une sélection vide, ou qui
 // ne déclenche plus rien, rend la main à celle du clic, qui revient. Redessiner les lignes d'une mise en
-// évidence, ou passer d'une vue à l'autre, garde la sélection sur les mêmes caractères.
+// évidence, ou passer d'une vue à l'autre, garde la sélection sur les mêmes caractères. Le double-clic
+// sélectionne le mot COBOL entier, tirets et marqueurs compris, et non le mot du navigateur.
 
 import type { NetDiff } from '../engine';
 import './diff-view.css';
@@ -28,7 +29,7 @@ import { characterAt, domPoint, drawSearch, placeSearch, textOffset, type Placed
 import { applyIndentGuides, DEFAULT_INDENT_GUIDES, type IndentGuides } from './indent-guides';
 import type { Place } from './layout';
 import { step, type Screen } from './navigation';
-import { TextIndex, WordIndex, type Occurrence, type Search, type SideKind } from './occurrences';
+import { TextIndex, WordIndex, wordAround, type Occurrence, type Search, type SideKind } from './occurrences';
 import { Ribbon, type OccurrenceLane } from './ribbon';
 import { shortcut, type Target } from './shortcuts';
 import { element, ROW_HEIGHT, type RenderedDiff } from './document';
@@ -191,7 +192,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
   let examined: string | null = null;
   /** L'attente du court délai d'une sélection. */
   let selectionTimer: ReturnType<typeof setTimeout> | undefined;
-  /** L'index des mots de la source, construit au premier clic sur un mot. */
+  /** L'index des mots de la source, construit au premier clic sur un mot, ou au premier double-clic. */
   let words: WordIndex | null = null;
   /** Le texte affiché de la source, préparé à la première sélection. */
   let texts: TextIndex | null = null;
@@ -465,6 +466,22 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
       { lines: netDiff.after, tokens: netDiff.tokens.after },
     ));
 
+  /**
+   * Au double-clic dans une cellule de code, sélectionne le mot COBOL entier, tirets et marqueurs compris,
+   * au lieu du mot du navigateur, qui s'arrête aux tirets : le mot d'un clic (une variable hôte sans son
+   * deux-points), ou, hors des mots (un littéral, un commentaire), la suite de lettres, de chiffres et de
+   * tirets autour du caractère double-cliqué.
+   */
+  const selectWord = (event: MouseEvent) => {
+    const cell = cellAround(event.target as Node);
+    const character = cell && characterAt(cell, event.clientX, event.clientY);
+    if (!cell || character === null) return;
+    const shownLine = lineOf(cell);
+    const first = shownLine ? firstShown(sides[shownLine.side].tokens, shownLine.line) : 0;
+    const word = shownLine && wordIndex().wordAt(shownLine.side, shownLine.line, first + character);
+    const range = word ? { start: word.start - first, end: word.end - first } : wordAround(cell.textContent ?? '', character);
+    if (range) document.getSelection()?.setBaseAndExtent(...domPoint(cell, range.start), ...domPoint(cell, range.end));
+  };
 
   // Un seul recalage pour tous les replis d'une même action (« Tout déplier »), avant la peinture suivante.
   let placing = false;
@@ -647,6 +664,9 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     const difference = target.closest('.diff-difference');
     if (options.onHighlight) clickWord(event);
     if (difference) view.select(rankOf.get(difference)!);
+  });
+  scroller.addEventListener('dblclick', (event) => {
+    if (options.onHighlight) selectWord(event);
   });
   // Ctrl+F a trouvé du texte dans une zone repliée, ou dans un bandeau fermé : le navigateur le montre.
   scroller.addEventListener('beforematch', (event) => {

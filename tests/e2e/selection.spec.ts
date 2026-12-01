@@ -1,7 +1,7 @@
 // La mise en évidence d'une sélection (spec, stories 68 à 73) : sélectionner du texte dans une ligne de code
 // allume, après un court délai, toutes ses occurrences dans la source, des deux côtés, même à l'intérieur
-// d'un mot plus long, d'un littéral ou d'un commentaire, sans la casse. COBOL synthétique uniquement
-// (ADR-0002).
+// d'un mot plus long, d'un littéral ou d'un commentaire, sans la casse ; le double-clic sélectionne le mot
+// COBOL entier. COBOL synthétique uniquement (ADR-0002).
 
 import type { Locator, Page } from '@playwright/test';
 import { text } from '../cobol/pgm0.ts';
@@ -9,7 +9,7 @@ import { clickBlank, clickWord } from './click-word.ts';
 import { paintedBackground } from './contrast.ts';
 import { expect, test, type NetDiffPage } from './fixtures.ts';
 import { hex } from './pixels.ts';
-import { selectAcross, selectedText, selectText } from './select-text.ts';
+import { doubleClick, selectAcross, selectedText, selectText } from './select-text.ts';
 
 /** Un programme fictif où « appel » est dans un nom, un littéral et un commentaire, en majuscules et en minuscules. */
 const BEFORE_LINES = [
@@ -218,6 +218,24 @@ test('la sélection remplace la mise en évidence du mot cliqué ; vidée, elle 
   // Et le clic sur un mot reprend la main.
   await clickWord(app, 'ADD 1 TO WS-NB-APPELS', 'ADD');
   await expect(app.diff.getByText('ADD : 2 occurrences', { exact: true })).toBeVisible();
+});
+
+test('le double-clic sélectionne le mot COBOL entier, tirets et marqueurs compris, et en cherche les occurrences', async ({ app }) => {
+  await open(app);
+
+  for (const [line, where, word, count] of [
+    ['ADD 1 TO WS-NB-APPELS', 'NB', 'WS-NB-APPELS', 4],
+    ['MOVE :PFX:-CODE-RET TO WS-MSG', 'CODE', ':PFX:-CODE-RET', 2],
+    // Dans un commentaire, une suite de lettres, de chiffres et de tirets.
+    ['* Compte les appels, voir WS-NB-APPELS', 'NB', 'WS-NB-APPELS', 4],
+  ] as const) {
+    await clickBlank(app, 'GOBACK.');
+
+    await doubleClick(app, line, where);
+
+    expect(await selectedText(app), `${line} : ${where}`).toBe(word);
+    await expect(occurrenceCount(app)).toHaveText(`« ${word} » : ${count} occurrences`);
+  }
 });
 
 test('Échap efface la mise en évidence d’une sélection et la sélection ; la refaire la rallume', async ({ app, page }) => {

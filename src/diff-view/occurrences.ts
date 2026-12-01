@@ -8,7 +8,9 @@
 //   `PIC` ou un nombre n'est jamais un mot.
 // L'index des mots ne se construit qu'au premier clic, pour toute la source.
 //
-// Une sélection de texte cherche, elle, une sous-chaîne quelconque (TextIndex).
+// Une sélection de texte cherche, elle, une sous-chaîne quelconque (TextIndex), et le double-clic choisit le
+// mot à sélectionner : le mot d'un clic, ou, hors des mots, une suite de lettres, de chiffres et de tirets
+// (wordAround).
 
 import { forEachWord, isNameKind, isReservedKind, type SourceTokens } from '../cobol-lexer';
 import type { TextRange } from './syntax';
@@ -103,6 +105,26 @@ export class WordIndex {
     }
     return index;
   }
+}
+
+/** Un caractère d'un mot hors des mots d'un clic : une lettre, un chiffre, un tiret ou un souligné. */
+const WORD_PART = /[\p{L}\p{N}_-]/u;
+
+/**
+ * Le mot qu'un double-clic sélectionne autour du caractère `offset` d'un texte, hors des mots d'un clic (dans
+ * un littéral, un commentaire) : la suite de lettres, de chiffres, de tirets et de soulignés qui le contient,
+ * sans tiret à ses bords, comme un mot COBOL. Null si le caractère n'en fait pas partie.
+ */
+export function wordAround(text: string, offset: number): TextRange | null {
+  const isPart = (index: number) => WORD_PART.test(text[index] ?? '');
+  if (!isPart(offset)) return null;
+  let start = offset;
+  while (start > 0 && isPart(start - 1)) start--;
+  let end = offset + 1;
+  while (end < text.length && isPart(end)) end++;
+  while (start < end && text[start] === '-') start++;
+  while (end > start && text[end - 1] === '-') end--;
+  return start <= offset && offset < end ? { start, end } : null;
 }
 
 /** Un côté du diff net prêt pour la recherche d'un texte : le texte affiché de ses lignes, sans la casse. */
