@@ -493,6 +493,17 @@ test.describe('boutons de navigation', () => {
     await expect(navigationButton(app, 'Différence suivante')).toBeDisabled();
   });
 
+  test('« Aucune différence » aussi quand le diff net n’a aucune ligne : une source créée vide par le Work Item', async ({ app }) => {
+    await app.open();
+    await app.emptyBefore();
+    await app.drop(app.zone, [{ name: 'VIDE.cbl', text: '' }]);
+    await app.showNetDiff();
+
+    await expect(app.count(app.differenceNavigation)).toHaveText('Aucune différence');
+    await expect(app.selection).toHaveText('Aucune différence');
+    await expect(navigationButton(app, 'Différence suivante')).toBeDisabled();
+  });
+
   test('↓ et ↑ font comme N et P : la différence suivante ou précédente, à l’écran, en faisant le tour avec le même avis', async ({
     app,
     page,

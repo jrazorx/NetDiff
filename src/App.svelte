@@ -398,55 +398,53 @@
       {#if netDiff?.incomplete}
         <p class="note">{netDiff.incomplete.message}</p>
       {/if}
-      {#if shown.reconstructedBase.length > 0 || shown.after.length > 0}
-        <div class="toolbar">
-          <div class="segmented" role="group" aria-label="Vue">
-            <button type="button" aria-pressed={viewKind === 'side-by-side'} onclick={() => showView('side-by-side')}>
-              Côte à côte
-            </button>
-            <button type="button" aria-pressed={viewKind === 'unified'} onclick={() => showView('unified')}>Unifiée</button>
-          </div>
-          <button type="button" aria-pressed={expanded} onclick={toggleExpanded}>Tout déplier</button>
-          <button type="button" aria-pressed={ignoreWhitespace} onclick={() => (ignoreWhitespace = !ignoreWhitespace)}>
-            Ignorer les espaces
+      <div class="toolbar">
+        <div class="segmented" role="group" aria-label="Vue">
+          <button type="button" aria-pressed={viewKind === 'side-by-side'} onclick={() => showView('side-by-side')}>
+            Côte à côte
           </button>
-          <button type="button" aria-pressed={ignoreCase} onclick={() => (ignoreCase = !ignoreCase)}>Ignorer la casse</button>
-          <button type="button" disabled={shown.differences.length === 0} onclick={copyUnified}>Copier en diff unifié</button>
-          <!-- À droite, la navigation : chaque groupe dit où en est la sélection, annoncé à chaque changement. -->
-          <div class="navigation">
-            <div class="stepper" role="group" aria-label="Navigation des différences">
-              <span class="count" aria-live="polite">{differenceCount(shown, selection)}</span>
-              <!-- Sans différence, rien à parcourir : les boutons sont sans effet. -->
-              {@render navigationButton('difference', -1, 'Différence précédente', 'P ou Ctrl+,', 'P Control+,', shown.differences.length === 0)}
-              {@render navigationButton('difference', 1, 'Différence suivante', 'N ou Ctrl+.', 'N Control+.', shown.differences.length === 0)}
-            </div>
-            <!-- Seulement si la source a des chevauchements : bandeaux compris, comme C et ⇧C. -->
-            {#if shown.overlaps.length > 0}
-              <div class="stepper" role="group" aria-label="Navigation des chevauchements">
-                <span class="count" aria-live="polite">{overlapCount(shown, selection)}</span>
-                {@render navigationButton('overlap', -1, 'Chevauchement précédent', '⇧C', 'Shift+C')}
-                {@render navigationButton('overlap', 1, 'Chevauchement suivant', 'C', 'C')}
-              </div>
-            {/if}
-          </div>
+          <button type="button" aria-pressed={viewKind === 'unified'} onclick={() => showView('unified')}>Unifiée</button>
         </div>
-        <!-- Hauteur fixe : la décrire ne fait jamais bouger l'écran. La mise en évidence s'ajoute à côté. -->
-        <p class="selection" aria-live="polite">
-          <span title={selectionText}>{selectionText}</span>
-          {#if highlightText}<span class="occurrences">{highlightText}</span>{/if}
-        </p>
-        <!-- Présent dans les deux vues : la bascule ne déplace pas le diff à l'écran. Il suit le défilement
-             horizontal du diff, plus large que sa colonne quand le panneau est ouvert. -->
-        <div class="columns" class:unified={viewKind === 'unified'} aria-hidden="true" bind:this={columns}>
-          {#if viewKind === 'unified'}
-            <span>Base reconstituée → Après</span>
-          {:else}
-            <span>Base reconstituée</span>
-            <span>Après</span>
+        <button type="button" aria-pressed={expanded} onclick={toggleExpanded}>Tout déplier</button>
+        <button type="button" aria-pressed={ignoreWhitespace} onclick={() => (ignoreWhitespace = !ignoreWhitespace)}>
+          Ignorer les espaces
+        </button>
+        <button type="button" aria-pressed={ignoreCase} onclick={() => (ignoreCase = !ignoreCase)}>Ignorer la casse</button>
+        <button type="button" disabled={shown.differences.length === 0} onclick={copyUnified}>Copier en diff unifié</button>
+        <!-- À droite, la navigation : chaque groupe dit où en est la sélection, annoncé à chaque changement. -->
+        <div class="navigation">
+          <div class="stepper" role="group" aria-label="Navigation des différences">
+            <span class="count" aria-live="polite">{differenceCount(shown, selection)}</span>
+            <!-- Sans différence, rien à parcourir : les boutons sont sans effet. -->
+            {@render navigationButton('difference', -1, 'Différence précédente', 'P ou Ctrl+,', 'P Control+,', shown.differences.length === 0)}
+            {@render navigationButton('difference', 1, 'Différence suivante', 'N ou Ctrl+.', 'N Control+.', shown.differences.length === 0)}
+          </div>
+          <!-- Seulement si la source a des chevauchements : bandeaux compris, comme C et ⇧C. -->
+          {#if shown.overlaps.length > 0}
+            <div class="stepper" role="group" aria-label="Navigation des chevauchements">
+              <span class="count" aria-live="polite">{overlapCount(shown, selection)}</span>
+              {@render navigationButton('overlap', -1, 'Chevauchement précédent', '⇧C', 'Shift+C')}
+              {@render navigationButton('overlap', 1, 'Chevauchement suivant', 'C', 'C')}
+            </div>
           {/if}
         </div>
-        <div class="view" {@attach diffView(shown)} onscrollcapture={(event) => columns && (columns.scrollLeft = (event.target as Element).scrollLeft)}></div>
-      {/if}
+      </div>
+      <!-- Hauteur fixe : la décrire ne fait jamais bouger l'écran. La mise en évidence s'ajoute à côté. -->
+      <p class="selection" aria-live="polite">
+        <span title={selectionText}>{selectionText}</span>
+        {#if highlightText}<span class="occurrences">{highlightText}</span>{/if}
+      </p>
+      <!-- Présent dans les deux vues : la bascule ne déplace pas le diff à l'écran. Il suit le défilement
+           horizontal du diff, plus large que sa colonne quand le panneau est ouvert. -->
+      <div class="columns" class:unified={viewKind === 'unified'} aria-hidden="true" bind:this={columns}>
+        {#if viewKind === 'unified'}
+          <span>Base reconstituée → Après</span>
+        {:else}
+          <span>Base reconstituée</span>
+          <span>Après</span>
+        {/if}
+      </div>
+      <div class="view" {@attach diffView(shown)} onscrollcapture={(event) => columns && (columns.scrollLeft = (event.target as Element).scrollLeft)}></div>
     {:else}
       <p class="waiting">Le diff net s'affichera ici dès que le change set 1 sera complet.</p>
     {/if}
