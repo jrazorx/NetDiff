@@ -23,8 +23,11 @@ export interface EngineClient {
 }
 
 export interface EngineCallbacks {
-  /** Le diff net de la dernière chaîne demandée, avec cette chaîne : les plages de lignes renvoient à ses textes. */
-  readonly onResult: (netDiff: NetDiff, chain: Chain) => void;
+  /**
+   * Le diff net de la dernière chaîne demandée, avec cette chaîne (les plages de lignes renvoient à ses
+   * textes) et les options de comparaison du calcul.
+   */
+  readonly onResult: (netDiff: NetDiff, chain: Chain, options: ComparisonOptions) => void;
   /** Le calcul de la dernière chaîne demandée a échoué. */
   readonly onFailure: () => void;
 }
@@ -38,7 +41,7 @@ export function createEngineClient({ onResult, onFailure }: EngineCallbacks): En
   let worker = start();
   const states = new StateTextEncoder();
   let latest = 0;
-  let latestChain: Chain = { changeSets: [] };
+  let latestDemand: Demand | null = null;
   let busy = false;
   let waiting: Demand | null = null;
 
@@ -49,9 +52,10 @@ export function createEngineClient({ onResult, onFailure }: EngineCallbacks): En
     return started;
   }
 
-  const send = ({ chain, options }: Demand) => {
+  const send = (demand: Demand) => {
+    const { chain, options } = demand;
     busy = true;
-    latestChain = chain;
+    latestDemand = demand;
     const request: EngineRequest = { kind: 'net-diff', id: ++latest, states: states.encode(chain), options };
     worker.postMessage(request);
   };
@@ -67,9 +71,9 @@ export function createEngineClient({ onResult, onFailure }: EngineCallbacks): En
   function received(event: MessageEvent<EngineResponse>) {
     if (sendWaiting() || event.data.kind !== 'net-diff') return;
     const { id, netDiff } = event.data;
-    if (id !== latest) return;
+    if (id !== latest || !latestDemand) return;
     busy = false;
-    onResult(netDiff, latestChain);
+    onResult(netDiff, latestDemand.chain, latestDemand.options);
   }
 
   function failed(event: ErrorEvent) {

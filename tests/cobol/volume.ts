@@ -3,17 +3,20 @@
 // intervalles réguliers. Sans hasard : le nombre de différences et de rangées se connaît d'avance.
 // Pour les tests de volume et de performance de l'affichage.
 
-/** Un paragraphe fictif de 8 lignes, dont chaque ligne est unique dans le programme. */
+/**
+ * Un paragraphe fictif de 8 lignes, dont chaque ligne est unique dans le programme. Ses imbrications
+ * descendent jusqu'en colonne 21 : les guides d'indentation s'y dessinent (colonnes 15 et 18).
+ */
 function paragraph(n: number): string[] {
   const id = String(n).padStart(5, '0');
   return [
     `       P${id}-TRAITER.`,
     `           MOVE WS-ZONE-${id} TO WS-CIBLE-${id}`,
-    `           ADD 1 TO WS-CPT-${id}`,
-    `           IF WS-CODE-${id} = SPACES`,
-    `              PERFORM P${id}-ERREUR`,
-    `           END-IF-${id}`,
-    `           CONTINUE.`,
+    `              ADD 1 TO WS-CPT-${id}`,
+    `                 IF WS-CODE-${id} = SPACES`,
+    `                    PERFORM P${id}-ERREUR`,
+    `                 END-IF-${id}`,
+    `              CONTINUE.`,
     `      * FIN DU PARAGRAPHE P${id}`,
   ];
 }

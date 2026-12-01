@@ -15,10 +15,13 @@
 //       button.diff-banner-bar           sa barre, avec le marqueur du chevauchement
 //       div.diff-banner-body[hidden=until-found] > div.diff-slice…   ses lignes, barrées côté base
 // Un marqueur de chevauchement (overlap-marks.ts) est un i.diff-overlap-marker dans la marge de sa rangée.
+// Les guides d'indentation (indent-guides.ts) sont dans le fond de chaque cellule de code, d'après
+// l'indentation de sa ligne, qu'elle porte dans sa propriété CSS --indent.
 
 import type { SourceTokens } from '../cobol-lexer';
 import type { LinePair, NetDiff } from '../engine';
 import type { BannerItem, DifferenceItem, DisplayItem, Row, UnchangedItem } from './display-items';
+import { indentations, setIndent } from './indent-guides';
 import { Layout } from './layout';
 import type { OverlapElements, OverlapMarks } from './overlap-marks';
 import { fillCode, type TextRange, type WordMarks } from './syntax';
@@ -131,7 +134,9 @@ function bannerElements(netDiff: NetDiff, item: BannerItem, marks: OverlapMarks,
   bar.append(marker, label);
   const body = element('div', 'diff-banner-body');
   body.hidden = 'until-found';
-  appendSlices(body, item.lines.length, (k) => rows.struck(item.lines[k]!));
+  // Ses lignes ne sont ni dans la base ni dans l'Après : leurs lignes blanches prennent l'indentation de leurs voisines du bandeau.
+  const indents = indentations(item.lines);
+  appendSlices(body, item.lines.length, (k) => rows.struck(item.lines[k]!, indents[k]!));
   return { bar, body, overlap: item.overlap };
 }
 
@@ -175,15 +180,22 @@ function guides(codeColumns: number): HTMLElement {
 }
 
 /**
- * Un côté du diff net affiché : ses lignes, leurs jetons de coloration, et, une fois le document construit,
- * la cellule de code de chaque ligne affichée et les mots changés de chaque ligne appariée.
+ * Un côté du diff net affiché : ses lignes, leurs jetons de coloration, l'indentation de chacune pour ses
+ * guides, et, une fois le document construit, la cellule de code de chaque ligne affichée et les mots
+ * changés de chaque ligne appariée.
  */
 export interface Side {
   readonly lines: readonly string[];
   readonly tokens: SourceTokens;
+  readonly indents: Uint8Array;
   /** Par ligne : sa cellule de code. En vue unifiée, une ligne inchangée de la base n'en a pas : l'Après la montre. */
   readonly cells: (Element | undefined)[];
   readonly wordMarks: Map<number, WordMarks>;
+}
+
+/** Un côté, avant la construction du document : ses cellules restent à poser. */
+function side(lines: readonly string[], tokens: SourceTokens): Side {
+  return { lines, tokens, indents: indentations(lines), cells: new Array(lines.length), wordMarks: new Map() };
 }
 
 /**
@@ -198,8 +210,8 @@ export abstract class RowBuilder {
   readonly #template: HTMLElement;
 
   constructor({ reconstructedBase, after, tokens }: NetDiff, marks: OverlapMarks, cells: readonly string[]) {
-    this.base = { lines: reconstructedBase, tokens: tokens.reconstructedBase, cells: new Array(reconstructedBase.length), wordMarks: new Map() };
-    this.after = { lines: after, tokens: tokens.after, cells: new Array(after.length), wordMarks: new Map() };
+    this.base = side(reconstructedBase, tokens.reconstructedBase);
+    this.after = side(after, tokens.after);
     this.marks = marks;
     this.#template = element('div', 'diff-row');
     this.#template.append(...cells.map((className) => element('span', className)));
@@ -211,15 +223,16 @@ export abstract class RowBuilder {
   /** Une rangée d'une différence. */
   abstract row(row: Row): HTMLElement;
 
-  /** Une ligne d'un bandeau : barrée, sans numéro. */
-  struck(line: string): HTMLElement {
+  /** Une ligne d'un bandeau, d'indentation `indent` : barrée, sans numéro, avec ses guides. */
+  struck(line: string, indent: number): HTMLElement {
     const row = this.clone();
     let first = true;
-    for (const cell of row.children) {
+    for (const cell of row.children as HTMLCollectionOf<HTMLElement>) {
       if (!cell.classList.contains('code')) continue;
       if (first) {
         cell.classList.add('struck');
         cell.textContent = visibleColumns(line);
+        setIndent(cell, indent);
         first = false;
       } else {
         cell.classList.add('filler');
@@ -244,8 +257,8 @@ export function addedWords(pair: LinePair): WordMarks {
   return { words: pair.added, tag: 'ins', pair: pair.base };
 }
 
-/** Le numéro et le code coloré d'une ligne d'un côté, avec ses mots changés, ou une ligne de remplissage. */
-export function fill(number: Element, code: Element, side: Side, index: number | null, marks?: WordMarks): void {
+/** Le numéro et le code coloré d'une ligne d'un côté, avec ses mots changés et ses guides, ou une ligne de remplissage. */
+export function fill(number: Element, code: HTMLElement, side: Side, index: number | null, marks?: WordMarks): void {
   if (index === null) {
     code.classList.add('filler');
     return;
@@ -254,11 +267,15 @@ export function fill(number: Element, code: Element, side: Side, index: number |
   // donc pas une zone repliée parce qu'un numéro de ligne y ressemble au texte cherché.
   number.setAttribute('data-line', String(index + 1));
   fillCode(code, side.lines[index]!, side.tokens, index, marks);
+  setIndent(code, side.indents[index]!);
   side.cells[index] = code;
   if (marks) side.wordMarks.set(index, marks);
 }
 
-/** Redessine le code de la ligne `index` d'un côté, s'il est affiché, avec les occurrences `occurrences` d'une mise en évidence. */
+/**
+ * Redessine le code de la ligne `index` d'un côté, s'il est affiché, avec les occurrences `occurrences` d'une
+ * mise en évidence. Ses guides, posés sur la cellule, restent.
+ */
 export function redraw(side: Side, index: number, occurrences?: readonly TextRange[]): void {
   const cell = side.cells[index];
   if (!cell) return;

@@ -56,10 +56,10 @@ class UnifiedRows extends RowBuilder {
     return row;
   }
 
-  #cells(): [row: HTMLElement, baseNumber: Element, afterNumber: Element, code: Element] {
+  #cells(): [row: HTMLElement, baseNumber: Element, afterNumber: Element, code: HTMLElement] {
     const row = this.clone();
     const baseNumber = row.firstElementChild!;
     const afterNumber = baseNumber.nextElementSibling!;
-    return [row, baseNumber, afterNumber, afterNumber.nextElementSibling!];
+    return [row, baseNumber, afterNumber, afterNumber.nextElementSibling as HTMLElement];
   }
 }

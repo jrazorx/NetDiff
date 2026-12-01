@@ -184,16 +184,16 @@ test.describe('sans dépendre des couleurs', () => {
     expect(await ring('?BCDEFG')).toBe('none');
   });
 
-  test('une alerte de saisie se voit sans la couleur : le point de son état porte un « ! », comme son texte dans l’étape et au diff net', async ({ app, page }) => {
+  test('une alerte de saisie se voit sans la couleur : le point de son état porte un « ! », comme son texte dans l’étape et à l’étape « Diff net »', async ({ app, page }) => {
     await app.open();
     await app.pasteChain(INVERTED_PAIR_CHAIN);
 
     expect(await signsIn(app.state(2, 'Avant'))).toEqual(['!']);
     expect(await signsIn(app.state(2, 'Après'))).toEqual(['!']);
     expect(await signsIn(app.state(1, 'Avant'))).toEqual(['✓']);
-    // Le texte de l'alerte suit sa marque « ! », au diff net comme dans l'étape.
+    // Le texte de l'alerte suit sa marque « ! », à l'étape « Diff net » comme dans celle de son texte.
     const alert = (root: Locator | Page) => root.getByRole('paragraph').filter({ hasText: 'Change set 2 : Avant et Après inversés ?' });
-    await expect(alert(app.diff)).toHaveText(/^\s*! Change set 2/);
+    await expect(alert(app.input)).toHaveText(/^\s*! Change set 2/);
     await app.state(2, 'Avant').click();
     await expect(alert(page)).toHaveText(/^\s*! Change set 2/);
   });
@@ -310,8 +310,9 @@ function colorOf(app: NetDiffPage, line: string, word: string): Promise<string> 
 
 for (const { theme, name } of THEMES) {
   test.describe(`contraste AA, ${name}`, () => {
-    // Assez haute pour montrer tout le diff net sans le faire défiler.
-    test.use({ viewport: { width: 1400, height: 1700 } });
+    // Assez haute pour montrer tout le diff net sans le faire défiler, et assez large pour ses deux colonnes à
+    // côté du panneau ouvert (ADR-0006).
+    test.use({ viewport: { width: 1600, height: 1700 } });
 
     test('l’assistant de saisie et l’aide : étapes, frise, étiquette compacte, diff d’un écart tiers', async ({ app, page }) => {
       const failures: string[] = [];

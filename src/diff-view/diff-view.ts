@@ -19,6 +19,7 @@ import type { NetDiff } from '../engine';
 import './diff-view.css';
 import { displayItems, overlapPlaces, type DisplayItem, type ViewKind } from './display-items';
 import { characterAt, drawSearch, placeSearch, type PlacedOccurrences } from './highlight';
+import { applyIndentGuides, DEFAULT_INDENT_GUIDES, type IndentGuides } from './indent-guides';
 import type { Place } from './layout';
 import { step, type Screen } from './navigation';
 import { WordIndex, type Occurrence, type Search, type SideKind } from './occurrences';
@@ -41,6 +42,7 @@ import { renderUnified } from './unified';
 export type { ViewKind } from './display-items';
 export type { Occurrence, Search } from './occurrences';
 export type { HighlightSummary, Selection, SideNames } from './texts';
+export { DEFAULT_INDENT_GUIDES, type IndentGuides } from './indent-guides';
 
 export interface DiffViewOptions {
   /** La vue affichée : côte à côte par défaut. */
@@ -58,6 +60,8 @@ export interface DiffViewOptions {
    * (null : plus rien). Sans lui, un clic sur un mot ne met rien en évidence (diff d'un écart tiers).
    */
   readonly onHighlight?: (summary: HighlightSummary | null) => void;
+  /** Le réglage des guides d'indentation : départ 12 et pas 3 par défaut ; null, aucun guide. */
+  readonly indentGuides?: IndentGuides | null;
 }
 
 export interface DiffView {
@@ -79,6 +83,8 @@ export interface DiffView {
   readonly occurrences: readonly Occurrence[];
   /** Amène au milieu de l'écran l'occurrence de rang `index` de `occurrences`, en dépliant au besoin sa zone repliée. */
   revealOccurrence(index: number): void;
+  /** Change le réglage des guides d'indentation (null : aucun guide) : ils se redessinent, sans reconstruire le diff. */
+  setIndentGuides(guides: IndentGuides | null): void;
   destroy(): void;
 }
 
@@ -122,6 +128,8 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
   );
   const frame = element('div', 'diff-view');
   frame.append(scroller, ribbon.element);
+  // Sur le cadre, qui reste le même d'une vue à l'autre : les cellules de code des deux vues en héritent.
+  applyIndentGuides(frame, options.indentGuides === undefined ? DEFAULT_INDENT_GUIDES : options.indentGuides);
   let rankOf = new Map<Element, number>();
   let foldOf = new Map<Element, number>();
   let bannerOf = new Map<Element, number>();
@@ -432,6 +440,9 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
       }
       scroller.scrollTop = layout.rowOf(top) * ROW_HEIGHT;
       placeMarkers();
+    },
+    setIndentGuides(guides) {
+      applyIndentGuides(frame, guides);
     },
     destroy() {
       document.removeEventListener('keydown', onKeyDown);

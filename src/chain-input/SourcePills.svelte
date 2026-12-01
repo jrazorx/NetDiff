@@ -1,6 +1,6 @@
 <!--
-  Les pastilles des sources de la session, dans l'en-tête : une par source, qui passent à la ligne quand
-  elles ne tiennent plus sur la largeur. Chacune montre le nom de la source, le `+x / −y` de son diff net,
+  Les pastilles des sources de la session, en haut du panneau : une par source, qui passent à la ligne
+  quand elles ne tiennent plus sur sa largeur. Chacune montre le nom de la source, le `+x / −y` de son diff net,
   son nombre de chevauchements et un point orange s'il reste une alerte sur sa chaîne. Un clic affiche la
   source ; « + Source » en ajoute une, ✕ la retire (« Annuler » la rétablit).
 -->
@@ -84,17 +84,15 @@
 </nav>
 
 <style>
-  /* Des rangées de hauteur entière (26 px, 4 px entre deux, 9 px au-dessus, 8 px au-dessous, puis le trait
-     de l'en-tête) : l'en-tête garde une hauteur entière quand les pastilles passent à la ligne, 44 px pour
-     une rangée, 30 px de plus par rangée. */
+  /* En haut du panneau, sous son titre : des rangées de 26 px, qui passent à la ligne dans sa largeur. */
   nav {
     display: flex;
-    flex: 1;
     flex-wrap: wrap;
     gap: 4px 6px;
     align-items: center;
     min-width: 0;
-    padding: 9px 0 8px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
   }
 
   .pill,

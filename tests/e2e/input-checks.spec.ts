@@ -131,8 +131,8 @@ test.describe('une alerte par contrôle, sur l’état du texte en cause', () =>
 
       for (const [n, side] of states) await expect(app.state(n, side)).toHaveAttribute('title', alert);
       await expect(app.pill('PGMTST1')).toHaveAccessibleName(/, 1 alerte$/);
-      // Toutes les alertes de la source, à l'étape « Diff net ».
-      await expect(app.diff.getByText(alert)).toBeVisible();
+      // Toutes les alertes de la source, à l'étape « Diff net », dans le panneau.
+      await expect(app.input.getByText(alert)).toBeVisible();
       const [n, side] = states[0];
       await app.state(n, side).click();
       await expect(page.getByText(alert)).toBeVisible();

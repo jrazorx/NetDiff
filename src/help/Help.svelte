@@ -1,5 +1,5 @@
 <!--
-  L'aide intégrée, ouverte depuis l'en-tête : une fenêtre modale courte, en français, avec le vocabulaire
+  L'aide intégrée, ouverte depuis le haut du panneau : une fenêtre modale courte, en français, avec le vocabulaire
   du glossaire, sans aucune ressource externe. Échap ou « Fermer » la ferment, et le focus revient au
   bouton « Aide ».
 -->
@@ -47,10 +47,33 @@
     </li>
   </ol>
 
+  <h3>Le panneau et le diff net</h3>
+  <p>
+    Le panneau de gauche gère les sources : en haut, les pastilles des sources du Work Item (« + Source » en
+    ajoute une) ; dessous, la frise de la chaîne de la source affichée, à lire de haut en bas, puis la carte de
+    l'étape en cours, où coller le texte demandé. Un clic sur un point de la frise rouvre son étape, pour voir,
+    remplacer ou vider son texte. À l'étape « Diff net », le panneau montre toutes les alertes de la source,
+    avec leurs boutons de correction.
+  </p>
+  <p>
+    Le diff net reste affiché à droite pendant la saisie. Il se met à jour dès qu'un change set est complet,
+    qu'un texte est remplacé ou qu'un toggle bascule ; un Avant collé seul ne le redessine pas.
+  </p>
+
   <h3>Ce qu'aucun contrôle ne détecte</h3>
   <p>
     Un change set oublié est compté comme écart tiers : son travail passe pour celui d'un autre Work Item et
     n'apparaît pas dans le diff net. Vérifie que tu as collé tous les change sets de la source.
+  </p>
+
+  <h3>Guides d'indentation</h3>
+  <p>
+    De petites barres verticales, tous les 3 caractères à partir de la Colonne B (colonnes 12, 15, 18…), aident à
+    suivre les niveaux d'imbrication, d'un IF à son END-IF. Elles se dessinent seulement dans les blancs en tête de
+    ligne, à gauche du premier caractère des colonnes 8 à 72 : la colonne 7 ne compte pas, et les lignes D et les
+    commentaires ont leurs guides comme les autres. Une ligne blanche prend l'indentation de la plus indentée de ses
+    voisines, pour que les lignes aérées restent reliées. Les traits des colonnes 8, 12 et 72 restent sur toute la
+    hauteur.
   </p>
 
   <h3>Mettre un mot en évidence</h3>

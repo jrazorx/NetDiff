@@ -143,7 +143,7 @@ test('on peut supprimer un change set, et « Annuler » le rétablit', async ({ 
   await app.state(2, 'Avant').click();
   await page.getByRole('button', { name: 'Supprimer le change set 2' }).click();
   await expect(states).toHaveCount(2);
-  await expect(page.getByRole('status')).toContainText('Change set 2 supprimé.');
+  await expect(app.input.getByRole('status')).toContainText('Change set 2 supprimé.');
   await page.getByRole('button', { name: 'Annuler', exact: true }).click();
   await expect(states).toHaveCount(4);
   await expect(app.gap(1)).toHaveText('connectés');
@@ -165,7 +165,7 @@ test('on dépose des fichiers locaux par glisser-déposer : le navigateur les li
   ]);
 
   await expect(page.getByText('23 lignes — fichier PGM0-APRES.cbl ✓')).toBeVisible();
-  await expect(page.getByRole('status')).toHaveText('Un seul fichier par zone : PGM0-APRES.cbl retenu.');
+  await expect(app.input.getByRole('status')).toHaveText('Un seul fichier par zone : PGM0-APRES.cbl retenu.');
   await app.showNetDiff();
   await expect(app.difference(1)).toContainText('ADD 2 TO WS-CPT');
 });
@@ -177,7 +177,7 @@ test('on colle depuis le presse-papiers avec Ctrl+V, zone après zone', async ({
 
   await copy('');
   await page.keyboard.press('Control+V');
-  await expect(page.getByRole('status')).toHaveText('Le presse-papiers ne contient pas de texte.');
+  await expect(app.input.getByRole('status')).toHaveText('Le presse-papiers ne contient pas de texte.');
   await expect(app.zone).toHaveAccessibleName('Change set 1 — Avant');
 
   await copy(PGM0);
@@ -232,6 +232,7 @@ test('10 change sets de 30 000 lignes : l’assistant reste réactif, la frise l
     const observer = new PerformanceObserver((list) => list.getEntries().forEach((entry) => tasks.push(entry.duration)));
     observer.observe({ type: 'longtask' });
     const pastes: number[] = [];
+    let lastPaste = 0;
     for (let state = 0; state < 20; state++) {
       if (state > 0 && state % 2 === 0) {
         [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === "Coller l'Avant suivant")!.click();
@@ -242,44 +243,47 @@ test('10 change sets de 30 000 lignes : l’assistant reste réactif, la frise l
       // L'événement d'un Ctrl+V : le texte est dans le presse-papiers, pas dans la zone.
       const clipboardData = new DataTransfer();
       clipboardData.setData('text/plain', text);
-      const start = performance.now();
+      const start = (lastPaste = performance.now());
       zone.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
       await nextPaint();
       pastes.push(Math.round(performance.now() - start));
     }
     observer.disconnect();
+    // Le diff net de toute la chaîne s'affiche à droite, sans passer par « Voir le diff net » : du dernier
+    // collage à sa première peinture, calcul dans le Worker compris. Sur un DOM de cette taille, un sélecteur
+    // de Playwright coûte lui-même des secondes : on attend dans la page.
+    const built = () => document.querySelector('section[aria-busy="false"] [role=group][aria-label^="Différence"]');
+    while (!built()) await new Promise((resolve) => setTimeout(resolve, 5));
+    await nextPaint();
+    const display = Math.round(performance.now() - lastPaste);
     const sorted = [...pastes].sort((a, b) => a - b);
-    return { median: sorted[10]!, max: sorted.at(-1)!, longestTask: Math.round(Math.max(0, ...tasks)), pastes };
+    return { median: sorted[10]!, max: sorted.at(-1)!, longestTask: Math.round(Math.max(0, ...tasks)), pastes, display };
   }, before);
 
-  // Lisible : la frise tient dans la largeur de l'écran, un point par état, chaque écart tiers résumé.
+  // Lisible : la frise tient dans la largeur du panneau, un point par état, chaque écart tiers résumé ; le
+  // panneau défile en hauteur, et la question de l'étape en cours reste à l'écran.
   const states = app.timeline.getByRole('button', { name: /^Change set \d+ — / });
   await expect(states).toHaveCount(20);
   expect(await app.timeline.evaluate((list) => list.scrollWidth - list.clientWidth)).toBe(0);
-  for (const state of await states.all()) await expect(state).toBeInViewport();
+  const panel = (await page.getByRole('banner').boundingBox())!;
+  for (const state of await states.all()) {
+    const box = (await state.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(panel.x + panel.width);
+  }
+  await expect(page.getByRole('button', { name: "Coller l'Avant suivant" })).toBeInViewport();
   await expect(app.gap(9)).toHaveText('+1 / −0', { timeout: 30_000 });
   // L'Après 10 : le programme et ses 19 lignes de commentaire.
   const lines = before.split('\n').length - 1 + 19;
   await expect(page.getByText(`${lines.toLocaleString('fr-FR')} lignes — collé ✓`)).toBeVisible();
 
-  // Dans la page : sur un DOM de cette taille, un sélecteur de Playwright coûte lui-même des secondes.
-  const display = await page.evaluate(async () => {
-    const start = performance.now();
-    [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Voir le diff net →')!.click();
-    const built = () => document.querySelector('section[aria-busy="false"] [role=group][aria-label^="Différence"]');
-    while (!built()) await new Promise((resolve) => setTimeout(resolve, 5));
-    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
-    return Math.round(performance.now() - start);
-  });
-
-  console.log(`Assistant, 10 × 30 000 lignes (${test.info().project.name}) : ${JSON.stringify({ ...measures, display })}`);
-  test.info().annotations.push({ type: 'performance', description: JSON.stringify({ ...measures, display }) });
+  console.log(`Assistant, 10 × 30 000 lignes (${test.info().project.name}) : ${JSON.stringify(measures)}`);
+  test.info().annotations.push({ type: 'performance', description: JSON.stringify(measures) });
   // Réactif : un collage passe à l'étape suivante dans la frame, sans tâche longue. Un collage isolé peut
   // attendre sa frame un peu plus (ramasse-miettes, arrivée d'un résultat du Worker).
   expect(measures.median).toBeLessThan(50);
   expect(measures.longestTask).toBeLessThan(200);
   expect(measures.max).toBeLessThan(400);
-  expect(display).toBeLessThan(2000);
+  expect(measures.display).toBeLessThan(2000);
 });
 
 test('de retour à l’étape « Diff net », la différence sélectionnée l’est toujours', async ({ app }) => {

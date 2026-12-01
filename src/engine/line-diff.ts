@@ -35,7 +35,16 @@ function diffSides(base: DiffSide, after: DiffSide, idCount: number): LineChange
 }
 
 /** Vrai si les deux suites de lignes ont les mêmes clés. */
-export function sameIds(a: Int32Array, b: Int32Array): boolean {
+function sameIds(a: Int32Array, b: Int32Array): boolean {
+  return sameValues(a, b);
+}
+
+/** Vrai si deux textes préparés ont les mêmes clés et les mêmes indentations : leur diff vers un même texte est le même. */
+export function samePrepared(a: PreparedText, b: PreparedText): boolean {
+  return sameValues(a.ids, b.ids) && sameValues(a.indents, b.indents);
+}
+
+function sameValues(a: Int32Array | Int16Array, b: Int32Array | Int16Array): boolean {
   if (a === b) return true;
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;

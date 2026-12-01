@@ -44,6 +44,7 @@
 <style>
   .name-field {
     display: inline-flex;
+    flex-wrap: wrap;
     gap: 0.4rem;
     align-items: center;
   }

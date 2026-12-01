@@ -86,7 +86,7 @@
   --backdrop: rgba(0, 0, 0, 0.6);
 }
 
-/* Thème clair, choisi par l'icône de l'en-tête : jamais d'après le réglage du système (pas de
+/* Thème clair, choisi par l'icône du haut du panneau : jamais d'après le réglage du système (pas de
    prefers-color-scheme), jamais mémorisé. Mêmes variables que le sombre, palette de la spec. */
 :root[data-theme='light'] {
   color-scheme: light;
