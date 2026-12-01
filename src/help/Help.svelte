@@ -83,6 +83,20 @@
     hauteur.
   </p>
 
+  <h3>Mettre un mot en évidence</h3>
+  <p>
+    Un clic sur un mot du code allume toutes ses occurrences dans la source, des deux côtés : un mot réservé, comme
+    SET, ou un nom de donnée, de paragraphe ou de section, tirets et marqueurs :XXXXXX: compris. La casse ne compte
+    pas, une variable hôte :WS-CPT compte comme WS-CPT, et un paragraphe allume sa définition et ses PERFORM. Un
+    littéral, un commentaire, un nombre ou un blanc n'allume rien.
+  </p>
+  <p>
+    Les occurrences ont un fond gris, et chacune un repère gris sur le ruban, à droite de l'ascenseur : un clic sur
+    un repère y amène le diff, en dépliant au besoin la zone repliée. La ligne d'état en donne le nombre, chaque ligne
+    inchangée comptant une fois : « WS-CPT : 12 occurrences, dont 3 repliées ». Un clic sur un autre mot remplace la
+    mise en évidence ; un clic hors de tout mot ou Échap l'efface.
+  </p>
+
   <h3>Confidentialité</h3>
   <p>
     Rien ne quitte le navigateur : le diff net est calculé sur ce poste, et la page n'envoie rien. Et rien n'est

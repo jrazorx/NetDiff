@@ -24,6 +24,8 @@ export class Layout {
   readonly #rows: number[] = [];
   /** La première rangée de chaque élément affiché, puis la hauteur du document. */
   readonly #itemTops: number[] = [];
+  /** Pour chaque élément affiché : vrai si c'est une zone repliée, fermée. */
+  readonly #collapsed: boolean[] = [];
   #total = 0;
   #stale = true;
 
@@ -67,6 +69,12 @@ export class Layout {
     return this.#rows[index]!;
   }
 
+  /** Vrai si l'élément affiché de rang `item` est une zone repliée, fermée : seule sa barre est affichée. */
+  isCollapsed(item: number): boolean {
+    this.#update();
+    return this.#collapsed[item] === true;
+  }
+
   /** La place de la rangée `row`, éventuellement fractionnaire, dans les éléments affichés. */
   locate(row: number): Place {
     this.#update();
@@ -93,11 +101,13 @@ export class Layout {
     this.#tops.length = 0;
     this.#rows.length = 0;
     this.#itemTops.length = 0;
+    this.#collapsed.length = 0;
     let row = 0;
     let fold = 0;
     let banner = 0;
     for (const item of this.#items) {
       this.#itemTops.push(row);
+      this.#collapsed.push(false);
       if (item.kind === 'banner') {
         row += 1 + (this.#open[banner++] ? item.lines.length : 0);
       } else if (item.kind === 'difference') {
@@ -106,6 +116,7 @@ export class Layout {
         this.#rows.push(rows);
         row += rows;
       } else if (item.folded && this.#folded[fold++]) {
+        this.#collapsed[this.#collapsed.length - 1] = true;
         row += 1;
       } else {
         row += item.length;
