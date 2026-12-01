@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import ChainWizard from './chain-input/ChainWizard.svelte';
   import { addSource, currentSource, newSession, removeSource, selectSource, updateSource, type Session } from './chain-input/session';
@@ -69,6 +69,10 @@
   // Le thème : sombre à chaque ouverture, comme RDz ; ni le réglage du système ni un choix mémorisé
   // (ADR-0002) n'y changent rien.
   let light = $state(false);
+  // Le panneau replié en une bande : déplié à chaque ouverture, l'état replié n'est retenu nulle part.
+  let folded = $state(false);
+  let foldButton = $state<HTMLButtonElement>();
+  let unfoldButton = $state<HTMLButtonElement>();
 
   // Les couleurs des deux thèmes sont dans app.css, sous :root et :root[data-theme='light'].
   $effect(() => {
@@ -91,6 +95,8 @@
   const naming = $derived(states.get(source.id)!.naming);
   const alerts = $derived(states.get(source.id)!.alerts);
   const pills = $derived(session.sources.map((input) => pillOf(input, states.get(input.id)!, computed.get(input.id))));
+  /** Le nom de la source affichée, celui de sa pastille : la bande du panneau replié le garde. */
+  const sourceLabel = $derived(pills.find((pill) => pill.id === source.id)!.label);
 
   function stateOf(input: SourceInput, result: Computed | undefined, volume: VolumeAlert | null): SourceState {
     const last = result?.last ?? null;
@@ -247,6 +253,13 @@
     view?.setViewKind(next);
   }
 
+  /** Replie ou rouvre le panneau : le focus passe au bouton qui fait l'inverse, à la place de celui qui disparaît. */
+  async function fold(next: boolean) {
+    folded = next;
+    await tick();
+    (next ? unfoldButton : foldButton)?.focus();
+  }
+
   // Le presse-papiers est le seul endroit où le code quitte la page, et seulement sur ce clic.
   async function copyUnified() {
     if (!shown) return;
@@ -260,8 +273,9 @@
 </script>
 
 <!-- Le panneau de gauche (ADR-0006) : tout ce qui gère les sources, de haut en bas. Le diff net garde la
-     hauteur de la fenêtre, dans la colonne de droite. -->
-<div class="panel">
+     hauteur de la fenêtre, dans la colonne de droite. Replié, le panneau reste dans la page, caché : il se
+     rouvre tel qu'il était. -->
+<div class="panel" id="panel" hidden={folded}>
   <!-- Le haut du panneau : le titre, et ce qui vaut pour toute la page. -->
   <header>
     <div class="title">
@@ -308,6 +322,29 @@
     {/key}
   </section>
 </div>
+
+<!-- Sous le panneau, le bouton qui le replie ; replié, la bande étroite qui le remplace, sur toute la hauteur.
+     Le diff net prend la largeur libérée. Pas de raccourci clavier : Ctrl+B est pris par Firefox. -->
+{#if folded}
+  <div class="band">
+    <p class="name" title={sourceLabel}>{sourceLabel}</p>
+    <button
+      type="button"
+      aria-label="Rouvrir le panneau"
+      aria-expanded="false"
+      aria-controls="panel"
+      title="Rouvrir le panneau"
+      bind:this={unfoldButton}
+      onclick={() => fold(false)}>»</button
+    >
+  </div>
+{:else}
+  <div class="fold">
+    <button type="button" aria-expanded="true" aria-controls="panel" bind:this={foldButton} onclick={() => fold(true)}>
+      <span aria-hidden="true">«</span> Replier le panneau
+    </button>
+  </div>
+{/if}
 
 {#each session.sources as input (input.id)}
   <!-- Ses change sets seuls : une nouvelle valeur seulement quand la chaîne change, pas quand le relecteur
@@ -372,20 +409,93 @@
 
 <style>
   /* Deux colonnes (ADR-0006) : le panneau, de largeur fixe, et le diff, qui prend le reste. Chacune défile
-     dans son propre cadre : la page, elle, ne défile pas. */
+     dans son propre cadre : la page, elle, ne défile pas. La colonne du panneau a la largeur de ce qu'elle
+     montre : le panneau et, sous lui, le bouton qui le replie ; ou, replié, la bande étroite. */
   :global(#app) {
     display: grid;
-    grid-template-columns: 280px minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
     height: 100vh;
     min-height: 400px;
   }
 
   .panel {
     display: flex;
+    grid-area: 1 / 1;
     flex-direction: column;
+    box-sizing: border-box;
+    width: 280px;
     min-height: 0;
     overflow-y: auto;
     border-right: 1px solid var(--border);
+  }
+
+  .panel[hidden] {
+    display: none;
+  }
+
+  /* Le bas du panneau : le bouton qui le replie, toujours en vue, quel que soit le défilement du panneau. */
+  .fold {
+    grid-area: 2 / 1;
+    padding: 6px 12px;
+    border-top: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+  }
+
+  .fold button {
+    padding: 2px 8px;
+    font: inherit;
+    font-size: 12.5px;
+    color: var(--muted);
+    cursor: pointer;
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 6px;
+  }
+
+  .fold button:hover {
+    color: var(--text);
+    background: var(--panel-2);
+    border-color: var(--border);
+  }
+
+  /* Le panneau replié : une bande étroite, sur toute la hauteur. En haut, le nom de la source affichée, à
+     lire de haut en bas ; en bas, à la place du bouton qui a replié le panneau, celui qui le rouvre. */
+  .band {
+    display: flex;
+    grid-area: 1 / 1 / 3;
+    flex-direction: column;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    box-sizing: border-box;
+    width: 34px;
+    min-height: 0;
+    padding: 12px 0 7px;
+    border-right: 1px solid var(--border);
+  }
+
+  .band .name {
+    min-height: 0;
+    margin: 0;
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    writing-mode: vertical-rl;
+  }
+
+  .band button {
+    flex: none;
+    width: 26px;
+    height: 24px;
+    padding: 0;
+    font: 15px/1 var(--sans);
+    color: var(--text);
+    cursor: pointer;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
   }
 
   /* Le titre et la version hors-ligne à gauche, l'aide et le thème à droite. */
@@ -435,6 +545,7 @@
      côte, plus large qu'elle à côté du panneau, défile dans son cadre : la page ne déborde jamais. */
   main {
     display: flex;
+    grid-area: 1 / 2 / 3;
     flex-direction: column;
     min-width: 0;
     min-height: 0;

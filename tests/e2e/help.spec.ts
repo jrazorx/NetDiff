@@ -88,6 +88,20 @@ test('l’aide dit la limite qu’aucun contrôle ne détecte : un change set ou
   await expect(help).toContainText('Un change set oublié est compté comme écart tiers');
 });
 
+test('l’aide décrit le repli du panneau : la bande qui garde le nom de la source, la réouverture, le panneau déplié à chaque ouverture', async ({
+  app,
+  page,
+}) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help).toContainText('Le bouton « Replier le panneau », en bas du panneau, le réduit à une bande étroite');
+  await expect(help).toContainText('qui garde le nom de la source affichée');
+  await expect(help).toContainText("Le bouton » de la bande rouvre le panneau tel qu'il était");
+  await expect(help).toContainText("NetDiff s'ouvre toujours avec le panneau déplié");
+});
+
 test('l’aide rappelle la confidentialité : rien ne quitte le navigateur, rien n’est conservé', async ({ app, page }) => {
   await app.open();
 
