@@ -496,8 +496,9 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     }
     const marker = target.closest('.diff-overlap-marker');
     if (marker) return view.selectOverlap(overlapOf.get(marker)!);
-    if (options.onHighlight) clickWord(event);
+    // Avant la mise en évidence, qui redessine la ligne cliquée et en retire l'élément cliqué.
     const difference = target.closest('.diff-difference');
+    if (options.onHighlight) clickWord(event);
     if (difference) view.select(rankOf.get(difference)!);
   });
   // Ctrl+F a trouvé du texte dans une zone repliée, ou dans un bandeau fermé : le navigateur le montre.

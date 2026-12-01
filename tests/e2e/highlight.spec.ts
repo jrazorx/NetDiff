@@ -236,6 +236,15 @@ test.describe('ruban et ligne d’état', () => {
     expect((await app.selection.boundingBox())!.height).toBe(height);
     expect((await occurrenceCount(app).boundingBox())!.y).toBe((await app.selection.boundingBox())!.y);
   });
+
+  test('un clic sur un mot coloré d’une différence, un mot réservé, la sélectionne aussi', async ({ app }) => {
+    await open(app);
+
+    await clickWord(app, 'ADD 1 TO WS-CPT', 'ADD');
+
+    await expect(occurrenceCount(app)).toHaveText('ADD : 2 occurrences');
+    await expect(app.difference(2)).toHaveAttribute('aria-current', 'true');
+  });
 });
 
 test.describe('effacement', () => {
@@ -300,10 +309,13 @@ test('un mot changé garde son surlignage rouge ou vert quand il est aussi une o
     await page.mouse.move(0, 0);
     return hex(await paintedBackground(page, (await word.boundingBox())!));
   };
+  // Les deux mots changés de la différence 1, sélectionnée, sans mise en évidence.
+  await clickBlank(app, 'MOVE 42 TO WS-CPT');
+  await expect(app.difference(1)).toHaveAttribute('aria-current', 'true');
   const red = await painted(removed);
   const green = await painted(added);
 
-  await clickWord(app, 'ADD 1 TO WS-CPT', 'WS-CPT');
+  await clickWord(app, 'MOVE 42 TO WS-CPT', 'WS-CPT');
   await expect(added.locator('mark')).toHaveText('WS-CPT');
   expect(await painted(added)).toBe(green);
 
