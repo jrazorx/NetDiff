@@ -14,6 +14,7 @@
 import type { NetDiff } from '../engine';
 import './diff-view.css';
 import { displayItems, overlapPlaces, type DisplayItem, type ViewKind } from './display-items';
+import { applyIndentGuides, DEFAULT_INDENT_GUIDES, type IndentGuides } from './indent-guides';
 import type { Place } from './layout';
 import { step, type Screen } from './navigation';
 import { Ribbon } from './ribbon';
@@ -24,6 +25,7 @@ import { markerTitle, NET_DIFF_SIDE_NAMES, overlapMarkerTitle, type Selection, t
 import { renderUnified } from './unified';
 
 export type { ViewKind } from './display-items';
+export { DEFAULT_INDENT_GUIDES, type IndentGuides } from './indent-guides';
 export type { Selection, SideNames } from './texts';
 
 export interface DiffViewOptions {
@@ -37,6 +39,8 @@ export interface DiffViewOptions {
   readonly onNotice?: (message: string) => void;
   /** Le nom des deux côtés dans les textes : la base et l'Après du diff net par défaut. */
   readonly sideNames?: SideNames;
+  /** Le réglage des guides d'indentation : départ 12 et pas 3 par défaut ; null, aucun guide. */
+  readonly indentGuides?: IndentGuides | null;
 }
 
 export interface DiffView {
@@ -49,6 +53,8 @@ export interface DiffView {
   setExpanded(expanded: boolean): void;
   /** Passe dans l'autre vue, en gardant la sélection, les zones dépliées, les bandeaux ouverts et la ligne en haut de l'écran. */
   setViewKind(viewKind: ViewKind): void;
+  /** Change le réglage des guides d'indentation (null : aucun guide) : ils se redessinent, sans reconstruire le diff. */
+  setIndentGuides(guides: IndentGuides | null): void;
   destroy(): void;
 }
 
@@ -87,6 +93,8 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
   );
   const frame = element('div', 'diff-view');
   frame.append(scroller, ribbon.element);
+  // Sur le cadre, qui reste le même d'une vue à l'autre : les cellules de code des deux vues en héritent.
+  applyIndentGuides(frame, options.indentGuides === undefined ? DEFAULT_INDENT_GUIDES : options.indentGuides);
   let rankOf = new Map<Element, number>();
   let foldOf = new Map<Element, number>();
   let bannerOf = new Map<Element, number>();
@@ -297,6 +305,9 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
       if (selection.overlap !== null) markOverlap(selection.overlap, true);
       scroller.scrollTop = layout.rowOf(top) * ROW_HEIGHT;
       placeMarkers();
+    },
+    setIndentGuides(guides) {
+      applyIndentGuides(frame, guides);
     },
     destroy() {
       document.removeEventListener('keydown', onKeyDown);
