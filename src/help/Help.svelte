@@ -53,6 +53,16 @@
     n'apparaît pas dans le diff net. Vérifie que tu as collé tous les change sets de la source.
   </p>
 
+  <h3>Guides d'indentation</h3>
+  <p>
+    De petites barres verticales, tous les 3 caractères à partir de la Colonne B (colonnes 12, 15, 18…), aident à
+    suivre les niveaux d'imbrication, d'un IF à son END-IF. Elles se dessinent seulement dans les blancs en tête de
+    ligne, à gauche du premier caractère des colonnes 8 à 72 : la colonne 7 ne compte pas, et les lignes D et les
+    commentaires ont leurs guides comme les autres. Une ligne blanche prend l'indentation de la plus indentée de ses
+    voisines, pour que les lignes aérées restent reliées. Les traits des colonnes 8, 12 et 72 restent sur toute la
+    hauteur.
+  </p>
+
   <h3>Confidentialité</h3>
   <p>
     Rien ne quitte le navigateur : le diff net est calculé sur ce poste, et la page n'envoie rien. Et rien n'est
