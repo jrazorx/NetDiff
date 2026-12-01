@@ -49,11 +49,18 @@
 
   <h3>Le panneau et le diff net</h3>
   <p>
-    Le panneau de gauche gère les sources : en haut, les pastilles des sources du Work Item (« + Source » en
-    ajoute une) ; dessous, la frise de la chaîne de la source affichée, à lire de haut en bas, puis la carte de
+    Le panneau de gauche gère les sources : en haut, la liste des sources du Work Item ; dessous, la frise de
+    la chaîne de la source affichée, à lire de haut en bas, puis la carte de
     l'étape en cours, où coller le texte demandé. Un clic sur un point de la frise rouvre son étape, pour voir,
     remplacer ou vider son texte. À l'étape « Diff net », le panneau montre toutes les alertes de la source,
     avec leurs boutons de correction.
+  </p>
+  <p>
+    Chaque ligne de la liste donne le nom d'une source, les lignes ajoutées et supprimées par son diff net
+    (+12 −3), son nombre de chevauchements (◆) et un point orange marqué « ! » s'il reste une alerte sur sa
+    chaîne. Un clic sur une ligne affiche sa source, à l'étape où tu l'avais laissée. « + Source », sous la liste,
+    en ajoute une. La ✕ qui apparaît au survol d'une ligne, ou quand le clavier y est, retire sa source ;
+    « Annuler » la rétablit avec sa chaîne.
   </p>
   <p>
     Le diff net reste affiché à droite pendant la saisie. Il se met à jour dès qu'un change set est complet,
