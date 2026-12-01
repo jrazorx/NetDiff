@@ -189,21 +189,29 @@ describe('tout le calcul suit les toggles (ADR-0003)', () => {
 });
 
 describe('sur toute chaîne', () => {
-  propertyTest.prop([chainScript(), fc.boolean()])(
-    'les toggles ne changent rien quand ni les espaces ni la casse ne confondent deux lignes de la chaîne',
-    (script, overlaps) => {
-      const model = runModel(script, { overlaps });
-      // Deux lignes que les toggles confondent sont égales sans aucun espace et en minuscules, littéraux compris.
-      const keys = new Set(model.states.flat().map((line) => line.slice(6, 72).trimEnd()));
-      const folded = new Set([...keys].map((key) => key.replaceAll(' ', '').toLowerCase()));
-      fc.pre(folded.size === keys.size);
+  // Deux lignes qu'un toggle confond sont égales une fois repliées : sans aucun espace pour « Ignorer les
+  // espaces », en minuscules pour « Ignorer la casse », littéraux compris.
+  const removeSpaces = (key: string) => key.replaceAll(' ', '');
+  const lowerCase = (key: string) => key.toLowerCase();
+  describe.each([
+    ['« Ignorer les espaces »', IGNORE_SPACES, removeSpaces],
+    ['« Ignorer la casse »', IGNORE_CASE, lowerCase],
+    ['les deux toggles', BOTH, (key: string) => lowerCase(removeSpaces(key))],
+  ])('%s', (_, options, fold) => {
+    propertyTest.prop([chainScript(), fc.boolean()])(
+      'ne change rien (différences, base reconstituée, chevauchements…) quand il ne confond aucune ligne de la chaîne avec une autre',
+      (script, overlaps) => {
+        const model = runModel(script, { overlaps });
+        const keys = new Set(model.states.flat().map((line) => line.slice(6, 72).trimEnd()));
+        fc.pre(new Set([...keys].map(fold)).size === keys.size);
 
-      // Les mots surlignés dans une paire suivent les toggles : seules les paires de lignes restent les mêmes.
-      const pairedLines = ({ pairs, ...netDiff }: NetDiff) => ({
-        ...netDiff,
-        pairs: pairs.map((linePairs) => linePairs.map(({ base, after }) => ({ base, after }))),
-      });
-      expect(pairedLines(computeNetDiff(model.chain, BOTH))).toEqual(pairedLines(computeNetDiff(model.chain)));
-    },
-  );
+        // Les mots surlignés dans une paire suivent les toggles : seules les paires de lignes restent les mêmes.
+        const pairedLines = ({ pairs, ...netDiff }: NetDiff) => ({
+          ...netDiff,
+          pairs: pairs.map((linePairs) => linePairs.map(({ base, after }) => ({ base, after }))),
+        });
+        expect(pairedLines(computeNetDiff(model.chain, options))).toEqual(pairedLines(computeNetDiff(model.chain)));
+      },
+    );
+  });
 });
