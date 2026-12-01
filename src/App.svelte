@@ -95,7 +95,7 @@
   const naming = $derived(states.get(source.id)!.naming);
   const alerts = $derived(states.get(source.id)!.alerts);
   const pills = $derived(session.sources.map((input) => pillOf(input, states.get(input.id)!, computed.get(input.id))));
-  /** Le nom de la source affichée, celui de sa pastille : la bande du panneau replié le garde. */
+  /** Le nom de la source affichée, celui de sa ligne dans la liste : la bande du panneau replié le garde. */
   const sourceLabel = $derived(pills.find((pill) => pill.id === source.id)!.label);
 
   function stateOf(input: SourceInput, result: Computed | undefined, volume: VolumeAlert | null): SourceState {
