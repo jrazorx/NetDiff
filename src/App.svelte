@@ -12,6 +12,9 @@
   import { unifiedDiff } from './diff-view/unified-diff';
   import type { Chain, ComparisonOptions, NetDiff } from './engine';
   import Help from './help/Help.svelte';
+  import { provideIndentGuides } from './settings/guides-context';
+  import { readSettings, rememberSettings, type PageSettings } from './settings/page-settings';
+  import Settings from './settings/Settings.svelte';
   import SourceEngine from './worker/SourceEngine.svelte';
 
   /** Où en est le calcul d'une source : le dernier abouti, et celui qui est en cours ou qui a échoué. */
@@ -66,9 +69,13 @@
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
   let view: DiffView | undefined;
   let columns = $state<HTMLElement>();
-  // Le thème : sombre à chaque ouverture, comme RDz ; ni le réglage du système ni un choix mémorisé
-  // (ADR-0002) n'y changent rien.
-  let light = $state(false);
+  // Les réglages d'affichage : les guides d'indentation et le thème, sombre par défaut comme RDz. À
+  // l'ouverture, ceux du fragment de l'adresse, lu une seule fois (ADR-0002) ; le réglage du système n'y
+  // change rien.
+  let settings = $state.raw<PageSettings>(readSettings(window.location.hash));
+  const light = $derived(settings.theme === 'light');
+  // Le diff d'un écart tiers suit le même réglage des guides.
+  provideIndentGuides(() => settings.guides);
   // Le panneau replié en une bande : déplié à chaque ouverture, l'état replié n'est retenu nulle part.
   let folded = $state(false);
   let foldButton = $state<HTMLButtonElement>();
@@ -76,8 +83,18 @@
 
   // Les couleurs des deux thèmes sont dans app.css, sous :root et :root[data-theme='light'].
   $effect(() => {
-    document.documentElement.dataset.theme = light ? 'light' : 'dark';
+    document.documentElement.dataset.theme = settings.theme;
   });
+
+  /**
+   * Un réglage change : il s'applique aussitôt, au diff affiché sans le reconstruire, et s'écrit dans le
+   * fragment de l'adresse, pour un favori.
+   */
+  function changeSettings(next: PageSettings) {
+    settings = next;
+    view?.setIndentGuides(next.guides);
+    rememberSettings(next);
+  }
 
   const source = $derived(currentSource(session));
   const current = $derived(computed.get(source.id));
@@ -217,6 +234,7 @@
       const mounted = mountDiffView(container, result, {
         viewKind: untrack(() => viewKind),
         expanded: untrack(() => expanded),
+        indentGuides: untrack(() => settings.guides),
         // Appelé aussi pendant le montage, qui rétablit la sélection : sans suivre `selections`.
         onSelect: (next) => (selections = new Map(untrack(() => selections)).set(id, next)),
         onNotice: showNotice,
@@ -291,8 +309,9 @@
       aria-label="Thème clair"
       aria-pressed={light}
       title={light ? 'Passer en thème sombre' : 'Passer en thème clair'}
-      onclick={() => (light = !light)}>{light ? '☾' : '☀'}</button
+      onclick={() => changeSettings({ ...settings, theme: light ? 'dark' : 'light' })}>{light ? '☾' : '☀'}</button
     >
+    <Settings guides={settings.guides} onChange={(guides) => changeSettings({ ...settings, guides })} />
   </header>
 
   <!-- Provisoirement, les pastilles des sources, qui passent à la ligne dans la largeur du panneau. -->
@@ -498,7 +517,7 @@
     border-radius: 6px;
   }
 
-  /* Le titre et la version hors-ligne à gauche, l'aide et le thème à droite. */
+  /* Le titre et la version hors-ligne à gauche, l'aide, le thème et les réglages (⚙) à droite. */
   header {
     display: flex;
     gap: 6px;
