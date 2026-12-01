@@ -170,17 +170,17 @@ async function threeSources(app: NetDiffPage): Promise<void> {
 }
 
 test.describe('sans dépendre des couleurs', () => {
-  test('une alerte sur une source se voit sans la couleur : sa pastille porte un « ! », et la source affichée est cerclée', async ({ app }) => {
+  test('une alerte sur une source se voit sans la couleur : sa ligne porte un « ! », et la source affichée un trait à gauche', async ({ app }) => {
     await app.open();
     await threeSources(app);
 
     await expect(app.pill('?BCDEFG')).toHaveAccessibleName(/, 1 alerte$/);
     await expect(app.pill('?BCDEFG')).toContainText('!');
     await expect(app.pill('Source sans nom')).not.toContainText('!');
-    // La source affichée : un trait plus épais autour de sa pastille, pas seulement une autre couleur.
-    const ring = (name: string) => app.pill(name).evaluate((button) => getComputedStyle(button.parentElement!).boxShadow);
-    expect(await ring('Nouvelle source')).not.toBe('none');
-    expect(await ring('?BCDEFG')).toBe('none');
+    // La source affichée : un trait à gauche de sa ligne, pas seulement une autre couleur.
+    const mark = (name: string) => app.pill(name).evaluate((button) => getComputedStyle(button).boxShadow);
+    expect(await mark('Nouvelle source')).not.toBe('none');
+    expect(await mark('?BCDEFG')).toBe('none');
   });
 
   test('une alerte de saisie se voit sans la couleur : le point de son état porte un « ! », comme son texte dans l’étape et à l’étape « Diff net »', async ({ app, page }) => {
@@ -365,7 +365,7 @@ for (const { theme, name } of THEMES) {
       expect(failures).toEqual([]);
     });
 
-    test('les pastilles des sources et le nom de la source : +x / −y, chevauchements, alerte, source affichée et survolée', async ({ app, page }) => {
+    test('la liste des sources et le nom de la source : +x −y, chevauchements, alerte, source affichée et survolée, ✕', async ({ app, page }) => {
       const failures: string[] = [];
       const audit = async (where: string, root?: string) => failures.push(...listed(where, await lowContrastTexts(page, { root })));
       await app.open();
@@ -377,8 +377,12 @@ for (const { theme, name } of THEMES) {
       await app.pill('?BCDEFG').click();
       await audit('nom à compléter, avertissement de nom');
       await app.pill('Source sans nom').hover();
-      await audit('pastille survolée', 'nav[aria-label="Sources"]');
-      await page.getByRole('button', { name: 'Supprimer la source Nouvelle source' }).click();
+      await audit('ligne survolée et sa ✕', 'nav[aria-label="Sources"]');
+      await app.pill('?BCDEFG').hover();
+      await audit('source affichée survolée et sa ✕', 'nav[aria-label="Sources"]');
+      await app.sources.getByRole('button', { name: 'Supprimer la source ?BCDEFG' }).hover();
+      await audit('✕ survolée', 'nav[aria-label="Sources"]');
+      await app.removeSource('Nouvelle source');
       await audit('source retirée, « Annuler »', 'nav[aria-label="Sources"]');
 
       expect(failures).toEqual([]);

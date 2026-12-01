@@ -237,12 +237,15 @@ export class NetDiffPage {
     await this.showNetDiff();
   }
 
-  /** Les pastilles des sources de la session, en haut du panneau. */
+  /** La liste des sources de la session, en haut du panneau. */
   get sources(): Locator {
     return this.page.getByRole('navigation', { name: 'Sources' });
   }
 
-  /** La pastille d'une source, d'après son nom : « PGMTST1 », ou « Nouvelle source ». */
+  /**
+   * La ligne d'une source dans la liste, d'après son nom : « PGMTST1 », ou « Nouvelle source ». Son nom
+   * accessible en dit le reste : « PGMTST1, +1 −1, 1 chevauchement, 1 alerte ».
+   */
   pill(name: string): Locator {
     return this.sources.getByRole('button', { name: new RegExp(`^${name.replace(/[?.*+()[\]\\]/g, '\\$&')}(,|$)`) });
   }
@@ -250,6 +253,12 @@ export class NetDiffPage {
   /** « + Source » : une nouvelle source, que l'assistant affiche aussitôt. */
   async addSource(): Promise<void> {
     await this.sources.getByRole('button', { name: 'Ajouter une source' }).click();
+  }
+
+  /** La ✕ de la ligne d'une source, qui n'apparaît qu'au survol de la ligne : la retire de la session. */
+  async removeSource(name: string): Promise<void> {
+    await this.pill(name).hover();
+    await this.sources.getByRole('button', { name: `Supprimer la source ${name}`, exact: true }).click();
   }
 
   /** Le nom de la source affichée, modifiable. */
