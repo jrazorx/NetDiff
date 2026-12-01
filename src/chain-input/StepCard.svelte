@@ -1,6 +1,7 @@
 <!--
-  L'étape en cours de l'assistant : la zone qu'il demande, ou son étiquette compacte une fois remplie.
-  Après l'Après du dernier change set, la question d'un autre change set sur cette source.
+  L'étape en cours de l'assistant, dans le panneau sous la frise : la zone qu'il demande, ou son étiquette
+  compacte une fois remplie. Après l'Après du dernier change set, la question d'un autre change set sur
+  cette source.
 -->
 <script lang="ts">
   import { sideName } from '../engine';
@@ -82,6 +83,7 @@
   {#if text && !replacing}
     <div class="filled">
       <span class="label">{describe(text)}</span>
+      <span class="grow"></span>
       {#if text.origin.kind !== 'empty'}
         <button type="button" class="ghost" title="Voir le texte" onclick={() => (viewing = true)}>voir</button>
       {/if}
@@ -121,11 +123,11 @@
   <nav class="step-nav" aria-label="Étapes">
     <button type="button" class="ghost" disabled={zone === 0} onclick={() => (source = goTo(source, zone - 1))}>← Précédent</button>
     <span class="grow"></span>
-    {#if source.changeSets.length > 1}
-      <button type="button" class="ghost" onclick={() => onRemoveChangeSet(changeSet)}>Supprimer le change set {changeSet + 1}</button>
-    {/if}
     {#if !lastAfter}
       <button type="button" disabled={!text} onclick={() => (source = goTo(source, zone + 1))}>Suivant →</button>
+    {/if}
+    {#if source.changeSets.length > 1}
+      <button type="button" class="ghost remove" onclick={() => onRemoveChangeSet(changeSet)}>Supprimer le change set {changeSet + 1}</button>
     {/if}
   </nav>
 </section>
@@ -138,13 +140,11 @@
 
 <style>
   .step {
-    box-sizing: border-box;
-    width: min(780px, 100%);
-    margin: 1.5rem auto;
-    padding: 1.25rem 1.5rem;
+    margin: 12px 0 0;
+    padding: 12px;
     background: var(--panel);
     border: 1px solid var(--border);
-    border-radius: 12px;
+    border-radius: 10px;
   }
 
   .kicker {
@@ -154,32 +154,31 @@
   }
 
   h2 {
-    margin: 0.25rem 0 0.75rem;
-    font-size: 20px;
+    margin: 0.15rem 0 0.6rem;
+    font-size: 16px;
   }
 
+  /* L'étiquette sur toute la largeur de la carte, ses boutons dessous, à droite. */
   .filled {
     display: flex;
-    gap: 0.5rem;
+    flex-wrap: wrap;
+    gap: 0.25rem;
     align-items: center;
-    min-height: 54px;
     margin: 0;
-    padding: 0 0.75rem;
+    padding: 0.5rem 0.4rem 0.3rem 0.75rem;
     background: var(--ok-bg);
     border: 1px solid var(--ok-border);
     border-radius: 8px;
   }
 
   .label {
-    flex: 1;
+    flex-basis: 100%;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
 
   button.ghost {
-    padding: 0.2rem 0.6rem;
+    padding: 0.2rem 0.5rem;
     font-size: 13px;
     background: transparent;
     border-color: transparent;
@@ -198,15 +197,22 @@
 
   .step-nav {
     display: flex;
-    gap: 0.5rem;
+    flex-wrap: wrap;
+    gap: 0.4rem;
     align-items: center;
-    margin-top: 1.25rem;
-    padding-top: 0.75rem;
+    margin-top: 0.9rem;
+    padding-top: 0.6rem;
     border-top: 1px solid var(--border);
   }
 
   .grow {
     flex: 1;
+  }
+
+  /* Sur sa propre rangée, sous Précédent et Suivant. */
+  .remove {
+    flex-basis: 100%;
+    text-align: start;
   }
 
   button:disabled {
@@ -228,12 +234,12 @@
   .decide {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.75rem;
+    gap: 0.5rem;
     align-items: center;
-    margin-top: 1rem;
-    padding: 0.9rem 1rem;
+    margin-top: 0.75rem;
+    padding: 0.7rem;
     background: var(--panel-2);
-    border-radius: 10px;
+    border-radius: 8px;
   }
 
   .decide p {
@@ -242,8 +248,9 @@
   }
 
   button {
-    padding: 0.4rem 0.9rem;
+    padding: 0.3rem 0.7rem;
     font: inherit;
+    font-size: 13px;
     color: inherit;
     cursor: pointer;
     background: var(--panel-2);
@@ -252,8 +259,8 @@
   }
 
   .decide button {
-    padding: 0.6rem 1.1rem;
-    font-size: 15px;
+    padding: 0.45rem 0.8rem;
+    font-size: 13.5px;
   }
 
   button.primary {

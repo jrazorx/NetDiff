@@ -7,6 +7,10 @@ import { PGM0, PGM0_LINES, replaceLine, text } from '../cobol/pgm0.ts';
 import { expect, test } from './fixtures.ts';
 import { blend, colorAt, cssColor, near, rgb, type Rgb } from './pixels.ts';
 
+// Un écran large : les couleurs se lisent sur les deux colonnes du côte à côte, qui tiennent en entier à
+// côté du panneau ouvert (ADR-0006).
+test.use({ viewport: { width: 1600, height: 720 } });
+
 const WHITE: Rgb = [255, 255, 255];
 const BLACK: Rgb = [0, 0, 0];
 

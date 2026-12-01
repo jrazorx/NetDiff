@@ -64,6 +64,20 @@ export function chainOf(changeSets: SourceInput['changeSets']): Chain {
 }
 
 /**
+ * Les textes dont le diff net d'une chaîne est tiré : l'Avant et l'Après de ses change sets complets, dans
+ * l'ordre, jusqu'au premier change set incomplet. Aucun tant que le change set 1 n'est pas complet : il n'y
+ * a pas encore de diff net.
+ */
+export function netDiffTexts(chain: Chain): string[] {
+  const texts: string[] = [];
+  for (const { before, after } of chain.changeSets) {
+    if (before === undefined || after === undefined) break;
+    texts.push(before, after);
+  }
+  return texts;
+}
+
+/**
  * Le dernier calcul d'une source : son diff net, et la chaîne dont il a été calculé. Les plages de lignes
  * de ses écarts tiers, ses noms détectés et ses alertes renvoient aux textes de cette chaîne.
  */
