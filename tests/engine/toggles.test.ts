@@ -7,6 +7,7 @@ import { fc, test as propertyTest } from '@fast-check/vitest';
 import { describe, expect, test } from 'vitest';
 import { computeNetDiff, type ComparisonOptions, type NetDiff } from '../../src/engine/index.ts';
 import { chainScript, runModel } from '../cobol/chain-model.ts';
+import { at, LESS_INDENTED, MORE_INDENTED_FIRST, pb1Pair } from '../cobol/pb1.ts';
 import { PGM0_LINES, text } from '../cobol/pgm0.ts';
 import { chainOf, changes, inserted, nested, replaced, zoneB } from './chain-notation.ts';
 
@@ -45,6 +46,71 @@ describe('« Ignorer les espaces »', () => {
     const expected = [{ kind: 'addition', base: { start: 1, end: 1 }, after: { start: 1, end: 4 } }];
     expect(netDiff(before, after).differences).toEqual(expected);
     expect(netDiff(before, after, IGNORE_SPACES).differences).toEqual(expected);
+  });
+});
+
+// Le cas pb1 (spec v1.1, stories 1 à 6 ; tests/cobol/pb1.ts) : un bloc `IF … END-IF` ajouté sous un autre qui
+// finit par les mêmes lignes. C'est l'indentation réelle de ses lignes qui place l'ajout, comme dans git diff -w,
+// même quand une ligne de même texte est indentée autrement ailleurs dans la source.
+describe('le placement d’une différence suit l’indentation de chacune de ses lignes (pb1)', () => {
+  /** La paire pb1 et le diff attendu : l'ajout du séparateur au second END-IF, sous le premier bloc entier. */
+  function pb1(...args: Parameters<typeof pb1Pair>) {
+    const { before, after, added } = pb1Pair(...args);
+    return { before, after, expected: [{ kind: 'addition', base: { start: added.start, end: added.start }, after: added }] };
+  }
+
+  test('sous une ligne PERFORM moins indentée plus haut, l’ajout va de la ligne blanche au second END-IF, avec et sans « Ignorer les espaces »', () => {
+    const { before, after, expected } = pb1(LESS_INDENTED, ['']);
+
+    expect(netDiff(before, after).differences).toEqual(expected);
+    expect(netDiff(before, after, IGNORE_SPACES).differences).toEqual(expected);
+  });
+
+  test.each([
+    ['sans ligne blanche entre les deux blocs', LESS_INDENTED, []],
+    ['quand le premier END-IF de la source est plus indenté que les autres', MORE_INDENTED_FIRST, ['']],
+    ['quand le premier END-IF de la source est plus indenté que les autres, sans ligne blanche', MORE_INDENTED_FIRST, []],
+  ])('%s, l’ajout est le second bloc entier, avec et sans « Ignorer les espaces »', (_, upper, separator) => {
+    const { before, after, expected } = pb1(upper, separator);
+
+    expect(netDiff(before, after).differences).toEqual(expected);
+    expect(netDiff(before, after, IGNORE_SPACES).differences).toEqual(expected);
+  });
+
+  test('avec « Ignorer la casse », seul ou avec « Ignorer les espaces », la même règle place l’ajout, quand c’est la casse qui rend ses lignes égales à d’autres', () => {
+    // Plus haut, les lignes moins indentées sont en minuscules ; le second bloc finit en minuscules.
+    const upper = LESS_INDENTED.map((line) => line.toLowerCase());
+    for (const separator of [[''], []]) {
+      const { before, after, expected } = pb1(upper, separator, ['perform err-prc', 'end-if']);
+
+      expect(netDiff(before, after).differences).toEqual(expected);
+      expect(netDiff(before, after, IGNORE_CASE).differences).toEqual(expected);
+      expect(netDiff(before, after, BOTH).differences).toEqual(expected);
+    }
+  });
+
+  test('le long de la chaîne, un tiers qui modifie le premier bloc ne touche pas au code du Work Item, avec et sans « Ignorer les espaces »', () => {
+    const { before: before1, after: after1 } = pb1([zoneB('PERFORM ERR-Prc')], []);
+    // Le tiers change l'appel du premier bloc ; le change set 2 du Work Item change ensuite le paragraphe ERR-Prc.
+    const firstCall = (lines: readonly string[]) => lines.indexOf(at(18, 'PERFORM ERR-Prc'));
+    const before2 = replaced(after1, firstCall(after1), at(18, 'PERFORM LOG-Prc'));
+    const after2 = replaced(before2, before2.indexOf(zoneB('DISPLAY WS-ERR')), zoneB('DISPLAY WS-ERR WS-CODE'));
+    const chain = chainOf(before1, after1, before2, after2);
+
+    const expected = [
+      '+IF WS-DATE = SPACES',
+      "+MOVE 'E002' TO WS-ERR",
+      '+PERFORM ERR-Prc',
+      '+END-IF',
+      '-DISPLAY WS-ERR',
+      '+DISPLAY WS-ERR WS-CODE',
+    ];
+    for (const options of [undefined, IGNORE_SPACES]) {
+      const result = computeNetDiff(chain, options);
+      expect(changes(result)).toEqual(expected);
+      expect(result.reconstructedBase).toEqual(replaced(before1, firstCall(before1), at(18, 'PERFORM LOG-Prc')));
+      expect(result.overlaps).toEqual([]);
+    }
   });
 });
 
