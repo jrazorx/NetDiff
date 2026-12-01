@@ -6,65 +6,16 @@
 // voisine en début ou en fin de source. Les traits des colonnes 8, 12 et 72 restent ; un guide qui tombe
 // sur l'un d'eux s'y confond.
 //
-// Ce que le relecteur voit : les traits verticaux peints dans chaque cellule de code (pixels.ts).
+// Ce que le relecteur voit : les traits verticaux peints dans chaque cellule de code (guides.ts).
 
-import type { Page } from '@playwright/test';
 import { PGM0, PGM0_LINES, text as pgm0Text } from '../cobol/pgm0.ts';
 import { expect, test, type NetDiffPage } from './fixtures.ts';
-import { hex, near, pixels, rgb, type Rgb } from './pixels.ts';
-
-/** Une ligne dont le texte commence en colonne `column`, colonne 7 à blanc. */
-const at = (column: number, text: string) => `${' '.repeat(column - 1)}${text}`;
-
-/** Une ligne dont la colonne 7 porte `indicator`, et dont le texte, s'il y en a, commence en colonne `column`. */
-const marked = (indicator: string, column = 8, text = '') => `      ${indicator}${' '.repeat(column - 8)}${text}`.trimEnd();
+import { AFTER, at, BEFORE, captureRows, expectGuides, text, type Guides } from './guides.ts';
 
 /**
- * La source synthétique : un commentaire, un paragraphe en zone A, un `IF` en Colonne B, des imbrications
- * en 15, 18 et 21, une ligne `D`, des lignes blanches en tête, au milieu et en fin de source.
+ * Côte à côte, tout déplié, au réglage par défaut (un guide tous les 3 caractères à partir de la colonne 12) :
+ * les guides de chaque rangée, côté base et côté Après ; null pour une ligne de remplissage.
  */
-const BEFORE = [
-  marked('*'),
-  marked('*', 18, 'PROGRAMME FICTIF'),
-  at(8, 'PROCEDURE DIVISION.'),
-  at(8, '1000-TRAITER.'),
-  at(12, 'IF WS-CODE = SPACES'),
-  at(15, 'IF WS-CPT > 0'),
-  at(18, 'MOVE 1 TO WS-RC'),
-  '',
-  at(21, 'MOVE 2 TO WS-RS'),
-  marked('D', 18, 'DISPLAY WS-RC'),
-  at(15, 'END-IF'),
-  ' '.repeat(30),
-  at(12, 'END-IF'),
-  at(12, '.'),
-  at(8, '9000-FIN.'),
-  at(12, 'IF WS-RC > 0'),
-  at(18, 'DISPLAY WS-RS'),
-  '',
-  marked('*'),
-];
-
-/**
- * L'Après : `MOVE 2` devient `MOVE 3` (une modification), `ADD 1` s'ajoute sous la ligne `D`, et
- * `DISPLAY WS-RS` disparaît (une suppression), ce qui change les guides des lignes blanches qui la
- * suivaient, de ce côté seulement.
- */
-const AFTER = [
-  ...BEFORE.slice(0, 8),
-  at(21, 'MOVE 3 TO WS-RS'),
-  BEFORE[9]!,
-  at(21, 'ADD 1 TO WS-RS'),
-  ...BEFORE.slice(10, 16),
-  ...BEFORE.slice(17),
-];
-
-const text = (lines: readonly string[]) => lines.map((line) => `${line}\n`).join('');
-
-/** Les colonnes des guides d'une ligne, au réglage par défaut : un guide tous les 3 caractères à partir de la colonne 12. */
-type Guides = readonly number[];
-
-/** Côte à côte, tout déplié : les guides de chaque rangée, côté base et côté Après ; null pour une ligne de remplissage. */
 const SIDE_BY_SIDE: readonly (readonly [Guides | null, Guides | null])[] = [
   [[12, 15], [12, 15]], // ligne blanche en tête de source : l'indentation de sa seule voisine
   [[12, 15], [12, 15]], // commentaire en colonne 18 : la colonne 7 ne compte pas
@@ -116,91 +67,6 @@ const UNIFIED: readonly (readonly [Guides])[] = [
   [[]],
 ];
 
-/** Un trait vertical peint dans une rangée : la colonne à gauche de laquelle il passe, sa largeur et sa couleur. */
-interface Stroke {
-  readonly column: number;
-  readonly width: number;
-  readonly color: string;
-}
-
-/** Une capture des rangées du diff, et la géométrie des cellules de code. */
-interface Rows {
-  readonly image: Rgb[][];
-  /** L'abscisse du pixel de gauche de la capture, qui commence en haut de la première rangée. */
-  readonly left: number;
-  /** L'abscisse du bord gauche de chaque cellule de code d'une rangée, de gauche à droite. */
-  readonly cells: readonly number[];
-  /** La largeur d'un caractère. */
-  readonly ch: number;
-}
-
-/**
- * Capture les `count` premières rangées du diff, dans chaque cellule de code d'une rangée. La ligne
- * `landmark`, dont le texte est unique dans chaque cellule, est sur la rangée `row` : elle donne la place
- * des cellules.
- */
-async function captureRows(app: NetDiffPage, page: Page, landmark: string, row: number, count: number): Promise<Rows> {
-  const boxes = await Promise.all((await app.line(landmark).all()).map((line) => line.boundingBox()));
-  const cells = boxes.map((box) => box!.x);
-  const { y, width, height } = boxes[0]!;
-  expect(height).toBe(20);
-  const left = Math.floor(cells[0]!);
-  const top = Math.round(y) - row * 20;
-  expect(top + count * 20, 'toutes les rangées sont à l’écran').toBeLessThanOrEqual(page.viewportSize()!.height);
-  const image = await pixels(page, left, top, Math.ceil(cells.at(-1)! + width) - left, count * 20);
-  return { image, left, cells, ch: width / 69 };
-}
-
-/**
- * Les traits verticaux peints dans une cellule de code, de la colonne 8 à la fin de la colonne 72, sur une
- * ligne de pixels prise 1 px sous le haut de la rangée : au-dessus des lettres et du fond des mots changés,
- * et sous le bord des cadres des différences. Un trait est une suite de pixels qui diffèrent du fond de la
- * cellule, la couleur la plus fréquente de cette ligne de pixels. Le code commence 2ch après le bord de la
- * cellule : la colonne c commence à (c - 5)ch, et le trait d'une colonne passe dans le pixel qui la précède.
- */
-function strokes({ image, left, cells, ch }: Rows, row: number, cell: number): Stroke[] {
-  const x0 = cells[cell]!;
-  const from = Math.floor(x0 + 3 * ch - 3) - left;
-  const line = image[row * 20 + 1]!.slice(from, Math.floor(x0 + 68 * ch + 3) - left);
-  const counts = new Map<string, number>();
-  for (const color of line) counts.set(hex(color), (counts.get(hex(color)) ?? 0) + 1);
-  const background = rgb([...counts].sort((a, b) => b[1] - a[1])[0]![0]);
-  const found: Stroke[] = [];
-  for (let i = 0; i < line.length; i++) {
-    if (near(line[i]!, background)) continue;
-    let end = i;
-    while (end + 1 < line.length && !near(line[end + 1]!, background)) end++;
-    // Le milieu du trait, en pixels de la page.
-    const x = left + from + (i + end + 1) / 2;
-    found.push({ column: Math.round((x + 0.5 - x0) / ch) + 5, width: end - i + 1, color: hex(line[i]!) });
-    i = end;
-  }
-  return found;
-}
-
-/**
- * Les traits attendus dans une cellule : les repères des colonnes 8 et 12, toujours là, les guides, dont
- * celui de la colonne 12 se confond avec son repère, et le repère de la fin de la colonne 72, qui passe
- * avant la colonne 73.
- */
-const painted = (guides: Guides) => [...new Set([8, 12, ...guides])].sort((a, b) => a - b).concat(73);
-
-/**
- * Vérifie chaque cellule de chaque rangée : ses traits sont aux colonnes attendues, chacun large d'un
- * pixel, et celui de la colonne 12 a la couleur de celui de la colonne 8, guide ou pas : un guide s'y confond.
- */
-function expectGuides(rows: Rows, expected: readonly (readonly (Guides | null)[])[]): void {
-  const actual = expected.map((cells, row) => cells.map((guides, cell) => (guides === null ? null : strokes(rows, row, cell))));
-  expect(actual.map((cells) => cells.map((found) => found && found.map(({ column }) => column)))).toEqual(
-    expected.map((cells) => cells.map((guides) => guides && painted(guides))),
-  );
-  for (const found of actual.flat()) {
-    if (!found) continue;
-    expect(found.map(({ width }) => width)).toEqual(found.map(() => 1));
-    expect(found.find(({ column }) => column === 12)!.color).toBe(found.find(({ column }) => column === 8)!.color);
-  }
-}
-
 test.use({ viewport: { width: 1600, height: 1200 } });
 
 test('côte à côte, chaque ligne a ses guides des deux côtés, différences comprises', async ({ app, page }) => {
@@ -210,7 +76,7 @@ test('côte à côte, chaque ligne a ses guides des deux côtés, différences c
   await page.mouse.move(0, 0);
 
   // Le commentaire est sur la deuxième rangée, des deux côtés.
-  expectGuides(await captureRows(app, page, '* PROGRAMME FICTIF', 1, SIDE_BY_SIDE.length), SIDE_BY_SIDE);
+  expectGuides(await captureRows(page, app.line('* PROGRAMME FICTIF'), 1, SIDE_BY_SIDE.length), SIDE_BY_SIDE);
 });
 
 test('en vue unifiée, chaque ligne a ses guides, différences comprises', async ({ app, page }) => {
@@ -220,7 +86,7 @@ test('en vue unifiée, chaque ligne a ses guides, différences comprises', async
   await app.expandAll.click();
   await page.mouse.move(0, 0);
 
-  expectGuides(await captureRows(app, page, '* PROGRAMME FICTIF', 1, UNIFIED.length), UNIFIED);
+  expectGuides(await captureRows(page, app.line('* PROGRAMME FICTIF'), 1, UNIFIED.length), UNIFIED);
 });
 
 test('les guides ne sont pas du texte : un lecteur d’écran, une copie ou Ctrl+F lisent la ligne telle quelle, haute de 20 px', async ({
@@ -255,5 +121,143 @@ test('les lignes d’un bandeau de chevauchement ont leurs guides, une fois le b
   await page.mouse.move(0, 0);
 
   // Une ligne barrée, côté base, face à une ligne de remplissage.
-  expectGuides(await captureRows(app, page, "DISPLAY 'TRACE'", 0, 1), [[[12, 15], null]]);
+  expectGuides(await captureRows(page, app.line("DISPLAY 'TRACE'"), 0, 1), [[[12, 15], null]]);
+});
+
+// Le réglage (stories 44 à 46) : le pas et la colonne du premier guide, ou « Aucun guide », dans l'encadré
+// qu'ouvre ⚙. Il s'applique aussitôt au diff affiché, sans le reconstruire.
+
+/**
+ * Côte à côte, tout déplié, les neuf premières rangées, avec un guide tous les 2 caractères à partir de la
+ * colonne 10 : les mêmes des deux côtés. Le guide de la colonne 10 passe entre les repères 8 et 12.
+ */
+const TEN_TWO: readonly (readonly [Guides, Guides])[] = [
+  [[10, 12, 14, 16], [10, 12, 14, 16]], // ligne blanche en tête de source, indentée comme le commentaire
+  [[10, 12, 14, 16], [10, 12, 14, 16]], // commentaire en colonne 18
+  [[], []], // PROCEDURE DIVISION.
+  [[], []], // paragraphe en zone A
+  [[10], [10]], // IF en Colonne B
+  [[10, 12, 14], [10, 12, 14]], // imbrication en 15
+  [[10, 12, 14, 16], [10, 12, 14, 16]], // imbrication en 18
+  [[10, 12, 14, 16, 18, 20], [10, 12, 14, 16, 18, 20]], // ligne blanche entre 18 et 21
+  [[10, 12, 14, 16, 18, 20], [10, 12, 14, 16, 18, 20]], // la modification, en colonne 21
+];
+
+/** Les mêmes rangées, sans aucun guide : seuls les repères des colonnes 8, 12 et 72. */
+const NONE: readonly (readonly [Guides, Guides])[] = TEN_TWO.map(() => [[], []]);
+
+/** Les mêmes rangées, au réglage par défaut. */
+const DEFAULT = SIDE_BY_SIDE.slice(0, TEN_TWO.length);
+
+test.describe('réglage des guides', () => {
+  test.beforeEach(async ({ app, page }) => {
+    await app.open();
+    await app.pasteChangeSet(text(BEFORE), text(AFTER));
+    await app.expandAll.click();
+    await page.mouse.move(0, 0);
+  });
+
+  /** La première différence affichée, et de quoi savoir si elle est toujours dans le document. */
+  const watch = async (app: NetDiffPage) => {
+    const element = await app.difference(1).elementHandle();
+    return () => element!.evaluate((difference) => difference.isConnected);
+  };
+
+  test('⚙ ouvre l’encadré ; changer le pas et la colonne de départ redessine aussitôt les guides, sans reconstruire le diff', async ({
+    app,
+    page,
+  }) => {
+    const kept = await watch(app);
+
+    await app.openSettings();
+
+    await expect(app.settings).toContainText("Guides d'indentation : tous les");
+    await expect(app.settings).toContainText('caractères à partir de la colonne');
+    await expect(app.guideStep).toHaveValue('3');
+    await expect(app.guideStart).toHaveValue('12');
+    await expect(app.noGuides).not.toBeChecked();
+
+    await app.guideStep.fill('2');
+    await app.guideStart.fill('10');
+
+    // L'encadré reste ouvert, sans cacher le diff : le relecteur juge le résultat tout de suite.
+    await expect(app.settings).toBeVisible();
+    expectGuides(await captureRows(page, app.line('* PROGRAMME FICTIF'), 1, TEN_TWO.length), TEN_TWO);
+    expect(await kept()).toBe(true);
+  });
+  test('« Aucun guide » retire les guides, sans reconstruire le diff ; décocher rend ceux d’avant', async ({ app, page }) => {
+    const kept = await watch(app);
+    await app.openSettings();
+    await app.guideStep.fill('2');
+    await app.guideStart.fill('10');
+
+    await app.noGuides.check();
+
+    // Les repères des colonnes 8, 12 et 72 restent.
+    expectGuides(await captureRows(page, app.line('* PROGRAMME FICTIF'), 1, NONE.length), NONE);
+    await expect(app.guideStep).toBeDisabled();
+    await expect(app.guideStart).toBeDisabled();
+
+    await app.noGuides.uncheck();
+
+    expectGuides(await captureRows(page, app.line('* PROGRAMME FICTIF'), 1, TEN_TWO.length), TEN_TWO);
+    expect(await kept()).toBe(true);
+  });
+
+  test('une valeur hors bornes est refusée, et l’ancienne gardée : le pas de 1 à 12, la colonne de départ de 8 à 72', async ({
+    app,
+    page,
+  }) => {
+    await app.openSettings();
+
+    for (const [field, value] of [
+      [app.guideStep, '13'],
+      [app.guideStep, '0'],
+      [app.guideStep, '2.5'],
+      [app.guideStart, '7'],
+      [app.guideStart, '73'],
+      [app.guideStart, ''],
+    ] as const) {
+      await field.fill(value);
+      // Marquée tant qu'on reste dans le champ…
+      await expect(field).toHaveAttribute('aria-invalid', 'true');
+      expectGuides(await captureRows(page, app.line('* PROGRAMME FICTIF'), 1, DEFAULT.length), DEFAULT);
+      // … puis le champ reprend l'ancienne valeur.
+      await field.press('Enter');
+      await expect(app.guideStep).toHaveValue('3');
+      await expect(app.guideStart).toHaveValue('12');
+      await expect(field).toHaveAttribute('aria-invalid', 'false');
+    }
+
+    // Les bornes elles-mêmes sont acceptées.
+    await app.guideStep.fill('12');
+    await app.guideStart.fill('8');
+    await app.guideStep.fill('1');
+    await app.guideStart.fill('72');
+    await expect(app.guideStep).toHaveAttribute('aria-invalid', 'false');
+    await expect(app.guideStart).toHaveAttribute('aria-invalid', 'false');
+    expectGuides(await captureRows(page, app.line('* PROGRAMME FICTIF'), 1, NONE.length), NONE);
+  });
+  test('Échap ferme l’encadré sans désélectionner la différence du diff net, et le focus revient sur ⚙', async ({ app, page }) => {
+    await app.line('MOVE 3 TO WS-RS').click();
+    await expect(app.difference(1)).toHaveAttribute('aria-current', 'true');
+
+    // Juste ouvert, le focus sur ⚙…
+    await app.openSettings();
+    await page.keyboard.press('Escape');
+    await expect(app.settings).toBeHidden();
+    await expect(app.difference(1)).toHaveAttribute('aria-current', 'true');
+
+    // … ou dans un champ.
+    await app.openSettings();
+    await app.guideStep.focus();
+    await page.keyboard.press('Escape');
+    await expect(app.settings).toBeHidden();
+    await expect(app.settingsButton).toBeFocused();
+    await expect(app.difference(1)).toHaveAttribute('aria-current', 'true');
+
+    // Encadré fermé, Échap désélectionne, comme avant.
+    await page.keyboard.press('Escape');
+    await expect(app.difference(1)).not.toHaveAttribute('aria-current', 'true');
+  });
 });

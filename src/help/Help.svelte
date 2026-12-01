@@ -49,15 +49,27 @@
 
   <h3>Le panneau et le diff net</h3>
   <p>
-    Le panneau de gauche gère les sources : en haut, les pastilles des sources du Work Item (« + Source » en
-    ajoute une) ; dessous, la frise de la chaîne de la source affichée, à lire de haut en bas, puis la carte de
+    Le panneau de gauche gère les sources : en haut, la liste des sources du Work Item ; dessous, la frise de
+    la chaîne de la source affichée, à lire de haut en bas, puis la carte de
     l'étape en cours, où coller le texte demandé. Un clic sur un point de la frise rouvre son étape, pour voir,
     remplacer ou vider son texte. À l'étape « Diff net », le panneau montre toutes les alertes de la source,
     avec leurs boutons de correction.
   </p>
   <p>
+    Chaque ligne de la liste donne le nom d'une source, les lignes ajoutées et supprimées par son diff net
+    (+12 −3), son nombre de chevauchements (◆) et un point orange marqué « ! » s'il reste une alerte sur sa
+    chaîne. Un clic sur une ligne affiche sa source, à l'étape où tu l'avais laissée. « + Source », sous la liste,
+    en ajoute une. La ✕ qui apparaît au survol d'une ligne, ou quand le clavier y est, retire sa source ;
+    « Annuler » la rétablit avec sa chaîne.
+  </p>
+  <p>
     Le diff net reste affiché à droite pendant la saisie. Il se met à jour dès qu'un change set est complet,
     qu'un texte est remplacé ou qu'un toggle bascule ; un Avant collé seul ne le redessine pas.
+  </p>
+  <p>
+    Le bouton « Replier le panneau », en bas du panneau, le réduit à une bande étroite qui garde le nom de la
+    source affichée : le diff net prend toute la largeur, de quoi lire le côte à côte sur un écran étroit. Le
+    bouton » de la bande rouvre le panneau tel qu'il était. NetDiff s'ouvre toujours avec le panneau déplié.
   </p>
 
   <h3>Naviguer dans le diff</h3>
@@ -84,6 +96,19 @@
     voisines, pour que les lignes aérées restent reliées. Les traits des colonnes 8, 12 et 72 restent sur toute la
     hauteur.
   </p>
+  <p>
+    Le bouton ⚙, en haut du panneau, règle leur pas (de 1 à 12 caractères) et la colonne du premier guide (de 8 à
+    72), ou les retire avec « Aucun guide ». Le diff affiché se redessine aussitôt. Une valeur hors de ces bornes est
+    refusée, et l'ancienne gardée.
+  </p>
+
+  <h3>Retrouver ses réglages</h3>
+  <p>
+    Le réglage des guides et le thème s'écrivent dans l'adresse de la page, après le « # », par exemple
+    #guides=8,4&theme=clair. Mets cette adresse en favori pour les retrouver à chaque ouverture. Aux réglages par
+    défaut, l'adresse n'a rien après le « # ». Rien d'autre n'y va : ni le code collé, ni les toggles « Ignorer les
+    espaces » et « Ignorer la casse », désactivés à chaque ouverture.
+  </p>
 
   <h3>Mettre un mot en évidence</h3>
   <p>
@@ -97,6 +122,15 @@
     un repère y amène le diff, en dépliant au besoin la zone repliée. La ligne d'état en donne le nombre, chaque ligne
     inchangée comptant une fois : « WS-CPT : 12 occurrences, dont 3 repliées ». Un clic sur un autre mot remplace la
     mise en évidence ; un clic hors de tout mot ou Échap l'efface.
+  </p>
+  <p>
+    Sélectionner du texte dans une ligne du code allume aussi, après un court délai, toutes ses occurrences dans la
+    source, des deux côtés, même à l'intérieur d'un mot plus long, d'un littéral ou d'un commentaire, sans tenir
+    compte de la casse. La sélection doit tenir sur une ligne, compter de 2 à 200 caractères et ne pas être faite que
+    de blancs. Elle s'affiche comme un clic, et la ligne d'état dit par exemple « « appel » : 5 occurrences ». Tant
+    qu'elle est active, elle remplace la mise en évidence du mot cliqué ; vidée, elle lui rend la main. Un double-clic
+    sélectionne le mot COBOL entier, tirets et marqueurs :XXXXXX: compris (WS-NB-APPELS, et non WS), et en allume
+    ainsi les occurrences.
   </p>
 
   <h3>Confidentialité</h3>

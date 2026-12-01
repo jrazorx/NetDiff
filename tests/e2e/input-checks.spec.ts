@@ -1,7 +1,7 @@
 // Les contrôles de saisie (spec, stories 36 à 44, 108) : des alertes jamais bloquantes, en point orange sur
 // l'état concerné dans la frise, avec leur texte au survol et dans l'étape, et en point orange sur la
-// pastille de la source ; une correction en un clic quand c'est possible. COBOL synthétique uniquement
-// (ADR-0002).
+// ligne de la source dans la liste ; une correction en un clic quand c'est possible. COBOL synthétique
+// uniquement (ADR-0002).
 
 import { INVERTED_PAIR, OUT_OF_ORDER, S1 as ADD_2 } from '../cobol/input-errors.ts';
 import { PGM0_LINES as PGM0_TUPLE, text } from '../cobol/pgm0.ts';
@@ -26,7 +26,7 @@ function changeSets(states: readonly (readonly string[])[]): { before: string; a
 }
 
 test.describe('boutons de correction', () => {
-  test('une paire inversée : un point orange sur ses deux états et sur la pastille, et « Échanger Avant et Après » la corrige', async ({ app, page }) => {
+  test('une paire inversée : un point orange sur ses deux états et sur la ligne de la source, et « Échanger Avant et Après » la corrige', async ({ app, page }) => {
     const alert =
       'Change set 2 : Avant et Après inversés ? Les échanger ferait passer les écarts tiers voisins de 5 lignes à 1. ' +
       'Sinon, ce change set défait peut-être un écart tiers.';

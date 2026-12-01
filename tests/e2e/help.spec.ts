@@ -79,6 +79,23 @@ test('l’aide décrit le panneau de gauche : les sources, la frise, la carte de
   await expect(help).toContainText("Il se met à jour dès qu'un change set est complet");
 });
 
+test('l’aide décrit la liste des sources : une ligne par source, ses chiffres, le clic, « + Source », la ✕ et « Annuler »', async ({
+  app,
+  page,
+}) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help).toContainText('en haut, la liste des sources du Work Item');
+  await expect(help).toContainText(
+    "Chaque ligne de la liste donne le nom d'une source, les lignes ajoutées et supprimées par son diff net (+12 −3), son nombre de chevauchements (◆) et un point orange",
+  );
+  await expect(help).toContainText("Un clic sur une ligne affiche sa source, à l'étape où tu l'avais laissée");
+  await expect(help).toContainText('« + Source », sous la liste, en ajoute une');
+  await expect(help).toContainText("La ✕ qui apparaît au survol d'une ligne, ou quand le clavier y est, retire sa source ; « Annuler » la rétablit");
+});
+
 test('l’aide décrit les boutons de navigation : le compte, le tour, les chevauchements, et les raccourcis qu’ils doublent', async ({
   app,
   page,
@@ -105,6 +122,20 @@ test('l’aide dit la limite qu’aucun contrôle ne détecte : un change set ou
   await expect(help).toContainText('Un change set oublié est compté comme écart tiers');
 });
 
+test('l’aide décrit le repli du panneau : la bande qui garde le nom de la source, la réouverture, le panneau déplié à chaque ouverture', async ({
+  app,
+  page,
+}) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help).toContainText('Le bouton « Replier le panneau », en bas du panneau, le réduit à une bande étroite');
+  await expect(help).toContainText('qui garde le nom de la source affichée');
+  await expect(help).toContainText("Le bouton » de la bande rouvre le panneau tel qu'il était");
+  await expect(help).toContainText("NetDiff s'ouvre toujours avec le panneau déplié");
+});
+
 test('l’aide rappelle la confidentialité : rien ne quitte le navigateur, rien n’est conservé', async ({ app, page }) => {
   await app.open();
 
@@ -124,6 +155,22 @@ test('l’aide décrit les guides d’indentation : où ils se dessinent, et sur
   await expect(help).toContainText('dans les blancs en tête de ligne');
   await expect(help).toContainText('la colonne 7 ne compte pas');
   await expect(help).toContainText("Une ligne blanche prend l'indentation de la plus indentée de ses voisines");
+});
+
+test('l’aide décrit le réglage des guides par ⚙, et le favori qui retient les guides et le thème', async ({ app, page }) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help).toContainText('Le bouton ⚙, en haut du panneau, règle leur pas (de 1 à 12 caractères)');
+  await expect(help).toContainText('et la colonne du premier guide (de 8 à 72)');
+  await expect(help).toContainText('« Aucun guide »');
+  await expect(help).toContainText("Une valeur hors de ces bornes est refusée, et l'ancienne gardée.");
+  await expect(help.getByRole('heading', { name: 'Retrouver ses réglages' })).toBeVisible();
+  await expect(help).toContainText("Le réglage des guides et le thème s'écrivent dans l'adresse de la page");
+  await expect(help).toContainText('#guides=8,4&theme=clair');
+  await expect(help).toContainText('Mets cette adresse en favori');
+  await expect(help).toContainText('ni le code collé, ni les toggles');
 });
 
 test('l’aide emploie le vocabulaire du glossaire, jamais les mots qu’il écarte', async ({ app, page }) => {
@@ -171,4 +218,17 @@ test('l’aide décrit la mise en évidence au clic : ce qui est un mot, le ruba
   await expect(help).toContainText('un repère gris sur le ruban');
   await expect(help).toContainText('« WS-CPT : 12 occurrences, dont 3 repliées »');
   await expect(help).toContainText("un clic hors de tout mot ou Échap l'efface");
+});
+
+test('l’aide décrit la mise en évidence d’une sélection et le double-clic', async ({ app, page }) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help).toContainText('Sélectionner du texte dans une ligne du code allume aussi, après un court délai, toutes ses occurrences');
+  await expect(help).toContainText("même à l'intérieur d'un mot plus long, d'un littéral ou d'un commentaire");
+  await expect(help).toContainText('tenir sur une ligne, compter de 2 à 200 caractères et ne pas être faite que de blancs');
+  await expect(help).toContainText('« « appel » : 5 occurrences »');
+  await expect(help).toContainText('Tant qu\'elle est active, elle remplace la mise en évidence du mot cliqué');
+  await expect(help).toContainText('Un double-clic sélectionne le mot COBOL entier, tirets et marqueurs :XXXXXX: compris');
 });

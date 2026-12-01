@@ -237,12 +237,15 @@ export class NetDiffPage {
     await this.showNetDiff();
   }
 
-  /** Les pastilles des sources de la session, en haut du panneau. */
+  /** La liste des sources de la session, en haut du panneau. */
   get sources(): Locator {
     return this.page.getByRole('navigation', { name: 'Sources' });
   }
 
-  /** La pastille d'une source, d'après son nom : « PGMTST1 », ou « Nouvelle source ». */
+  /**
+   * La ligne d'une source dans la liste, d'après son nom : « PGMTST1 », ou « Nouvelle source ». Son nom
+   * accessible en dit le reste : « PGMTST1, +1 −1, 1 chevauchement, 1 alerte ».
+   */
   pill(name: string): Locator {
     return this.sources.getByRole('button', { name: new RegExp(`^${name.replace(/[?.*+()[\]\\]/g, '\\$&')}(,|$)`) });
   }
@@ -250,6 +253,12 @@ export class NetDiffPage {
   /** « + Source » : une nouvelle source, que l'assistant affiche aussitôt. */
   async addSource(): Promise<void> {
     await this.sources.getByRole('button', { name: 'Ajouter une source' }).click();
+  }
+
+  /** La ✕ de la ligne d'une source, qui n'apparaît qu'au survol de la ligne : la retire de la session. */
+  async removeSource(name: string): Promise<void> {
+    await this.pill(name).hover();
+    await this.sources.getByRole('button', { name: `Supprimer la source ${name}`, exact: true }).click();
   }
 
   /** Le nom de la source affichée, modifiable. */
@@ -277,11 +286,47 @@ export class NetDiffPage {
     return this.page.getByRole('banner').getByRole('button', { name: 'Thème clair' });
   }
 
-  /** Passe dans le thème voulu, par l'icône du haut du panneau : la page s'ouvre toujours en sombre. */
+  /** Passe dans le thème voulu, par l'icône du haut du panneau : sans fragment d'adresse, la page s'ouvre en sombre. */
   async useTheme(theme: 'dark' | 'light'): Promise<void> {
     const light = String(theme === 'light');
     if ((await this.themeButton.getAttribute('aria-pressed')) !== light) await this.themeButton.click();
     await expect(this.themeButton).toHaveAttribute('aria-pressed', light);
+  }
+
+  /** Le bouton ⚙ des réglages, en haut du panneau, à côté du thème. */
+  get settingsButton(): Locator {
+    return this.page.getByRole('banner').getByRole('button', { name: 'Réglages' });
+  }
+
+  /** L'encadré des réglages, qu'ouvre ⚙ : le réglage des guides d'indentation. */
+  get settings(): Locator {
+    return this.page.getByRole('dialog', { name: 'Réglages' });
+  }
+
+  /** Le pas des guides, dans l'encadré des réglages : « tous les [3] caractères ». */
+  get guideStep(): Locator {
+    return this.settings.getByRole('spinbutton', { name: 'Pas des guides' });
+  }
+
+  /** La colonne du premier guide, dans l'encadré des réglages : « à partir de la colonne [12] ». */
+  get guideStart(): Locator {
+    return this.settings.getByRole('spinbutton', { name: 'Colonne du premier guide' });
+  }
+
+  /** Le choix « Aucun guide », dans l'encadré des réglages. */
+  get noGuides(): Locator {
+    return this.settings.getByRole('checkbox', { name: 'Aucun guide' });
+  }
+
+  /** Ouvre l'encadré des réglages d'un clic sur ⚙. */
+  async openSettings(): Promise<void> {
+    await this.settingsButton.click();
+    await expect(this.settings).toBeVisible();
+  }
+
+  /** L'adresse de la page, telle que le navigateur l'affiche et qu'un favori la retient. */
+  address(): Promise<string> {
+    return this.page.evaluate(() => location.href);
   }
 
   /** La ligne du diff qui contient exactement `text` (aux blancs près). */

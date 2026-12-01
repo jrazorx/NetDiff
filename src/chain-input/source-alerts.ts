@@ -1,6 +1,6 @@
 // Les alertes d'une source, toujours non bloquantes : celles d'un état de la chaîne (un texte collé), et
 // celles de toute la chaîne. Le relecteur les retrouve en point orange sur l'état concerné dans la frise
-// et sur la pastille de la source. Quand c'est possible, une alerte porte sa correction en un clic.
+// et sur la ligne de la source dans la liste. Quand c'est possible, une alerte porte sa correction en un clic.
 
 import type { Alert } from '../engine';
 import { computedOn, swapChangeSets, swapSides, textOf, zoneCount, type Computation, type SourceInput } from './source-input';
@@ -26,7 +26,7 @@ export interface AlertFix {
 export interface SourceAlerts {
   /** Les alertes du texte de chaque zone : un point orange sur son état, leur texte au survol et dans l'étape. */
   readonly zones: readonly (readonly ShownAlert[])[];
-  /** Toutes celles qui restent sur la chaîne, une fois chacune : un point orange sur la pastille. */
+  /** Toutes celles qui restent sur la chaîne, une fois chacune : un point orange sur la ligne de la source. */
   readonly all: readonly ShownAlert[];
 }
 
