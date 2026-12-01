@@ -9,8 +9,11 @@
 //   suppressions passent avant les ajouts.
 // - Pas d'appariement si aucune paire n'est trouvée, si les paires s'émiettent ou si le bloc est trop
 //   gros : la différence est montrée entière, sans surlignage. Les seuils sont à éprouver en recette.
+//
+// L'appariement et les mots changés lisent les lignes `D` comme du code des deux côtés, comme la clé de
+// comparaison (ADR-0003), même quand la clause `WITH DEBUGGING MODE` n'est que d'un côté.
 
-import type { SourceTokens } from '../cobol-lexer';
+import { lexSource, TOKEN_KINDS, type SourceTokens } from '../cobol-lexer';
 import { changedWords } from './changed-words';
 import type { ComparisonOptions, Difference, LinePair } from './index';
 import { lineWords, resemblance } from './resemblance';
@@ -37,14 +40,47 @@ export function linePairs(
   after: SideText,
   options: ComparisonOptions,
 ): LinePair[][] {
+  // Les deux côtés tels qu'on les compare, lus à la première modification : sans elle, rien n'est apparié.
+  let compared: { base: SideText; after: SideText } | null = null;
   return differences.map((difference) => {
     if (difference.kind !== 'modification') return [];
-    return couplesOf(difference, base, after).map(([baseLine, afterLine]) => ({
+    compared ??= { base: comparedSide(base), after: comparedSide(after) };
+    const { base: comparedBase, after: comparedAfter } = compared;
+    return couplesOf(difference, comparedBase, comparedAfter).map(([baseLine, afterLine]) => ({
       base: baseLine,
       after: afterLine,
-      ...changedWords(base, baseLine, after, afterLine, options),
+      ...changedWords(comparedBase, baseLine, comparedAfter, afterLine, options),
     }));
   });
+}
+
+/**
+ * Un côté tel que le comparent l'appariement et les mots changés : ses lignes `D` sont du code. Seul un côté
+ * dont des lignes `D` sont des commentaires, faute de la clause `WITH DEBUGGING MODE`, est relu, et pour ces
+ * deux calculs seulement : ses jetons de coloration restent ceux de son propre texte. Le reste de sa lecture
+ * ne change pas (blocs `EXEC`, littéraux continués, pseudo-texte).
+ */
+function comparedSide(side: SideText): SideText {
+  if (!hasDebuggingLinesAsComments(side)) return side;
+  return { lines: side.lines, tokens: lexSource(side.lines, { debuggingMode: true }) };
+}
+
+const SEQUENCE = TOKEN_KINDS.indexOf('sequence');
+const COMMENT = TOKEN_KINDS.indexOf('comment');
+
+/** Vrai si l'une des lignes est une ligne `D` lue comme un commentaire : sa colonne 7, `D` ou `d`, ouvre un commentaire. */
+function hasDebuggingLinesAsComments({ lines, tokens: { lineStarts, ends, kinds } }: SideText): boolean {
+  for (let line = 0; line < lines.length; line++) {
+    const last = lineStarts[line + 1]!;
+    let token = lineStarts[line]!;
+    let column7 = 0;
+    if (token < last && kinds[token] === SEQUENCE) column7 = ends[token++]!;
+    if (token < last && kinds[token] === COMMENT) {
+      const indicator = lines[line]!.charCodeAt(column7);
+      if (indicator === 0x44 || indicator === 0x64) return true;
+    }
+  }
+  return false;
 }
 
 /** Les couples de lignes appariées d'une modification, en numéros de ligne de chaque côté ; aucun si elle est montrée entière. */
