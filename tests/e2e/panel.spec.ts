@@ -210,7 +210,7 @@ test('changer de source retrouve l’étape où l’on en était, avec son diff 
   expect(sources.y).toBeGreaterThanOrEqual(banner.y + banner.height);
   expect(sources.x + sources.width).toBeLessThanOrEqual(banner.x + banner.width);
 
-  await app.pill('Source sans nom').first().click();
+  await app.sourceRow('Source sans nom').first().click();
   await expect(page.getByRole('heading', { name: 'Change set 1 — Avant' })).toBeVisible();
   await expect(app.difference(1)).toContainText("MOVE 'E010' TO WS-ERR");
 
