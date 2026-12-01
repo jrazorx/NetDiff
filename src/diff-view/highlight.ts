@@ -68,6 +68,26 @@ export function placeSearch(items: readonly DisplayItem[], { base, after }: Sear
   return { occurrences, places };
 }
 
+/** Le rang, dans le texte de la cellule `cell`, du point (`node`, `offset`) du DOM, qu'elle contient. */
+export function textOffset(cell: Element, node: Node, offset: number): number {
+  const range = document.createRange();
+  range.setStart(cell, 0);
+  range.setEnd(node, offset);
+  return range.toString().length;
+}
+
+/** Le point du DOM placé juste avant le caractère de rang `offset` du texte de la cellule `cell`, ou à la fin de son texte. */
+export function domPoint(cell: Element, offset: number): [Node, number] {
+  const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+  let last: Text | null = null;
+  for (let text = walker.nextNode() as Text | null; text; text = walker.nextNode() as Text | null) {
+    if (offset <= text.length) return [text, offset];
+    offset -= text.length;
+    last = text;
+  }
+  return last ? [last, last.length] : [cell, 0];
+}
+
 /**
  * Le rang, dans le texte de la cellule `cell`, du caractère affiché au point (x, y) de l'écran, ou null si
  * le point ne tombe sur aucun caractère (un blanc après la fin de la ligne, la marge de la cellule).

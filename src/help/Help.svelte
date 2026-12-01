@@ -107,6 +107,15 @@
     inchangée comptant une fois : « WS-CPT : 12 occurrences, dont 3 repliées ». Un clic sur un autre mot remplace la
     mise en évidence ; un clic hors de tout mot ou Échap l'efface.
   </p>
+  <p>
+    Sélectionner du texte dans une ligne du code allume aussi, après un court délai, toutes ses occurrences dans la
+    source, des deux côtés, même à l'intérieur d'un mot plus long, d'un littéral ou d'un commentaire, sans tenir
+    compte de la casse. La sélection doit tenir sur une ligne, compter de 2 à 200 caractères et ne pas être faite que
+    de blancs. Elle s'affiche comme un clic, et la ligne d'état dit par exemple « « appel » : 5 occurrences ». Tant
+    qu'elle est active, elle remplace la mise en évidence du mot cliqué ; vidée, elle lui rend la main. Un double-clic
+    sélectionne le mot COBOL entier, tirets et marqueurs :XXXXXX: compris (WS-NB-APPELS, et non WS), et en allume
+    ainsi les occurrences.
+  </p>
 
   <h3>Confidentialité</h3>
   <p>
