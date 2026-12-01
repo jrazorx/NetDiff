@@ -9,7 +9,7 @@
 // Ce que le relecteur voit : les traits verticaux peints dans chaque cellule de code (guides.ts).
 
 import { PGM0, PGM0_LINES, text as pgm0Text } from '../cobol/pgm0.ts';
-import { expect, test } from './fixtures.ts';
+import { expect, test, type NetDiffPage } from './fixtures.ts';
 import { AFTER, at, BEFORE, captureRows, expectGuides, text, type Guides } from './guides.ts';
 
 /**
@@ -122,4 +122,142 @@ test('les lignes d’un bandeau de chevauchement ont leurs guides, une fois le b
 
   // Une ligne barrée, côté base, face à une ligne de remplissage.
   expectGuides(await captureRows(page, app.line("DISPLAY 'TRACE'"), 0, 1), [[[12, 15], null]]);
+});
+
+// Le réglage (stories 44 à 46) : le pas et la colonne du premier guide, ou « Aucun guide », dans l'encadré
+// qu'ouvre ⚙. Il s'applique aussitôt au diff affiché, sans le reconstruire.
+
+/**
+ * Côte à côte, tout déplié, les neuf premières rangées, avec un guide tous les 2 caractères à partir de la
+ * colonne 10 : les mêmes des deux côtés. Le guide de la colonne 10 passe entre les repères 8 et 12.
+ */
+const TEN_TWO: readonly (readonly [Guides, Guides])[] = [
+  [[10, 12, 14, 16], [10, 12, 14, 16]], // ligne blanche en tête de source, indentée comme le commentaire
+  [[10, 12, 14, 16], [10, 12, 14, 16]], // commentaire en colonne 18
+  [[], []], // PROCEDURE DIVISION.
+  [[], []], // paragraphe en zone A
+  [[10], [10]], // IF en Colonne B
+  [[10, 12, 14], [10, 12, 14]], // imbrication en 15
+  [[10, 12, 14, 16], [10, 12, 14, 16]], // imbrication en 18
+  [[10, 12, 14, 16, 18, 20], [10, 12, 14, 16, 18, 20]], // ligne blanche entre 18 et 21
+  [[10, 12, 14, 16, 18, 20], [10, 12, 14, 16, 18, 20]], // la modification, en colonne 21
+];
+
+/** Les mêmes rangées, sans aucun guide : seuls les repères des colonnes 8, 12 et 72. */
+const NONE: readonly (readonly [Guides, Guides])[] = TEN_TWO.map(() => [[], []]);
+
+/** Les mêmes rangées, au réglage par défaut. */
+const DEFAULT = SIDE_BY_SIDE.slice(0, TEN_TWO.length);
+
+test.describe('réglage des guides', () => {
+  test.beforeEach(async ({ app, page }) => {
+    await app.open();
+    await app.pasteChangeSet(text(BEFORE), text(AFTER));
+    await app.expandAll.click();
+    await page.mouse.move(0, 0);
+  });
+
+  /** La première différence affichée, et de quoi savoir si elle est toujours dans le document. */
+  const watch = async (app: NetDiffPage) => {
+    const element = await app.difference(1).elementHandle();
+    return () => element!.evaluate((difference) => difference.isConnected);
+  };
+
+  test('⚙ ouvre l’encadré ; changer le pas et la colonne de départ redessine aussitôt les guides, sans reconstruire le diff', async ({
+    app,
+    page,
+  }) => {
+    const kept = await watch(app);
+
+    await app.openSettings();
+
+    await expect(app.settings).toContainText("Guides d'indentation : tous les");
+    await expect(app.settings).toContainText('caractères à partir de la colonne');
+    await expect(app.guideStep).toHaveValue('3');
+    await expect(app.guideStart).toHaveValue('12');
+    await expect(app.noGuides).not.toBeChecked();
+
+    await app.guideStep.fill('2');
+    await app.guideStart.fill('10');
+
+    // L'encadré reste ouvert, sans cacher le diff : le relecteur juge le résultat tout de suite.
+    await expect(app.settings).toBeVisible();
+    expectGuides(await captureRows(page, app.line('* PROGRAMME FICTIF'), 1, TEN_TWO.length), TEN_TWO);
+    expect(await kept()).toBe(true);
+  });
+  test('« Aucun guide » retire les guides, sans reconstruire le diff ; décocher rend ceux d’avant', async ({ app, page }) => {
+    const kept = await watch(app);
+    await app.openSettings();
+    await app.guideStep.fill('2');
+    await app.guideStart.fill('10');
+
+    await app.noGuides.check();
+
+    // Les repères des colonnes 8, 12 et 72 restent.
+    expectGuides(await captureRows(page, app.line('* PROGRAMME FICTIF'), 1, NONE.length), NONE);
+    await expect(app.guideStep).toBeDisabled();
+    await expect(app.guideStart).toBeDisabled();
+
+    await app.noGuides.uncheck();
+
+    expectGuides(await captureRows(page, app.line('* PROGRAMME FICTIF'), 1, TEN_TWO.length), TEN_TWO);
+    expect(await kept()).toBe(true);
+  });
+
+  test('une valeur hors bornes est refusée, et l’ancienne gardée : le pas de 1 à 12, la colonne de départ de 8 à 72', async ({
+    app,
+    page,
+  }) => {
+    await app.openSettings();
+
+    for (const [field, value] of [
+      [app.guideStep, '13'],
+      [app.guideStep, '0'],
+      [app.guideStep, '2.5'],
+      [app.guideStart, '7'],
+      [app.guideStart, '73'],
+      [app.guideStart, ''],
+    ] as const) {
+      await field.fill(value);
+      // Marquée tant qu'on reste dans le champ…
+      await expect(field).toHaveAttribute('aria-invalid', 'true');
+      expectGuides(await captureRows(page, app.line('* PROGRAMME FICTIF'), 1, DEFAULT.length), DEFAULT);
+      // … puis le champ reprend l'ancienne valeur.
+      await field.press('Enter');
+      await expect(app.guideStep).toHaveValue('3');
+      await expect(app.guideStart).toHaveValue('12');
+      await expect(field).toHaveAttribute('aria-invalid', 'false');
+    }
+
+    // Les bornes elles-mêmes sont acceptées.
+    await app.guideStep.fill('12');
+    await app.guideStart.fill('8');
+    await app.guideStep.fill('1');
+    await app.guideStart.fill('72');
+    await expect(app.guideStep).toHaveAttribute('aria-invalid', 'false');
+    await expect(app.guideStart).toHaveAttribute('aria-invalid', 'false');
+    expectGuides(await captureRows(page, app.line('* PROGRAMME FICTIF'), 1, NONE.length), NONE);
+  });
+  test('Échap ferme l’encadré sans désélectionner la différence du diff net, et le focus revient sur ⚙', async ({ app, page }) => {
+    await app.line('MOVE 3 TO WS-RS').click();
+    await expect(app.difference(1)).toHaveAttribute('aria-current', 'true');
+
+    // Juste ouvert, le focus sur ⚙…
+    await app.openSettings();
+    await page.keyboard.press('Escape');
+    await expect(app.settings).toBeHidden();
+    await expect(app.difference(1)).toHaveAttribute('aria-current', 'true');
+
+    // … ou dans un champ.
+    await app.openSettings();
+    await app.guideStep.focus();
+    await page.keyboard.press('Escape');
+    await expect(app.settings).toBeHidden();
+    await expect(app.settingsButton).toBeFocused();
+    await expect(app.difference(1)).toHaveAttribute('aria-current', 'true');
+
+    // Encadré fermé, Échap désélectionne, comme avant.
+    await page.keyboard.press('Escape');
+    await expect(app.difference(1)).not.toHaveAttribute('aria-current', 'true');
+  });
 });

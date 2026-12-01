@@ -1,6 +1,6 @@
 // Les guides d'indentation tels que le relecteur les voit : les traits verticaux peints dans chaque cellule
-// de code (pixels.ts), sur une source synthétique qui couvre leurs règles. Partagé par les tests qui
-// regardent les guides (indent-guides.spec.ts).
+// de code (pixels.ts), sur une source synthétique qui couvre leurs règles. Partagé par les tests des guides
+// (indent-guides.spec.ts) et ceux du réglage retenu dans l'adresse (settings.spec.ts).
 
 import type { Locator, Page } from '@playwright/test';
 import { expect } from './fixtures.ts';
