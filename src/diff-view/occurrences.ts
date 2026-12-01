@@ -12,7 +12,8 @@
 // mot à sélectionner : le mot d'un clic, ou, hors des mots, une suite de lettres, de chiffres et de tirets
 // (wordAround).
 
-import { forEachWord, isNameKind, isReservedKind, type SourceTokens } from '../cobol-lexer';
+import { forEachWord, isNameKind, isReservedKind } from '../cobol-lexer';
+import type { SideText } from '../engine';
 import { visibleRange } from './columns';
 import type { TextRange } from './syntax';
 
@@ -34,12 +35,6 @@ export interface Search {
   readonly label: string;
   readonly base: readonly Occurrence[];
   readonly after: readonly Occurrence[];
-}
-
-/** Un côté du diff net : ses lignes et leurs jetons de coloration. */
-interface SideText {
-  readonly lines: readonly string[];
-  readonly tokens: SourceTokens;
 }
 
 /** Un mot qu'un clic met en évidence : ses caractères, et sa clé. */

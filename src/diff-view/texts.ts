@@ -3,6 +3,7 @@
 
 import type { Difference, DifferenceKind, LineRange, NetDiff, Overlap, OverlapEvent, OverlapNature } from '../engine';
 import type { UnchangedItem } from './display-items';
+import type { SideKind } from './occurrences';
 
 /**
  * Le nom des deux côtés d'un diff : seul, dans une barre de repli (« base 1–9 »), et après « de »
@@ -103,7 +104,7 @@ export function occurrenceMarkerTitle(
   first: number,
   last: number,
   total: number,
-  where: { readonly side: 'base' | 'after'; readonly line: number },
+  where: { readonly side: SideKind; readonly line: number },
   names = NET_DIFF_SIDE_NAMES,
 ): string {
   const of = total.toLocaleString('fr-FR');

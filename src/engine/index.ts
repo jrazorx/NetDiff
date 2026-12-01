@@ -399,3 +399,5 @@ export interface MovedWorkItemCodeAlert {
  */
 export { computeNetDiff, thirdPartyGapLines } from './chain';
 export { sideName, splitLines } from './chain-states';
+/** `SideText` : un côté du diff net, ses lignes et leurs jetons de l'analyseur lexical. */
+export type { SideText } from './line-pairs';
