@@ -23,7 +23,7 @@
 // sélectionne le mot COBOL entier, tirets et marqueurs compris, et non le mot du navigateur.
 //
 // F7 et ⇧F7 passent d'une occurrence à l'autre de la mise en évidence affichée, par la navigation des
-// différences, depuis le mot cliqué.
+// différences, depuis le mot cliqué ou le texte sélectionné.
 
 import type { NetDiff } from '../engine';
 import './diff-view.css';
@@ -204,8 +204,8 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
   let texts: TextIndex | null = null;
   /**
    * L'occurrence d'où partent F7 et ⇧F7, par son rang dans les occurrences comptées de la mise en évidence
-   * affichée : celle du mot cliqué, puis celle où ils ont mené. Null sans mise en évidence, ou pour une mise
-   * en évidence venue d'ailleurs : ils partent alors de l'écran.
+   * affichée : celle du mot cliqué ou du texte sélectionné, puis celle où ils ont mené. Null sans mise en
+   * évidence, ou pour une mise en évidence venue d'ailleurs : ils partent alors de l'écran.
    */
   let currentOccurrence: number | null = null;
   /** Vrai quand F7 ou ⇧F7 a mené à l'occurrence `currentOccurrence` : la ligne d'état dit alors « 4 sur 12 ». */
@@ -463,6 +463,19 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     texts ??= new TextIndex(netDiff.reconstructedBase, netDiff.after);
     selected = texts.search(text);
     show(selected);
+    currentOccurrence = selectedOccurrence();
+  };
+
+  /** Le rang, parmi les occurrences comptées de la mise en évidence affichée, de celle où commence la sélection de texte. */
+  const selectedOccurrence = (): number | null => {
+    const selection = document.getSelection();
+    const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
+    const start = range && cellPoint(range.startContainer, range.startOffset);
+    if (!shown || !start?.line) return null;
+    const { side, line } = start.line;
+    const at = firstShown(sides[side].tokens, line) + start.offset;
+    const occurrence = shown.search[side].find((other) => other.line === line && other.start <= at && at < other.end);
+    return occurrence ? countedRank(items, shown.search, shown.placed, occurrence) : null;
   };
 
   const onSelectionChange = () => {

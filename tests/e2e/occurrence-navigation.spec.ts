@@ -6,6 +6,7 @@ import type { Locator } from '@playwright/test';
 import { text } from '../cobol/pgm0.ts';
 import { clickWord } from './click-word.ts';
 import { expect, test, type NetDiffPage } from './fixtures.ts';
+import { selectText } from './select-text.ts';
 
 /** Des lignes de remplissage, toutes différentes : assez pour éloigner deux occurrences de plus d'un écran. */
 function filler(from: number, count: number): string[] {
@@ -208,6 +209,22 @@ test.describe('point de départ', () => {
 
     await expect(highlightStatus(app)).toHaveText('WS-TOTAL : 5 sur 5');
     await expect(app.line(DISPLAY)).toBeInViewport();
+  });
+
+  test('F7 parcourt aussi la mise en évidence d’une sélection, à partir du texte sélectionné', async ({ app, page }) => {
+    await open(app);
+    const status = app.diff.getByText(/^« TOTAL » : /);
+    await selectText(app, ADD_2, 'TOTAL');
+    await expect(status).toHaveText('« TOTAL » : 5 occurrences, dont 2 repliées');
+
+    await page.keyboard.press('F7');
+
+    await expect(status).toHaveText('« TOTAL » : 4 sur 5');
+    await expect(app.line(TEST).last()).toBeInViewport();
+    await page.keyboard.press('Shift+F7');
+    await page.keyboard.press('Shift+F7');
+    await expect(status).toHaveText('« TOTAL » : 2 sur 5');
+    await expect(app.line(ADD_1)).toBeInViewport();
   });
 
   test('le passage à l’autre vue garde l’occurrence atteinte', async ({ app, page }) => {

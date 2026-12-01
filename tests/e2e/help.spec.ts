@@ -206,6 +206,7 @@ test('l’aide décrit F7 et ⇧F7 : d’une occurrence à l’autre, le bouclag
 
   await expect(help.getByRole('heading', { name: "Passer d'une occurrence à l'autre" })).toBeVisible();
   await expect(help).toContainText("F7 et ⇧F7 amènent à l'occurrence suivante ou précédente de la mise en évidence");
+  await expect(help).toContainText('ils partent du mot cliqué ou du texte sélectionné');
   await expect(help).toContainText('« WS-CPT : 4 sur 12 »');
   await expect(help).toContainText('après la dernière occurrence, F7 revient à la première');
   await expect(help).toContainText('Sans mise en évidence, ou pendant une saisie, F7 ne fait rien');

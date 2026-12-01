@@ -119,11 +119,11 @@
 
   <h3>Passer d'une occurrence à l'autre</h3>
   <p>
-    F7 et ⇧F7 amènent à l'occurrence suivante ou précédente de la mise en évidence, dans l'ordre du document, en
-    dépliant au besoin la zone repliée : ils partent du mot cliqué, ou de l'occurrence choisie sur le ruban. Pendant
-    ce parcours, la ligne d'état dit où tu en es : « WS-CPT : 4 sur 12 ». Comme pour les différences, après la
-    dernière occurrence, F7 revient à la première, et le signale ; ⇧F7 fait de même dans l'autre sens. Sans mise en
-    évidence, ou pendant une saisie, F7 ne fait rien.
+    F7 et ⇧F7 amènent à l'occurrence suivante ou précédente de la mise en évidence, qu'elle vienne d'un clic ou d'une
+    sélection, dans l'ordre du document, en dépliant au besoin la zone repliée : ils partent du mot cliqué ou du texte
+    sélectionné, ou de l'occurrence choisie sur le ruban. Pendant ce parcours, la ligne d'état dit où tu en es :
+    « WS-CPT : 4 sur 12 ». Comme pour les différences, après la dernière occurrence, F7 revient à la première, et le
+    signale ; ⇧F7 fait de même dans l'autre sens. Sans mise en évidence, ou pendant une saisie, F7 ne fait rien.
   </p>
 
   <h3>Confidentialité</h3>
