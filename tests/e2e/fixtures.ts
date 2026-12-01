@@ -376,9 +376,27 @@ export class NetDiffPage {
     return this.lineNumberLeftOf(box.x, box.y + box.height / 2);
   }
 
-  /** La ligne d'état, qui décrit la différence ou le chevauchement sélectionnés. */
+  /**
+   * La ligne d'état, qui décrit la différence ou le chevauchement sélectionnés. Hors des groupes de la barre
+   * d'outils : le compte des différences y dit aussi « Aucune différence ».
+   */
   get selection(): Locator {
-    return this.diff.getByText(/^(Aucune (sélection|différence)|(Différence|Chevauchement) \d+ \/ \d+ — )/);
+    return this.diff.getByText(/^(Aucune (sélection|différence)|(Différence|Chevauchement) \d+ \/ \d+ — )/).and(this.diff.locator(':not([role=group] *)'));
+  }
+
+  /** La navigation des différences, à droite de la barre d'outils du diff : son compte, ↑ et ↓. */
+  get differenceNavigation(): Locator {
+    return this.diff.getByRole('group', { name: 'Navigation des différences', exact: true });
+  }
+
+  /** La navigation des chevauchements, à droite de celle des différences, quand la source en a. */
+  get overlapNavigation(): Locator {
+    return this.diff.getByRole('group', { name: 'Navigation des chevauchements', exact: true });
+  }
+
+  /** Le compte d'une navigation, annoncé à chaque changement : « Différence 3 sur 12 », « 12 différences »… */
+  count(navigation: Locator): Locator {
+    return navigation.locator('[aria-live="polite"]');
   }
 
   /** La ligne de statut, posée sur le bas du diff : calcul en cours, ou un avis passager. */

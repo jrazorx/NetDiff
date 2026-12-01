@@ -59,6 +59,22 @@ export function describeSelection(netDiff: NetDiff, { difference, overlap }: Sel
 }
 
 /**
+ * Le compte des différences, à côté des boutons de navigation : « Différence 3 sur 12 » avec une différence
+ * sélectionnée, « 12 différences » sinon, « Aucune différence » sur un diff net vide.
+ */
+export function differenceCount({ differences }: NetDiff, { difference }: Selection): string {
+  if (differences.length === 0) return 'Aucune différence';
+  if (difference !== null) return `Différence ${difference + 1} sur ${differences.length}`;
+  return `${differences.length} ${differences.length > 1 ? 'différences' : 'différence'}`;
+}
+
+/** Le compte des chevauchements : « Chevauchement 1 sur 2 » avec un chevauchement sélectionné, « 2 chevauchements » sinon. */
+export function overlapCount({ overlaps }: NetDiff, { overlap }: Selection): string {
+  if (overlap !== null) return `Chevauchement ${overlap + 1} sur ${overlaps.length}`;
+  return `${overlaps.length} ${overlaps.length > 1 ? 'chevauchements' : 'chevauchement'}`;
+}
+
+/**
  * Ce que la ligne d'état dit d'une mise en évidence : son nom, le nombre de ses occurrences (une ligne
  * inchangée compte une fois), combien d'entre elles sont dans une zone repliée, et le rang, à partir de 0,
  * de celle où F7 a mené (null avant le premier F7).
