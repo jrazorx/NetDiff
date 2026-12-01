@@ -97,7 +97,7 @@ export class Highlighter {
   /**
    * L'occurrence d'où partent F7 et ⇧F7, par son rang dans les occurrences comptées de la mise en évidence
    * affichée : celle du mot cliqué ou du texte sélectionné, puis celle où ils ont mené. Null sans mise en
-   * évidence, ou pour une mise en évidence venue d'ailleurs : ils partent alors de l'écran.
+   * évidence, ou tant qu'aucune occurrence n'est désignée : ils partent alors de l'écran.
    */
   #current: number | null = null;
   /** Vrai quand F7 ou ⇧F7 a mené à l'occurrence `#current` : la ligne d'état dit alors « 4 sur 12 ». */

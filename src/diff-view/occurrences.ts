@@ -28,8 +28,8 @@ export interface Occurrence extends TextRange {
 
 /**
  * Ce que montre une mise en évidence : son nom dans la ligne d'état (`WS-CPT`), et ses occurrences de
- * chaque côté, rangées par ligne puis par position. Un clic en fabrique une ; une autre source (une
- * sélection de texte) peut en fabriquer d'autres.
+ * chaque côté, rangées par ligne puis par position. Un clic sur un mot en fabrique une (WordIndex), une
+ * sélection de texte aussi (TextIndex).
  */
 export interface Search {
   readonly label: string;
