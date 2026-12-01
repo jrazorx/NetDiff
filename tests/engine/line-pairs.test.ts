@@ -212,6 +212,15 @@ describe('bloc équilibré : appariement par position', () => {
     expect(pairsOf(result)[0]).toMatchObject({ removed: [':PFX:-code'], added: [':PFX:-code-pays'] });
   });
 
+  test('une variable hôte qui porte un marqueur :XXXXXX: est un seul mot ; son indicateur reste un mot à part', () => {
+    const result = netDiffOf(
+      ['     exec sql select nom into :ws-:PFX:-nom:ws-ind end-exec'],
+      ['     exec sql select nom into :ws-:PFX:-nom-cli:ws-ind end-exec'],
+    );
+
+    expect(pairsOf(result)[0]).toMatchObject({ removed: [':ws-:PFX:-nom'], added: [':ws-:PFX:-nom-cli'] });
+  });
+
   test('des blancs changés ne sont surlignés que s’ils sont seuls à changer', () => {
     const result = netDiffOf(['     move ws-a  to ws-b'], ['     move ws-a to ws-b']);
 
