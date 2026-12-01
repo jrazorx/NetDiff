@@ -8,7 +8,7 @@
 // colonnes 1-6 sont à blanc donne exactement le texte de `git diff`.
 
 import type { Difference, NetDiff } from '../engine';
-import { visibleColumns } from './document';
+import { visibleColumns } from './columns';
 
 /** Les lignes inchangées gardées autour de chaque différence, comme `diff -u` et `git diff`. */
 const CONTEXT_LINES = 3;

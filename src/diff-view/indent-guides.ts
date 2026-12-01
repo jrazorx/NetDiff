@@ -9,6 +9,8 @@
 // - le réglage, posé sur le cadre de la vue (`applyIndentGuides`), d'où le CSS tire les guides de chaque
 //   cellule (diff-view.css, « Guides d'indentation »).
 
+import { COLUMN_B, indentOf, LAST_COLUMN, ZONE_A } from './columns';
+
 /** Le réglage des guides : un guide tous les `step` caractères à partir de la colonne `start`. */
 export interface IndentGuides {
   /** La colonne du premier guide, de 8 à 72. */
@@ -18,19 +20,13 @@ export interface IndentGuides {
 }
 
 /** Le réglage par défaut : un guide tous les 3 caractères à partir de la Colonne B. */
-export const DEFAULT_INDENT_GUIDES: IndentGuides = { start: 12, step: 3 };
+export const DEFAULT_INDENT_GUIDES: IndentGuides = { start: COLUMN_B, step: 3 };
 
-/**
- * Les colonnes des traits qui couvrent toute la hauteur du diff, et avec lesquels un guide se confond : la
- * zone A et la Colonne B. Celui de la colonne 72 passe après elle : aucun guide n'y tombe.
- */
-const ZONE_A = 8;
-const COLUMN_B = 12;
+// Les traits qui couvrent toute la hauteur du diff, avec lesquels un guide se confond, sont ceux de la zone A
+// et de la Colonne B. Celui de la colonne 72 passe après elle : aucun guide n'y tombe.
 
 /** Une colonne au-delà de la dernière : aucun guide n'y est à gauche d'un caractère. */
-const NO_COLUMN = 73;
-
-const SPACE = 0x20;
+const NO_COLUMN = LAST_COLUMN + 1;
 
 /**
  * L'indentation de chaque ligne d'une source : la colonne de son premier caractère non blanc des colonnes
@@ -52,19 +48,6 @@ export function indentations(lines: readonly string[]): Uint8Array {
     else if (above > indents[i]!) indents[i] = above;
   }
   return indents;
-}
-
-/** La colonne du premier caractère non blanc des colonnes 8 à 72, comptée en caractères ; 0 s'il n'y en a pas. */
-function indentOf(line: string): number {
-  let column = 0;
-  for (let i = 0; i < line.length; i++) {
-    const code = line.charCodeAt(i);
-    // La seconde moitié d'une paire de substitution n'est pas un caractère de plus.
-    if ((code & 0xfc00) === 0xdc00) continue;
-    if (++column > 72) return 0;
-    if (column >= ZONE_A && code !== SPACE) return column;
-  }
-  return 0;
 }
 
 /**
@@ -89,6 +72,8 @@ export function applyIndentGuides(element: HTMLElement, guides: IndentGuides | n
   element.style.setProperty('--indent-guide-low', String(Math.min(low, COLUMN_B)));
   element.style.setProperty('--indent-guide-high', String(Math.min(high, NO_COLUMN)));
   element.style.setProperty('--indent-guide-step', String(guides?.step ?? 1));
+  // La fin de la suite des guides entre la zone A et la Colonne B.
+  element.style.setProperty('--column-b', String(COLUMN_B));
 }
 
 /** La colonne du premier guide à droite de `column`. */

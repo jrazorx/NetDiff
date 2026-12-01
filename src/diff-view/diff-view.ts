@@ -29,6 +29,7 @@ import type { NetDiff } from '../engine';
 import './diff-view.css';
 import { displayItems, overlapPlaces, type DisplayItem, type ViewKind } from './display-items';
 import { characterAt, countedRank, domPoint, drawSearch, placeSearch, textOffset, type PlacedOccurrences } from './highlight';
+import { visibleRange } from './columns';
 import { applyIndentGuides, DEFAULT_INDENT_GUIDES, type IndentGuides } from './indent-guides';
 import type { Place } from './layout';
 import { step, type Screen } from './navigation';
@@ -37,7 +38,6 @@ import { Ribbon, type OccurrenceLane } from './ribbon';
 import { shortcut, type Target } from './shortcuts';
 import { element, ROW_HEIGHT, type RenderedDiff } from './document';
 import { renderSideBySide } from './side-by-side';
-import { firstShown } from './syntax';
 import {
   markerTitle,
   NET_DIFF_SIDE_NAMES,
@@ -52,6 +52,7 @@ import { renderUnified } from './unified';
 export type { ViewKind } from './display-items';
 export type { Occurrence, Search } from './occurrences';
 export type { HighlightSummary, Selection, SideNames } from './texts';
+export { LAST_COLUMN, ZONE_A } from './columns';
 export { DEFAULT_INDENT_GUIDES, type IndentGuides } from './indent-guides';
 export type { Target } from './shortcuts';
 
@@ -479,7 +480,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     const start = range && cellPoint(range.startContainer, range.startOffset);
     if (!shown || !start?.line) return null;
     const { side, line } = start.line;
-    const at = firstShown(sides[side].tokens, line) + start.offset;
+    const at = visibleRange(sides[side].lines[line]!).start + start.offset;
     const occurrence = shown.search[side].find((other) => other.line === line && other.start <= at && at < other.end);
     return occurrence ? countedRank(items, shown.search, shown.placed, occurrence) : null;
   };
@@ -501,7 +502,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     const character = shownLine && characterAt(cell!, event.clientX, event.clientY);
     const word =
       shownLine && character !== null
-        ? wordIndex().wordAt(shownLine.side, shownLine.line, firstShown(sides[shownLine.side].tokens, shownLine.line) + character)
+        ? wordIndex().wordAt(shownLine.side, shownLine.line, visibleRange(sides[shownLine.side].lines[shownLine.line]!).start + character)
         : null;
     if (!word) return view.highlight(null);
     if (word.key !== shownWord) {
@@ -537,7 +538,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     const character = cell && characterAt(cell, event.clientX, event.clientY);
     if (!cell || character === null) return;
     const shownLine = lineOf(cell);
-    const first = shownLine ? firstShown(sides[shownLine.side].tokens, shownLine.line) : 0;
+    const first = shownLine ? visibleRange(sides[shownLine.side].lines[shownLine.line]!).start : 0;
     const word = shownLine && wordIndex().wordAt(shownLine.side, shownLine.line, first + character);
     const range = word ? { start: word.start - first, end: word.end - first } : wordAround(cell.textContent ?? '', character);
     if (range) document.getSelection()?.setBaseAndExtent(...domPoint(cell, range.start), ...domPoint(cell, range.end));

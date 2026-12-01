@@ -282,10 +282,11 @@
 /* Guides d'indentation (indent-guides.ts) : dans les blancs de tête de chaque cellule de code, un trait
    d'un pixel juste avant chaque colonne de guide à gauche de son premier caractère non blanc (--indent).
    Deux suites régulières, au pas du réglage (--indent-guide-step, posé sur le cadre de la vue) : les guides
-   entre les colonnes 8 et 12, à partir de --indent-guide-low, puis ceux après la colonne 12, à partir de
-   --indent-guide-high ; ceux des colonnes 8 et 12 se confondent avec leurs repères. Sous le texte et hors
-   du texte : ni lus, ni copiés, ni trouvés par Ctrl+F. Le code commence 2ch après le bord de la cellule :
-   la colonne c commence à (c - 5)ch. La première couche est le voile du survol (--row-hover). */
+   entre les colonnes 8 et 12, à partir de --indent-guide-low et jusqu'à la Colonne B (--column-b, posée avec
+   le réglage), puis ceux après la colonne 12, à partir de --indent-guide-high ; ceux des colonnes 8 et 12 se
+   confondent avec leurs repères. Sous le texte et hors du texte : ni lus, ni copiés, ni trouvés par Ctrl+F.
+   Le code commence 2ch après le bord de la cellule : la colonne c commence à (c - 5)ch. La première couche
+   est le voile du survol (--row-hover). */
 .diff-row > .code {
   background-image:
     var(--row-hover, none),
@@ -298,7 +299,7 @@
     calc((var(--indent-guide-high) - 5) * 1ch - 1px) 0;
   background-size:
     100% 100%,
-    max(0px, (min(12, var(--indent, 0)) - var(--indent-guide-low)) * 1ch) 100%,
+    max(0px, (min(var(--column-b), var(--indent, 0)) - var(--indent-guide-low)) * 1ch) 100%,
     max(0px, (var(--indent, 0) - var(--indent-guide-high)) * 1ch) 100%;
 }
 

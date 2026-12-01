@@ -8,7 +8,7 @@
 // l'adresse n'a pas de fragment. Rien d'autre n'y va : ni les toggles (ADR-0003), ni la vue, ni l'état du
 // panneau, ni rien du code.
 
-import { DEFAULT_INDENT_GUIDES, type IndentGuides } from '../diff-view/diff-view';
+import { DEFAULT_INDENT_GUIDES, LAST_COLUMN, ZONE_A, type IndentGuides } from '../diff-view/diff-view';
 
 export type Theme = 'dark' | 'light';
 
@@ -31,7 +31,7 @@ export interface Bounds {
 export const GUIDE_STEP: Bounds = { min: 1, max: 12 };
 
 /** La colonne du premier guide : de la zone A à la dernière colonne du code. */
-export const GUIDE_START: Bounds = { min: 8, max: 72 };
+export const GUIDE_START: Bounds = { min: ZONE_A, max: LAST_COLUMN };
 
 /** `value` si c'est un entier dans les bornes ; null sinon, et la valeur d'avant est gardée. */
 export function within(value: number, { min, max }: Bounds): number | null {
