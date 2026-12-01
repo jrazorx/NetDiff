@@ -32,3 +32,21 @@ test('le lien « Version hors-ligne » télécharge le fichier publié, jamais u
   // … et la saisie est toujours là : le téléchargement n'a pas quitté la page.
   await expect(app.line("MOVE 'E010' TO WS-ERR")).toBeVisible();
 });
+
+test('le lien « Version hors-ligne » ne porte pas le fragment de l’adresse, même quand les réglages y sont retenus', async ({
+  app,
+  page,
+  guard,
+  baseURL,
+}) => {
+  await app.open('/#guides=8,4&theme=clair');
+  await app.themeButton.click();
+  expect(await app.address()).toMatch(/#guides=8,4$/);
+  const link = page.getByRole('link', { name: 'Version hors-ligne' });
+  expect(await link.evaluate((a: HTMLAnchorElement) => a.href)).toBe(new URL('/netdiff.html', baseURL).href);
+
+  const download = page.waitForEvent('download');
+  await link.click();
+  expect((await download).url()).toBe(new URL('/netdiff.html', baseURL).href);
+  expect(guard.drain()).toEqual({ ...noSignals(), downloads: [new URL('/netdiff.html', baseURL).href] });
+});
