@@ -1,0 +1,37 @@
+{
+  "name": "netdiff",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Diff net d'un Work Item RTC sur des sources COBOL, calculé dans le navigateur.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node scripts/inject-csp.ts dist/index.html && node scripts/offline-version.ts dist",
+    "preview": "vite preview --strictPort",
+    "check": "svelte-check --tsconfig ./tsconfig.app.json --fail-on-warnings && tsc -p tsconfig.node.json",
+    "test": "vitest run --project unit",
+    "test:build": "vitest run --project build",
+    "test:oracle": "vitest run --project oracle",
+    "test:e2e": "playwright test --grep-invert @perf && playwright test --grep @perf --workers=1"
+  },
+  "dependencies": {
+    "svelte": "5.59.2"
+  },
+  "devDependencies": {
+    "@fast-check/vitest": "^0.6.0",
+    "@playwright/test": "1.65.1",
+    "@sveltejs/vite-plugin-svelte": "^7.3.2",
+    "@tsconfig/svelte": "^5.0.9",
+    "@types/node": "^24.19.4",
+    "fast-check": "^4.11.0",
+    "svelte-check": "^4.7.8",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.0",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2"
+  }
+}

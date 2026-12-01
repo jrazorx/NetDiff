@@ -1,0 +1,436 @@
+// Fixtures Playwright de l'application construite.
+//
+// `guard` surveille chaque test, sur tout le contexte (popups comprises), avec les signaux de la spec,
+// parce que l'événement `request` ne voit pas tout (ni un fetch bloqué par connect-src, ni un
+// téléchargement) : requêtes hors de la liste blanche (URL du document, blob:, data:), téléchargements,
+// WebSocket, service workers, violations de CSP, messages de CSP ou de Trusted Types dans la console
+// et erreurs non rattrapées.
+// À la fin du test, tout doit être vide. Un test qui provoque exprès un signal le relève avec `drain()`.
+
+import { test as base, expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+/** Le fichier construit, ouvert comme par un double-clic. */
+export const FILE_URL = pathToFileURL(fileURLToPath(new URL('../../dist/index.html', import.meta.url))).href;
+
+/**
+ * Les pages internes du navigateur, servies par le navigateur lui-même et jamais par le réseau, que
+ * Playwright rattache pourtant au contexte : le panneau de téléchargements qu'Edge ouvre à chaque
+ * téléchargement charge ainsi des dizaines de ressources edge://downloads-hub/.
+ */
+const BROWSER_PAGE = /^(?:edge|chrome):\/\//;
+
+export interface CspViolation {
+  readonly directive: string;
+  readonly blockedURI: string;
+}
+
+export interface Signals {
+  requests: string[];
+  downloads: string[];
+  webSockets: string[];
+  serviceWorkers: string[];
+  cspViolations: CspViolation[];
+  console: string[];
+  errors: string[];
+}
+
+export const noSignals = (): Signals => ({
+  requests: [],
+  downloads: [],
+  webSockets: [],
+  serviceWorkers: [],
+  cspViolations: [],
+  console: [],
+  errors: [],
+});
+
+export class Guard {
+  #signals = noSignals();
+  readonly #context: BrowserContext;
+  readonly #documentUrls: readonly string[];
+
+  constructor(context: BrowserContext, documentUrls: readonly string[]) {
+    this.#context = context;
+    this.#documentUrls = documentUrls;
+  }
+
+  async install(): Promise<void> {
+    const signals = () => this.#signals;
+    const context = this.#context;
+    context.on('request', (request) => {
+      const url = request.url();
+      if (
+        !url.startsWith('blob:') &&
+        !url.startsWith('data:') &&
+        !BROWSER_PAGE.test(url) &&
+        !this.#documentUrls.includes(url)
+      ) {
+        signals().requests.push(url);
+      }
+    });
+    context.pages().forEach((page) => this.#watch(page));
+    context.on('page', (page) => this.#watch(page));
+    context.on('serviceworker', (worker) => signals().serviceWorkers.push(worker.url()));
+    context.on('console', (message) => {
+      const text = message.text();
+      if (message.type() === 'error' || /Content.Security.Policy|Trusted.?Type/i.test(text)) {
+        signals().console.push(`${message.type()}: ${text}`);
+      }
+    });
+    context.on('weberror', (error) => signals().errors.push(String(error.error())));
+    // Ce script est injecté par Playwright : il n'est pas soumis à la CSP de la page.
+    await context.exposeBinding('__netdiffCspViolation', (_source, violation: CspViolation) => {
+      signals().cspViolations.push(violation);
+    });
+    await context.addInitScript(() => {
+      document.addEventListener('securitypolicyviolation', (event) => {
+        const report = (window as unknown as Record<string, (v: CspViolation) => void>).__netdiffCspViolation;
+        report?.({ directive: event.effectiveDirective, blockedURI: event.blockedURI });
+      });
+    });
+  }
+
+  /** Les signaux relevés jusqu'ici, sans les effacer. */
+  get signals(): Readonly<Signals> {
+    return this.#signals;
+  }
+
+  /** Les signaux relevés depuis le début du test, ou depuis le dernier `drain()`, qui les efface. */
+  drain(): Signals {
+    const signals = this.#signals;
+    this.#signals = noSignals();
+    return signals;
+  }
+
+  #watch(page: Page): void {
+    page.on('websocket', (webSocket) => this.#signals.webSockets.push(webSocket.url()));
+    page.on('download', (download) => this.#signals.downloads.push(download.url()));
+  }
+}
+
+export interface Frame {
+  readonly style: string;
+  readonly width: string;
+  readonly color: string;
+  readonly height: string;
+}
+
+/** L'écran de NetDiff, vu par le relecteur. */
+export class NetDiffPage {
+  /** Les zones de collage de l'Avant et de l'Après du change set 1, quand l'assistant les demande. */
+  readonly before: Locator;
+  readonly after: Locator;
+  /** La zone de collage de l'étape en cours, quand elle attend un texte : « Change set 2 — Avant »… */
+  readonly zone: Locator;
+  /** La frise de la chaîne : un point par état, l'écart tiers entre deux change sets, l'étape « Diff net ». */
+  readonly timeline: Locator;
+  readonly diff: Locator;
+  readonly page: Page;
+
+  constructor(page: Page) {
+    this.page = page;
+    this.before = page.getByLabel('Change set 1 — Avant', { exact: true });
+    this.after = page.getByLabel('Change set 1 — Après', { exact: true });
+    this.zone = page.getByRole('textbox', { name: /^Change set \d+ — (Avant|Après)$/ });
+    this.timeline = page.getByRole('list', { name: 'Chaîne' });
+    this.diff = page.getByRole('region', { name: 'Diff net' });
+  }
+
+  /** Ouvre l'application : servie en http comme sur GitHub Pages, ou en file:// avec FILE_URL. */
+  async open(url = '/'): Promise<void> {
+    await this.page.goto(url);
+  }
+
+  /** Colle un texte dans une zone : l'application reçoit un événement `input`, comme pour Ctrl+V. */
+  async paste(zone: Locator, text: string): Promise<void> {
+    // Pas zone.fill() : il insère le texte par l'édition du navigateur, et met 10 s pour 3 000 lignes.
+    await expect(zone).toBeEditable();
+    await zone.evaluate((textarea: HTMLTextAreaElement, text) => {
+      textarea.value = text;
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    }, text);
+  }
+
+  /**
+   * Colle, comme par Ctrl+V (un événement `paste` et son presse-papiers), un texte fabriqué dans la page :
+   * la ligne `first`, puis `count` fois la ligne `line`. Un gros volume, des dizaines de mégaoctets, ne passe
+   * ainsi pas par le protocole de Playwright.
+   */
+  async pasteRepeated(zone: Locator, first: string, line: string, count: number): Promise<void> {
+    await expect(zone).toBeEditable();
+    await zone.evaluate(
+      (textarea: HTMLTextAreaElement, { first, line, count }) => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData('text/plain', `${first}\n${`${line}\n`.repeat(count)}`);
+        textarea.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+      },
+      { first, line, count },
+    );
+  }
+
+  /**
+   * Dépose des fichiers locaux sur une zone, comme un glisser-déposer depuis l'explorateur : l'application
+   * reçoit dragenter, dragover puis drop, avec les fichiers dans le DataTransfer.
+   */
+  async drop(zone: Locator, files: readonly { readonly name: string; readonly text: string }[]): Promise<void> {
+    const dataTransfer = await this.page.evaluateHandle((files) => {
+      const transfer = new DataTransfer();
+      for (const { name, text } of files) transfer.items.add(new File([text], name, { type: 'text/plain' }));
+      return transfer;
+    }, files);
+    for (const type of ['dragenter', 'dragover', 'drop']) await zone.dispatchEvent(type, { dataTransfer });
+  }
+
+  /**
+   * Colle, change set après change set, les Avant et Après d'une chaîne dans l'assistant, qui passe seul
+   * d'une zone à la suivante, puis ouvre le diff net.
+   */
+  async pasteChain(changeSets: readonly { readonly before: string; readonly after: string }[]): Promise<void> {
+    for (const [index, { before, after }] of changeSets.entries()) {
+      if (index > 0) await this.nextChangeSet();
+      await this.paste(this.zone, before);
+      await this.paste(this.zone, after);
+    }
+    await this.showNetDiff();
+  }
+
+  /** Colle l'Avant puis l'Après du change set 1, puis ouvre le diff net. */
+  async pasteChangeSet(before: string, after: string): Promise<void> {
+    await this.pasteChain([{ before, after }]);
+  }
+
+  /** Remplace un texte déjà collé : un clic sur son point de la frise, « remplacer », puis le collage. */
+  async replace(n: number, side: 'Avant' | 'Après', text: string): Promise<void> {
+    await this.state(n, side).click();
+    await this.page.getByRole('button', { name: 'remplacer' }).click();
+    await this.paste(this.zone, text);
+  }
+
+  /** L'Avant 1 vide d'une source créée par le Work Item. */
+  async emptyBefore(): Promise<void> {
+    await this.page.getByRole('button', { name: 'Avant 1 vide : source créée par le Work Item' }).click();
+  }
+
+  /** Après un Après : « Coller l'Avant suivant ». */
+  async nextChangeSet(): Promise<void> {
+    await this.page.getByRole('button', { name: "Coller l'Avant suivant" }).click();
+  }
+
+  /** Après le dernier Après : « Voir le diff net → ». */
+  async showNetDiff(): Promise<void> {
+    await this.page.getByRole('button', { name: 'Voir le diff net →' }).click();
+    // Le diff prend la place de l'étape : le pointeur laissé là le survolerait.
+    await this.page.mouse.move(0, 0);
+  }
+
+  /** Remplace l'Avant et l'Après du change set 1 par ceux d'un autre change set, puis ouvre le diff net. */
+  async replaceChangeSet(before: string, after: string): Promise<void> {
+    await this.replace(1, 'Avant', before);
+    await this.replace(1, 'Après', after);
+    await this.showNetDiff();
+  }
+
+  /** Les pastilles des sources de la session, dans l'en-tête. */
+  get sources(): Locator {
+    return this.page.getByRole('navigation', { name: 'Sources' });
+  }
+
+  /** La pastille d'une source, d'après son nom : « PGMTST1 », ou « Nouvelle source ». */
+  pill(name: string): Locator {
+    return this.sources.getByRole('button', { name: new RegExp(`^${name.replace(/[?.*+()[\]\\]/g, '\\$&')}(,|$)`) });
+  }
+
+  /** « + Source » : une nouvelle source, que l'assistant affiche aussitôt. */
+  async addSource(): Promise<void> {
+    await this.sources.getByRole('button', { name: 'Ajouter une source' }).click();
+  }
+
+  /** Le nom de la source affichée, modifiable. */
+  get sourceName(): Locator {
+    return this.page.getByRole('textbox', { name: 'Nom de la source' });
+  }
+
+  /** Le point de la frise d'un état : `state(2, 'Avant')`. */
+  state(n: number, side: 'Avant' | 'Après'): Locator {
+    return this.timeline.getByRole('button', { name: new RegExp(`^Change set ${n} — ${side}(,|$)`) });
+  }
+
+  /** La dernière étape de la frise, « Diff net ». */
+  get netDiffStep(): Locator {
+    return this.timeline.getByRole('button', { name: /^Diff net/ });
+  }
+
+  /** L'écart tiers qui suit le change set `n`, dans la frise : son badge « +12 / −3 » ou « connectés ». */
+  gap(n: number): Locator {
+    return this.timeline.getByRole('listitem', { name: `Écart tiers entre les change sets ${n} et ${n + 1}` });
+  }
+
+  /** L'icône qui bascule le thème, dans l'en-tête : enfoncée en thème clair. */
+  get themeButton(): Locator {
+    return this.page.getByRole('banner').getByRole('button', { name: 'Thème clair' });
+  }
+
+  /** Passe dans le thème voulu, par l'icône de l'en-tête : la page s'ouvre toujours en sombre. */
+  async useTheme(theme: 'dark' | 'light'): Promise<void> {
+    const light = String(theme === 'light');
+    if ((await this.themeButton.getAttribute('aria-pressed')) !== light) await this.themeButton.click();
+    await expect(this.themeButton).toHaveAttribute('aria-pressed', light);
+  }
+
+  /** La ligne du diff qui contient exactement `text` (aux blancs près). */
+  line(text: string): Locator {
+    return this.diff.getByText(text, { exact: true });
+  }
+
+  /** La différence de rang `n` (à partir de 1) : un seul élément, qui regroupe ses lignes des deux côtés. */
+  difference(n: number): Locator {
+    return this.diff.getByRole('group', { name: new RegExp(`^Différence ${n} / `) });
+  }
+
+  /**
+   * Le cadre dessiné autour de chaque côté d'une différence : style, épaisseur, couleur du trait, et hauteur.
+   * La spec impose de les dessiner par des pseudo-éléments, au-dessus des cellules de code.
+   */
+  async frames(difference: Locator): Promise<Record<'base' | 'after', Frame>> {
+    return difference.evaluate((element) => {
+      const frame = (pseudo: string) => {
+        const style = getComputedStyle(element, pseudo);
+        return { style: style.borderTopStyle, width: style.borderTopWidth, color: style.borderTopColor, height: style.height };
+      };
+      return { base: frame('::before'), after: frame('::after') };
+    });
+  }
+
+  /** Les barres des zones inchangées repliées. */
+  get folds(): Locator {
+    return this.diff.getByRole('button', { name: /cliquer pour déplier$/ });
+  }
+
+  /** Le numéro de ligne affiché juste à gauche du point (x, y), début d'une cellule de code ; '' s'il n'y en a pas. */
+  async lineNumberLeftOf(x: number, y: number): Promise<string> {
+    return this.page.evaluate(
+      ([x, y]) => {
+        const cell = document.elementFromPoint(x - 8, y);
+        const content = cell ? getComputedStyle(cell, '::before').content : 'none';
+        return content.startsWith('"') ? (JSON.parse(content) as string) : '';
+      },
+      [x, y] as const,
+    );
+  }
+
+  /** Le numéro affiché en face d'une ligne de code. */
+  async lineNumber(line: Locator): Promise<string> {
+    const box = (await line.boundingBox())!;
+    return this.lineNumberLeftOf(box.x, box.y + box.height / 2);
+  }
+
+  /** La ligne d'état, qui décrit la différence ou le chevauchement sélectionnés. */
+  get selection(): Locator {
+    return this.diff.getByText(/^(Aucune (sélection|différence)|(Différence|Chevauchement) \d+ \/ \d+ — )/);
+  }
+
+  /** La ligne de statut, au-dessus du diff : calcul en cours, ou un avis passager. */
+  get status(): Locator {
+    return this.diff.getByRole('status');
+  }
+
+  get expandAll(): Locator {
+    return this.diff.getByRole('button', { name: 'Tout déplier' });
+  }
+
+  /** Le toggle « Ignorer les espaces », dans la barre d'outils du diff. */
+  get ignoreWhitespace(): Locator {
+    return this.diff.getByRole('button', { name: 'Ignorer les espaces' });
+  }
+
+  /** Le toggle « Ignorer la casse », dans la barre d'outils du diff. */
+  get ignoreCase(): Locator {
+    return this.diff.getByRole('button', { name: 'Ignorer la casse' });
+  }
+
+  /** Le ruban de repères, le long de l'ascenseur du diff. */
+  get ribbon(): Locator {
+    return this.diff.getByRole('navigation', { name: 'Ruban de repères' });
+  }
+
+  /** Les repères des différences, dans l'ordre du document. */
+  get markers(): Locator {
+    return this.ribbon.getByRole('button', { name: /^Différence \d+ \/ / });
+  }
+
+  /** Le repère de la différence de rang `n` (à partir de 1). */
+  marker(n: number): Locator {
+    return this.ribbon.getByRole('button', { name: new RegExp(`^Différence ${n} / `) });
+  }
+
+  /** Le bouton de la vue côte à côte, la vue par défaut. */
+  get sideBySide(): Locator {
+    return this.diff.getByRole('button', { name: 'Côte à côte' });
+  }
+
+  /** Le bouton de la vue unifiée. */
+  get unified(): Locator {
+    return this.diff.getByRole('button', { name: 'Unifiée' });
+  }
+
+  get copyUnified(): Locator {
+    return this.diff.getByRole('button', { name: 'Copier en diff unifié' });
+  }
+
+  /**
+   * Le texte du presse-papiers, fins de ligne LF (Windows les rend en CRLF). Le contexte doit avoir la
+   * permission `clipboard-read` ; celui de chaque instance du navigateur sans écran lui est propre.
+   */
+  async clipboard(): Promise<string> {
+    return (await this.page.evaluate(() => navigator.clipboard.readText())).replaceAll('\r\n', '\n');
+  }
+
+  /**
+   * Ce que fait le navigateur quand Ctrl+F trouve `text` dans une zone `hidden="until-found"` (HTML,
+   * « ancestor revealing algorithm ») : il envoie `beforematch` à la zone, lui retire l'attribut `hidden`,
+   * puis fait défiler jusqu'au texte. Playwright ne sait pas piloter la barre de recherche du navigateur,
+   * et ni `window.find()` ni un fragment `#:~:text=` ne déplient la zone.
+   * Comme la recherche du navigateur, elle trouve un texte réparti sur plusieurs éléments en ligne (les
+   * `<span>` de la coloration), mais pas d'une ligne à l'autre.
+   */
+  async findInPage(text: string): Promise<void> {
+    await this.diff.evaluate((root, text) => {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        // La ligne du nœud : son premier ancêtre qui n'est pas un élément en ligne.
+        let line = node.parentElement!;
+        while (line !== root && getComputedStyle(line).display === 'inline') line = line.parentElement!;
+        if (line === root || !line.textContent?.includes(text)) continue;
+        for (let element: HTMLElement | null = line; element; element = element.parentElement) {
+          if (element.getAttribute('hidden') !== 'until-found') continue;
+          element.dispatchEvent(new Event('beforematch', { bubbles: true }));
+          element.removeAttribute('hidden');
+        }
+        line.scrollIntoView({ block: 'center' });
+        return;
+      }
+      throw new Error(`Texte introuvable : ${text}`);
+    }, text);
+  }
+}
+
+export const test = base.extend<{ guard: Guard; app: NetDiffPage }>({
+  guard: [
+    async ({ context, baseURL }, use) => {
+      const guard = new Guard(context, [new URL('/', baseURL).href, FILE_URL]);
+      await guard.install();
+      await use(guard);
+      expect(
+        guard.drain(),
+        'aucune requête, aucun téléchargement, aucun WebSocket, aucune violation de CSP, aucune erreur',
+      ).toEqual(noSignals());
+    },
+    { auto: true },
+  ],
+  app: async ({ page }, use) => {
+    await use(new NetDiffPage(page));
+  },
+});
+
+export { expect };

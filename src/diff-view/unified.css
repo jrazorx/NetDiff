@@ -1,0 +1,57 @@
+/* Vue unifiée du diff net. Elle reprend les règles de diff-view.css (rangées de 20 px, tranches, zones
+   repliées, survol, sélection) et n'en change que la géométrie : une seule colonne de code, précédée
+   des numéros de la base et de l'Après. */
+
+.diff-doc.unified {
+  width: calc(var(--margin) + 2 * var(--number) + var(--code));
+}
+
+.diff-doc.unified .diff-row {
+  grid-template-columns: var(--margin) var(--number) var(--number) var(--code);
+}
+
+.diff-doc.unified .diff-row > .number.after {
+  grid-column: 3;
+}
+
+.diff-doc.unified .diff-row > .code {
+  grid-column: 4;
+}
+
+.diff-doc.unified .diff-row > .diff-overlap-marker {
+  grid-column: 1;
+}
+
+/* Repères des colonnes 8, 12 et 72 : trois traits, sur l'unique colonne de code. */
+.diff-doc.unified .diff-guides > i:nth-child(1) {
+  left: calc(var(--margin) + 2 * var(--number) + 3ch - 1px);
+}
+
+.diff-doc.unified .diff-guides > i:nth-child(2) {
+  left: calc(var(--margin) + 2 * var(--number) + 7ch - 1px);
+}
+
+.diff-doc.unified .diff-guides > i:nth-child(3) {
+  left: calc(var(--margin) + 2 * var(--number) + 68ch - 1px);
+}
+
+/* Une différence : ses lignes de la base en rouge, celles de l'Après en vert, quel que soit son type,
+   comme dans un diff unifié. */
+.diff-doc.unified .diff-difference .diff-row > .code.base {
+  background-color: var(--deletion-bg);
+}
+
+.diff-doc.unified .diff-difference .diff-row > .code.after {
+  background-color: var(--addition-bg);
+}
+
+/* Un seul cadre, des numéros de ligne à la fin du code, toujours plein : il n'y a pas de côté vide.
+   Pas de liaison : il n'y a rien à relier. */
+.diff-doc.unified .diff-difference::before {
+  width: calc(2 * var(--number) + var(--code));
+  border-style: solid;
+}
+
+.diff-doc.unified .diff-difference::after {
+  content: none;
+}

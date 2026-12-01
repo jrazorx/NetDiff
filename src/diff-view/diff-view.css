@@ -1,0 +1,597 @@
+/* Vue côte à côte du diff net (variante A du prototype d'affichage). Les couleurs sont dans app.css.
+   Toutes les rangées font 20 px, et la largeur du document est fixée : les tranches pas encore rendues
+   ne comptent que pour leur hauteur intrinsèque. */
+
+.diff-doc {
+  --margin: 16px;
+  --number: 6ch;
+  /* Colonnes 7 à 72 (66 caractères), précédées de 2ch pour le signe. */
+  --code: 69ch;
+  --gutter: 22px;
+  --side: calc(var(--number) + var(--code));
+  position: relative;
+  width: calc(var(--margin) + 2 * var(--side) + var(--gutter));
+  font: 13px/20px var(--mono);
+  color: var(--code-text);
+}
+
+.diff-slice {
+  content-visibility: auto;
+}
+
+.diff-row {
+  display: grid;
+  grid-template-columns: var(--margin) var(--number) var(--code) var(--gutter) var(--number) var(--code);
+  height: 20px;
+}
+
+.diff-row > .number.base {
+  grid-column: 2;
+}
+
+.diff-row > .code.base {
+  grid-column: 3;
+}
+
+.diff-row > .number.after {
+  grid-column: 5;
+}
+
+.diff-row > .code.after {
+  grid-column: 6;
+}
+
+.diff-row > .number {
+  padding-right: 1ch;
+  overflow: hidden;
+  color: var(--line-number);
+  text-align: right;
+  user-select: none;
+}
+
+.diff-row > .number::before {
+  content: attr(data-line);
+}
+
+.diff-row > .code {
+  padding-left: 2ch;
+  overflow: hidden;
+  white-space: pre;
+}
+
+/* Hachures à 45° : une période de 20 px × sin 45° le long du dégradé, pour que les traits se
+   prolongent d'une rangée à la suivante. */
+.diff-row > .code.filler {
+  background: repeating-linear-gradient(135deg, var(--filler-a) 0 7.071px, var(--filler-b) 7.071px 14.142px);
+}
+
+/* Zones repliées */
+.diff-fold {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 20px;
+  padding: 0 12px 0 22px;
+  overflow: hidden;
+  font: 12px/18px var(--sans);
+  color: var(--muted);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  background: var(--panel-2);
+  border: 0;
+  border-block: 1px solid var(--border);
+}
+
+.diff-fold:hover {
+  color: var(--text);
+}
+
+.diff-fold[hidden] {
+  display: none;
+}
+
+/* Différences : un seul élément, des fonds selon le type, un cadre par côté et une liaison. */
+.diff-difference {
+  position: relative;
+}
+
+.diff-difference.addition {
+  --kind: var(--addition);
+  --kind-bg: var(--addition-bg);
+}
+
+.diff-difference.deletion {
+  --kind: var(--deletion);
+  --kind-bg: var(--deletion-bg);
+}
+
+.diff-difference.modification {
+  --kind: var(--modification);
+  --kind-bg: var(--modification-bg);
+}
+
+/* Le fond du type : la ligne ajoutée, la ligne supprimée, les deux côtés d'une modification. */
+.diff-difference.addition .code.after,
+.diff-difference.deletion .code.base,
+.diff-difference.modification .code:not(.filler) {
+  background-color: var(--kind-bg);
+}
+
+/* Dans une modification appariée, une ligne sans vis-à-vis garde la couleur de l'ajout ou de la suppression. */
+.diff-difference .diff-row.unpaired > .code.base:not(.filler) {
+  background-color: var(--deletion-bg);
+}
+
+.diff-difference .diff-row.unpaired > .code.after:not(.filler) {
+  background-color: var(--addition-bg);
+}
+
+/* Les mots changés d'une paire de lignes : retirés en rouge dans la base, ajoutés en vert dans l'Après,
+   sans soulignement ni barré. */
+.diff-row > .code del,
+.diff-row > .code ins {
+  text-decoration: none;
+  background: var(--word-removed);
+  border-radius: 2px;
+}
+
+.diff-row > .code ins {
+  background: var(--word-added);
+}
+
+/* Le thème sombre les écrit en blanc, coloration comprise ; le thème clair leur garde les couleurs du
+   code (app.css ne lui donne pas de --word-text). */
+:root:not([data-theme='light']) .diff-row > .code :is(del, ins),
+:root:not([data-theme='light']) .diff-row > .code :is(del, ins) > span {
+  color: var(--word-text);
+}
+
+/* Le mot survolé et son vis-à-vis de l'autre côté s'éclaircissent et s'encadrent ; le texte ne change pas. */
+.diff-row > .code del.hovered {
+  background: var(--word-removed-hover);
+  outline: 1px solid var(--word-ring);
+}
+
+.diff-row > .code ins.hovered {
+  background: var(--word-added-hover);
+  outline: 1px solid var(--word-ring);
+}
+
+/* Le signe de chaque ligne d'une différence, dans les 2ch qui précèdent le code, dans les deux vues : −
+   pour une ligne de la base, + pour une ligne de l'Après. Hors du texte, il n'est ni copié avec la ligne
+   ni trouvé par Ctrl+F. */
+.diff-difference .diff-row > .code:not(.filler) {
+  position: relative;
+}
+
+.diff-difference .diff-row > .code:not(.filler)::before {
+  position: absolute;
+  left: 0.5ch;
+  font-weight: 700;
+}
+
+.diff-difference .diff-row > .code.base:not(.filler)::before {
+  color: var(--deletion-text);
+  content: '−';
+}
+
+.diff-difference .diff-row > .code.after:not(.filler)::before {
+  color: var(--addition-text);
+  content: '+';
+}
+
+/* Un trait pointillé, dans le cadre de chaque côté, sépare les lignes modifiées des lignes ajoutées ou
+   supprimées. Posé par-dessus la rangée, il ne change pas sa hauteur. */
+.diff-row.cut {
+  position: relative;
+}
+
+.diff-row.cut::before,
+.diff-row.cut::after {
+  position: absolute;
+  top: 0;
+  z-index: 2;
+  width: var(--side);
+  pointer-events: none;
+  content: '';
+  border-top: 1px dashed var(--kind);
+}
+
+.diff-row.cut::before {
+  left: var(--margin);
+}
+
+.diff-row.cut::after {
+  left: calc(var(--margin) + var(--side) + var(--gutter));
+}
+
+/* Les cadres sont des pseudo-éléments au-dessus des cellules : une outline serait masquée par elles. */
+.diff-difference::before,
+.diff-difference::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  width: var(--side);
+  pointer-events: none;
+  content: '';
+  border: 1px solid var(--kind);
+}
+
+.diff-difference::before {
+  left: var(--margin);
+}
+
+.diff-difference::after {
+  left: calc(var(--margin) + var(--side) + var(--gutter));
+}
+
+/* Le côté vide d'un ajout ou d'une suppression : cadre en pointillé. */
+.diff-difference.addition::before,
+.diff-difference.deletion::after {
+  border-style: dashed;
+}
+
+/* La liaison : un trait court au milieu de la gouttière, terminé par deux points. */
+.diff-link {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--margin) + var(--side) + 3px);
+  z-index: 2;
+  width: calc(var(--gutter) - 6px);
+  height: 2px;
+  margin-top: -1px;
+  pointer-events: none;
+  background: var(--kind);
+}
+
+.diff-link::before,
+.diff-link::after {
+  position: absolute;
+  top: -2px;
+  width: 6px;
+  height: 6px;
+  content: '';
+  background: inherit;
+  border-radius: 50%;
+}
+
+.diff-link::before {
+  left: -3px;
+}
+
+.diff-link::after {
+  right: -3px;
+}
+
+/* Survol : la rangée (des deux côtés) s'éclaircit, et la différence reçoit un voile. La couleur du
+   texte ne change jamais. */
+.diff-row:hover > .number,
+.diff-row:hover > .code:not(.filler) {
+  background-image: linear-gradient(var(--hover-row), var(--hover-row));
+}
+
+.diff-difference:hover::before,
+.diff-difference:hover::after {
+  background: var(--hover-wash);
+}
+
+/* Sélection : cadres de 2 px et voile léger, sur toute la différence. */
+.diff-difference.selected::before,
+.diff-difference.selected::after {
+  background: var(--selection-wash);
+  border: 2px solid var(--selection);
+}
+
+.diff-difference.selected .diff-link {
+  height: 4px;
+  margin-top: -2px;
+  background: var(--selection);
+}
+
+/* Repères des colonnes 8, 12 et 72 : six traits sur toute la hauteur du document. Le code commence
+   2ch après le bord de sa cellule : la colonne 8 est à 3ch, la colonne 12 à 7ch, la fin de la 72 à 68ch. */
+.diff-guides {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.diff-guides > i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--guide);
+}
+
+.diff-guides > i:nth-child(1) {
+  left: calc(var(--margin) + var(--number) + 3ch - 1px);
+}
+
+.diff-guides > i:nth-child(2) {
+  left: calc(var(--margin) + var(--number) + 7ch - 1px);
+}
+
+.diff-guides > i:nth-child(3) {
+  left: calc(var(--margin) + var(--number) + 68ch - 1px);
+  background: var(--guide-72);
+}
+
+.diff-guides > i:nth-child(4) {
+  left: calc(var(--margin) + var(--side) + var(--gutter) + var(--number) + 3ch - 1px);
+}
+
+.diff-guides > i:nth-child(5) {
+  left: calc(var(--margin) + var(--side) + var(--gutter) + var(--number) + 7ch - 1px);
+}
+
+.diff-guides > i:nth-child(6) {
+  left: calc(var(--margin) + var(--side) + var(--gutter) + var(--number) + 68ch - 1px);
+  background: var(--guide-72);
+}
+
+/* Le cadre de la vue : la zone qui défile, puis le ruban de repères juste à droite de son ascenseur.
+   La zone qui défile ne s'étire pas au-delà du document : le ruban reste contre le code. */
+.diff-view {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  background: var(--panel);
+}
+
+.diff-view::after {
+  flex: 1 1 0;
+  min-width: 0;
+  content: '';
+}
+
+.diff-scroller {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: auto;
+}
+
+/* Un ascenseur toujours visible (Edge et Chrome masquent sinon le leur sous Windows 11), sans flèches :
+   sa piste a exactement la hauteur de la zone visible, comme le ruban qui la longe. */
+.diff-scroller::-webkit-scrollbar {
+  width: 13px;
+  height: 13px;
+}
+
+.diff-scroller::-webkit-scrollbar-track,
+.diff-scroller::-webkit-scrollbar-corner {
+  background: var(--panel-2);
+}
+
+.diff-scroller::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb) padding-box;
+  border: 3px solid transparent;
+  border-radius: 8px;
+}
+
+.diff-scroller::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+/* Ruban de repères : un repère par différence, tous de la même largeur, de la couleur de leur type. */
+.diff-ribbon {
+  position: relative;
+  flex: none;
+  align-self: flex-start;
+  width: 19px;
+  cursor: pointer;
+  background: var(--panel-2);
+  border-left: 1px solid var(--border);
+}
+
+.diff-marker {
+  position: absolute;
+  left: 2px;
+  display: block;
+  width: 10px;
+  height: 4px;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  background: var(--kind);
+  border: 0;
+  border-radius: 1px;
+}
+
+/* Le repère d'une différence survolée dans le document s'encadre finement. */
+.diff-marker.hovered {
+  z-index: 2;
+  outline: 1px solid var(--selection);
+  outline-offset: 1px;
+}
+
+/* Le repère sélectionné est encadré comme sa différence ; un repère survolé en prend l'aspect, pour
+   savoir sur lequel on va cliquer. */
+.diff-marker:hover,
+.diff-marker.selected {
+  z-index: 3;
+  outline: 2px solid var(--selection);
+  outline-offset: 1px;
+}
+
+/* La zone cliquable déborde de 3 px : un repère de 4 px se vise sans peine. */
+.diff-marker::before {
+  position: absolute;
+  inset: -3px;
+  content: '';
+}
+
+.diff-marker.addition {
+  --kind: var(--addition);
+}
+
+.diff-marker.deletion {
+  --kind: var(--deletion);
+}
+
+.diff-marker.modification {
+  --kind: var(--modification);
+}
+
+/* Le repère d'un chevauchement : un losange orange, dans la colonne de droite du ruban, de taille fixe. */
+.diff-marker.overlap {
+  --kind: var(--overlap);
+  left: 12px;
+  width: 5px;
+  height: 5px;
+  margin: 1px;
+  transform: rotate(45deg);
+}
+
+/* Marqueur de chevauchement, dans la marge de sa rangée : la lettre de sa nature (attr(), hors du texte). */
+.diff-overlap-marker {
+  position: relative;
+  z-index: 4;
+  grid-row: 1;
+  grid-column: 1;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  margin: 3px 1px;
+  font: normal 700 10px/14px var(--sans);
+  color: var(--overlap-ink);
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+  background: var(--overlap);
+  border-radius: 3px;
+}
+
+.diff-overlap-marker::before {
+  content: attr(data-letter);
+}
+
+.diff-overlap-marker:hover,
+.diff-overlap-marker.selected {
+  outline: 2px solid var(--selection);
+  outline-offset: 1px;
+}
+
+/* Les lignes d'un chevauchement sélectionné s'encadrent d'orange. */
+.diff-row > .code.overlap-selected {
+  box-shadow: inset 0 0 0 2px var(--overlap);
+}
+
+/* Bandeau de chevauchement : une barre orangée de 20 px, et, ouvert, ses lignes barrées côté base. */
+.diff-banner-bar {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 20px;
+  padding: 0 12px 0 1px;
+  overflow: hidden;
+  font: 12px/20px var(--sans);
+  color: var(--overlap-text);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  background: var(--overlap-bg);
+  border: 0;
+  box-shadow:
+    inset 0 1px 0 var(--overlap),
+    inset 0 -1px 0 var(--overlap);
+}
+
+.diff-banner-bar:hover {
+  color: var(--text);
+  background: var(--overlap-bg-hover);
+}
+
+
+.diff-banner-bar:has(.selected) {
+  box-shadow: inset 0 0 0 2px var(--overlap);
+}
+
+.diff-banner-bar > .diff-overlap-marker {
+  flex: none;
+}
+
+.diff-banner-label::before {
+  margin-right: 6px;
+  content: '▸';
+}
+
+.diff-banner-bar[aria-expanded='true'] > .diff-banner-label::before {
+  content: '▾';
+}
+
+.diff-row > .code.struck {
+  position: relative;
+  text-decoration: line-through;
+  text-decoration-color: var(--overlap);
+  background-color: var(--overlap-bg);
+}
+
+/* Le signe d'une ligne barrée, dans les 2ch qui précèdent le code, hors du texte. */
+.diff-row > .code.struck::before {
+  position: absolute;
+  left: 0.5ch;
+  font-weight: 700;
+  color: var(--overlap-text);
+  text-decoration: none;
+  content: '×';
+}
+
+/* Coloration COBOL (syntax.ts) : une classe par catégorie de jeton, sur la cellule de code quand toute la
+   ligne est d'une seule couleur, sur un <span> sinon. Les noms de données gardent la couleur du code. */
+.syn-keyword {
+  color: var(--syntax-keyword);
+}
+
+.syn-string {
+  color: var(--syntax-string);
+}
+
+.syn-number,
+.syn-picture {
+  color: var(--syntax-number);
+}
+
+.syn-level {
+  color: var(--syntax-level);
+}
+
+.syn-name {
+  color: var(--syntax-name);
+}
+
+.syn-comment {
+  font-style: italic;
+  color: var(--syntax-comment);
+}
+
+.syn-copy-tag {
+  font-style: italic;
+  color: var(--syntax-copy-tag);
+}
+
+.syn-pseudo-text {
+  color: var(--syntax-pseudo-text);
+}
+
+.syn-directive {
+  color: var(--syntax-directive);
+}
+
+/* Une variable hôte d'un bloc EXEC SQL (:WS-ID). */
+.syn-host-variable {
+  color: var(--syntax-host-variable);
+}
+
+/* Le D d'une ligne de débogage compilée comme du code. */
+.syn-debug {
+  font-weight: 700;
+  color: var(--syntax-directive);
+}

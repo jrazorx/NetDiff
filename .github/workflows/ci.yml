@@ -1,0 +1,124 @@
+# Vérifications à chaque push et pull request : types et Svelte (bloquants sur les avertissements),
+# tests du moteur, build avec sa CSP, tests du fichier construit, puis parcours Playwright dans Edge
+# et Chrome, tous deux préinstallés sur les runners Ubuntu de GitHub.
+#
+# Puis publication du fichier même qui vient d'être testé, avec une attestation de provenance de
+# netdiff.html (ADR-0002) :
+# - à chaque push sur main : GitHub Pages, qui sert index.html, netdiff.html et netdiff.html.sha256 ;
+# - à chaque tag de version v* : une Release GitHub, avec netdiff.html et son empreinte en assets.
+# Le README explique comment vérifier l'empreinte et l'attestation.
+#
+# Chaque action est épinglée par l'identifiant de son commit, seule référence immuable.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # Une publication commencée va à son terme, comme le recommande le workflow Pages officiel.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  verifier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Types et Svelte
+        run: npm run check
+      - name: Tests du moteur
+        run: npm test
+      - name: Build et CSP
+        run: npm run build
+      - name: Tests du fichier construit et des workflows
+        run: npm run test:build
+      - name: Parcours Playwright (Edge, Chrome)
+        run: npm run test:e2e
+      - name: Rapport Playwright
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
+      - name: Fichier testé, pour la publication
+        if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: netdiff
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Site GitHub Pages
+        if: ${{ github.ref == 'refs/heads/main' }}
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: dist/
+
+  pages:
+    needs: verifier
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: netdiff
+          path: dist
+      - name: Attestation de provenance de netdiff.html
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/netdiff.html
+      - name: Déploiement sur GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  release:
+    needs: verifier
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: netdiff
+          path: dist
+      - name: Attestation de provenance de netdiff.html
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/netdiff.html
+      - name: Release GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME" dist/netdiff.html dist/netdiff.html.sha256
+          --verify-tag --title "NetDiff $GITHUB_REF_NAME" --generate-notes

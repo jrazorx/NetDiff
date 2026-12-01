@@ -1,0 +1,119 @@
+<!--
+  L'aide intégrée, ouverte depuis l'en-tête : une fenêtre modale courte, en français, avec le vocabulaire
+  du glossaire, sans aucune ressource externe. Échap ou « Fermer » la ferment, et le focus revient au
+  bouton « Aide ».
+-->
+<script lang="ts">
+  const id = $props.id();
+  let dialog = $state<HTMLDialogElement>();
+</script>
+
+<button type="button" aria-haspopup="dialog" onclick={() => dialog?.showModal()}>
+  <span aria-hidden="true">?</span> Aide
+</button>
+
+<dialog bind:this={dialog} aria-labelledby="{id}-title">
+  <header>
+    <h2 id="{id}-title">Aide</h2>
+    <button type="button" onclick={() => dialog?.close()}>Fermer</button>
+  </header>
+
+  <p>
+    NetDiff montre le diff net d'un Work Item sur une source : son travail comme s'il avait été livré en une seule
+    fois, après acceptation de tout le travail tiers.
+  </p>
+
+  <h3>Quand l'utiliser</h3>
+  <p>
+    Dans RTC, depuis le Change Summary du Work Item, l'ouverture d'une source affiche
+    « Unable to Open Incomplete Aggregate Change » (CRRTC5062W) : ses change sets sont séparés par le travail
+    d'autres Work Items. C'est un cas pour NetDiff. Pour les autres sources, le comparateur RDz suffit.
+  </p>
+
+  <h3>Comment coller</h3>
+  <ol>
+    <li>
+      Ouvre chaque change set du Work Item dans le détail, et colle-les dans l'ordre de la colonne
+      « Date Modified », du plus ancien au plus récent.
+    </li>
+    <li>
+      Pour chaque change set, colle l'Avant puis l'Après de la source : clique dans un volet du comparateur
+      RDz, copie-le en entier (Ctrl+A, Ctrl+C), puis colle-le dans NetDiff (Ctrl+V). Dans le comparateur RDz,
+      l'Après est à gauche et l'Avant à droite.
+    </li>
+    <li>
+      Colle toujours l'Après d'un change set et l'Avant du suivant, même s'ils semblent identiques : NetDiff les
+      compare et affiche « connectés » quand l'écart tiers est vide.
+    </li>
+  </ol>
+
+  <h3>Ce qu'aucun contrôle ne détecte</h3>
+  <p>
+    Un change set oublié est compté comme écart tiers : son travail passe pour celui d'un autre Work Item et
+    n'apparaît pas dans le diff net. Vérifie que tu as collé tous les change sets de la source.
+  </p>
+
+  <h3>Confidentialité</h3>
+  <p>
+    Rien ne quitte le navigateur : le diff net est calculé sur ce poste, et la page n'envoie rien. Et rien n'est
+    conservé : fermer l'onglet efface tout, et NetDiff prévient avant.
+  </p>
+</dialog>
+
+<style>
+  button {
+    padding: 0.2rem 0.7rem;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+
+  dialog {
+    box-sizing: border-box;
+    width: min(640px, 94vw);
+    max-height: 88vh;
+    padding: 1rem 1.25rem;
+    overflow: auto;
+    color: var(--text);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+
+  dialog::backdrop {
+    background: var(--backdrop);
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 16px;
+  }
+
+  h3 {
+    margin: 1rem 0 0.25rem;
+    font-size: 14px;
+  }
+
+  p,
+  ol {
+    margin: 0.5rem 0;
+    line-height: 1.45;
+  }
+
+  ol {
+    padding-left: 1.5rem;
+  }
+
+  li + li {
+    margin-top: 0.35rem;
+  }
+</style>

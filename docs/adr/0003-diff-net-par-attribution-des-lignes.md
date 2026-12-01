@@ -4,7 +4,7 @@ Pour calculer le diff net, on compare chaque état de la chaîne au suivant (Ava
 
 Cette attribution sert à deux choses seulement :
 
-- **Reconstituer la base.** La base reconstituée contient les lignes venues d'Avant 1 ou d'un écart tiers, à condition qu'aucun écart tiers ne les ait supprimées. Une exception : une ligne tierce écrite sur du code du Work Item, puis supprimée par un change set du Work Item autre que le dernier, ne revient pas dans la base. Elle n'aurait pas existé si le Work Item avait livré une seule fois.
+- **Reconstituer la base.** La base reconstituée contient les lignes venues d'Avant 1 ou d'un écart tiers, à condition qu'aucun écart tiers ne les ait supprimées. Une exception : une ligne tierce écrite sur du code du Work Item, puis supprimée par un change set du Work Item autre que le dernier, ne revient pas dans la base. Elle n'aurait pas existé si le Work Item avait livré une seule fois. Les derniers change sets de la chaîne, quand ils sont connectés entre eux, comptent ensemble comme le dernier change set.
 - **Repérer les chevauchements**, et leur nature : écrasement probable, réintroduction, chevauchement ambigu.
 
 Le diff net affiché est un diff ligne à ligne ordinaire entre la base reconstituée et l'Après n. Les marqueurs de chevauchement sont posés sur ses lignes. Aucun conflit n'est possible.
@@ -18,6 +18,7 @@ Deux options, « Ignorer les espaces » et « Ignorer la casse », s'appliquent 
 - **Annuler les change sets intermédiaires par fusion 3-way**, comme un `git revert`, en partant de l'Avant n : écarté. La fusion part en conflit dès qu'un écart tiers touche des lignes du Work Item. Il faudrait alors trancher ces conflits arbitrairement, justement là où la revue a besoin d'y voir clair.
 - **Afficher directement l'attribution**, puis corriger chaque bloc après coup : écarté. Une modification annulée (`ADD 1` → `ADD 2` → `ADD 1`) s'afficherait `-ADD 1` / `+ADD 1`, et des lignes `-` remonteraient loin de la ligne qui les remplace. Le diff direct de la base vers l'Après n règle ces deux défauts sans correction.
 - **Garder dans la base toute ligne tierce qu'aucun écart tiers n'a supprimée**, sans l'exception ci-dessus : écarté. Quand le Work Item et un tiers modifient tour à tour la même ligne, la base gardait toutes les versions tierces successives, qui n'ont jamais coexisté.
+- **Ne compter comme dernier change set, pour cette exception, que la dernière paire collée** : écarté. Le même travail donnerait deux bases différentes, selon que le relecteur colle deux change sets connectés en deux paires ou en une seule. Ajouter un change set vide à la fin changerait aussi la base.
 
 ## Consequences
 
