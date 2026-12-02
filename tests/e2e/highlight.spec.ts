@@ -5,7 +5,7 @@
 import type { Locator } from '@playwright/test';
 import { text } from '../cobol/pgm0.ts';
 import { clickBlank, clickWord } from './click-word.ts';
-import { paintedBackground } from './contrast.ts';
+import { contrastRatio, paintedBackground, parseColor } from './contrast.ts';
 import { expect, test, type NetDiffPage } from './fixtures.ts';
 import { lit, litLines } from './lit-occurrences.ts';
 import { hex } from './pixels.ts';
@@ -294,4 +294,32 @@ test('un mot changé garde son surlignage rouge ou vert quand il est aussi une o
   await clickWord(app, 'MOVE 42 TO WS-CPT-2', 'WS-CPT-2');
   await expect(removed.locator('mark')).toHaveText('WS-CPT-2');
   expect(await painted(removed)).toBe(red);
+});
+
+test('en thème sombre, chaque occurrence hors d’un mot changé est encadrée d’un trait à 3:1 au moins sur le fond de sa rangée', async ({
+  app,
+  page,
+}) => {
+  await open(app);
+  await app.expandAll.click();
+  await clickWord(app, 'ADD 1 TO WS-CPT', 'WS-CPT');
+  await page.mouse.move(0, 0);
+  // Sur des lignes inchangées et une modification sélectionnée, des deux côtés, puis sur un ajout.
+  const marks = await app.diff.locator('.code > mark').all();
+  expect(marks.length).toBe(9);
+  const failures: string[] = [];
+  for (const mark of marks) {
+    const outline = await mark.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { width: style.outlineWidth, style: style.outlineStyle, color: style.outlineColor };
+    });
+    const cell = mark.locator('xpath=..');
+    const row = await paintedBackground(page, (await cell.boundingBox())!);
+    const ratio = contrastRatio(parseColor(outline.color).rgb, row);
+    const line = (await cell.textContent())!.trim();
+    if (outline.style !== 'solid' || outline.width !== '1px' || ratio < 3) {
+      failures.push(`${line} : ${outline.width} ${outline.style} ${outline.color} sur ${hex(row)} → ${ratio.toFixed(2)}:1`);
+    }
+  }
+  expect(failures).toEqual([]);
 });

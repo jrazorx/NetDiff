@@ -118,7 +118,7 @@
     littéral, un commentaire, un nombre ou un blanc n'allume rien.
   </p>
   <p>
-    Les occurrences ont un fond gris, et chacune un repère gris sur le ruban, à droite de l'ascenseur : un clic sur
+    Les occurrences ont un fond gris, encadré en thème sombre, et chacune un repère gris sur le ruban, à droite de l'ascenseur : un clic sur
     un repère y amène le diff, en dépliant au besoin la zone repliée. La ligne d'état en donne le nombre, chaque ligne
     inchangée comptant une fois : « WS-CPT : 12 occurrences, dont 3 repliées ». Un clic sur un autre mot remplace la
     mise en évidence ; un clic hors de tout mot ou Échap l'efface.

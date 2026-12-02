@@ -158,12 +158,14 @@
   outline: 1px solid var(--word-ring);
 }
 
-/* Les occurrences de la mise en évidence : un fond gris, sans changer la couleur du texte. Dans un mot
-   changé, le rouge ou le vert du mot reste visible : l'occurrence n'y a qu'un trait gris en bas. */
+/* Les occurrences de la mise en évidence : un fond gris, sans changer la couleur du texte, et en thème
+   sombre un cadre (--occurrence-ring). Dans un mot changé, le rouge ou le vert du mot reste visible :
+   l'occurrence n'y a qu'un trait gris en bas, et le cadre. */
 .diff-row > .code mark {
   color: inherit;
   background: var(--occurrence-bg);
   border-radius: 2px;
+  outline: 1px solid var(--occurrence-ring);
 }
 
 .diff-row > .code :is(del, ins) mark {
