@@ -7,6 +7,8 @@
 # - à chaque push sur main : GitHub Pages, qui sert index.html, netdiff.html et netdiff.html.sha256 ;
 # - à chaque tag de version v* : une Release GitHub, avec netdiff.html et son empreinte en assets.
 # Le README explique comment vérifier l'empreinte et l'attestation.
+# À chaque exécution, pull request comprise, le fichier testé est aussi gardé 7 jours en artefact
+# `netdiff` de l'exécution, sans attestation, pour une recette avant la fusion.
 #
 # Chaque action est épinglée par l'identifiant de son commit, seule référence immuable.
 name: CI
@@ -56,8 +58,8 @@ jobs:
             playwright-report
             test-results
           retention-days: 7
-      - name: Fichier testé, pour la publication
-        if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
+      # À chaque exécution, pull request comprise : une recette peut se faire avant la fusion.
+      - name: Fichier testé, pour la recette et la publication
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: netdiff

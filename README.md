@@ -62,6 +62,8 @@ La CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) vérifie les type
 - à chaque push sur `main`, sur GitHub Pages : la page d'accueil, `netdiff.html` et `netdiff.html.sha256`, octet pour octet identiques ;
 - à chaque tag de version `v*`, dans une Release GitHub, avec `netdiff.html` et `netdiff.html.sha256` en assets.
 
+À chaque exécution, pull request comprise, le fichier testé est aussi gardé 7 jours en artefact `netdiff`, sur la page de l'exécution dans l'onglet Actions. Il n'a pas d'attestation : il sert à une recette avant la fusion.
+
 Publier une version :
 
 ```sh
