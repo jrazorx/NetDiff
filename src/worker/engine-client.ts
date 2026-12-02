@@ -12,7 +12,8 @@
 // Un calcul qui échoue (la mémoire manque près de 100 Mo, par exemple) ne répond pas : le Worker est
 // remplacé par un neuf, et la page en est prévenue, sauf si une demande plus récente attendait déjà.
 
-import type { Chain, ComparisonOptions, NetDiff, ThirdPartyGapLines } from '../engine';
+import type { Computation } from '../chain-input/source-input';
+import type { Chain, ComparisonOptions, ThirdPartyGapLines } from '../engine';
 import EngineWorker from './engine.worker.ts?worker&inline';
 import { StateTextEncoder, type EngineRequest, type EngineResponse } from './protocol';
 
@@ -23,8 +24,8 @@ export interface EngineClient {
 }
 
 export interface EngineCallbacks {
-  /** Le diff net de la dernière chaîne demandée, avec cette chaîne : les plages de lignes renvoient à ses textes. */
-  readonly onResult: (netDiff: NetDiff, chain: Chain) => void;
+  /** Le calcul de la dernière chaîne demandée : son diff net, cette chaîne et les options de comparaison. */
+  readonly onResult: (computation: Computation) => void;
   /** Le calcul de la dernière chaîne demandée a échoué. */
   readonly onFailure: () => void;
 }
@@ -38,7 +39,7 @@ export function createEngineClient({ onResult, onFailure }: EngineCallbacks): En
   let worker = start();
   const states = new StateTextEncoder();
   let latest = 0;
-  let latestChain: Chain = { changeSets: [] };
+  let latestDemand: Demand | null = null;
   let busy = false;
   let waiting: Demand | null = null;
 
@@ -49,9 +50,10 @@ export function createEngineClient({ onResult, onFailure }: EngineCallbacks): En
     return started;
   }
 
-  const send = ({ chain, options }: Demand) => {
+  const send = (demand: Demand) => {
+    const { chain, options } = demand;
     busy = true;
-    latestChain = chain;
+    latestDemand = demand;
     const request: EngineRequest = { kind: 'net-diff', id: ++latest, states: states.encode(chain), options };
     worker.postMessage(request);
   };
@@ -67,9 +69,9 @@ export function createEngineClient({ onResult, onFailure }: EngineCallbacks): En
   function received(event: MessageEvent<EngineResponse>) {
     if (sendWaiting() || event.data.kind !== 'net-diff') return;
     const { id, netDiff } = event.data;
-    if (id !== latest) return;
+    if (id !== latest || !latestDemand) return;
     busy = false;
-    onResult(netDiff, latestChain);
+    onResult({ netDiff, chain: latestDemand.chain, options: latestDemand.options });
   }
 
   function failed(event: ErrorEvent) {

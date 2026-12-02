@@ -43,6 +43,20 @@ describe(`budget : un diff sur ${LINES} lignes en moins de 2 s`, () => {
     expect(ms).toBeLessThan(BUDGET_MS);
   });
 
+  test('N1 avec une ligne D toutes les 7 lignes, sans la clause : les deux côtés sont relus pour comparer leurs lignes D comme du code', () => {
+    const random = seededRandom(10);
+    const before = syntheticProgram(random, LINES).map((line, index) =>
+      index % 7 === 3 ? `      D    DISPLAY 'TRACE ${index} : ' WS-CLIENT` : line,
+    );
+    const after = editProgram(random, before, 500);
+
+    const { result, ms } = timedNetDiff(before, after);
+
+    expectValidDiff(before, after, result.differences);
+    expect(result.pairs.some((pairs) => pairs.length > 0)).toBe(true);
+    expect(ms).toBeLessThan(BUDGET_MS);
+  });
+
   test('deux programmes de 50 000 lignes sans rapport', () => {
     const before = syntheticProgram(seededRandom(3), LINES);
     const after = syntheticProgram(seededRandom(4), LINES).map((line) => line.replace(/-TRAITER\./, '-CONTROLER.'));

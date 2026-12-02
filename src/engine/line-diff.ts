@@ -26,7 +26,8 @@ export function diffPrepared(base: PreparedText, after: PreparedText, idCount: n
 }
 
 function diffSides(base: DiffSide, after: DiffSide, idCount: number): LineChanges {
-  if (!sameIds(base.ids, after.ids)) {
+  // Les mêmes clés des deux côtés : aucune ligne n'a changé.
+  if (!sameValues(base.ids, after.ids)) {
     histogramDiff(base, after, idCount);
     compact(base, after, rediffWithMyers);
     compact(after, base, rediffWithMyers);
@@ -34,8 +35,13 @@ function diffSides(base: DiffSide, after: DiffSide, idCount: number): LineChange
   return { removed: base.changed, added: after.changed };
 }
 
-/** Vrai si les deux suites de lignes ont les mêmes clés. */
-export function sameIds(a: Int32Array, b: Int32Array): boolean {
+/** Vrai si deux textes préparés ont les mêmes clés et les mêmes indentations : leur diff vers un même texte est le même. */
+export function samePrepared(a: PreparedText, b: PreparedText): boolean {
+  return sameValues(a.ids, b.ids) && sameValues(a.indents, b.indents);
+}
+
+/** Vrai si les deux tableaux ont les mêmes valeurs, dans le même ordre. */
+function sameValues(a: Int32Array | Int16Array, b: Int32Array | Int16Array): boolean {
   if (a === b) return true;
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;

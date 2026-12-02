@@ -1,9 +1,10 @@
 // Les raccourcis clavier de la navigation, comme dans le comparateur d'Eclipse (et donc de RDz) :
 // `N` / `P` et `Ctrl+.` / `Ctrl+,` pour la différence suivante ou précédente, `C` / `⇧C` pour le
-// chevauchement suivant ou précédent (bandeaux compris), `Échap` pour désélectionner.
+// chevauchement suivant ou précédent (bandeaux compris), `Échap` pour désélectionner. Et, comme dans
+// VS Code, `F7` / `⇧F7` pour l'occurrence suivante ou précédente de la mise en évidence active.
 
 /** Ce qu'on parcourt au clavier. */
-export type Target = 'difference' | 'overlap';
+export type Target = 'difference' | 'overlap' | 'occurrence';
 
 /** Ce que demande un raccourci : la cible suivante ou précédente d'un genre, ou ne plus rien sélectionner. */
 export type Shortcut = { readonly target: Target; readonly direction: 1 | -1 } | 'deselect';
@@ -28,6 +29,8 @@ export function shortcut(event: KeyboardEvent): Shortcut | null {
     case 'c':
     case 'C':
       return { target: 'overlap', direction: event.shiftKey ? -1 : 1 };
+    case 'F7':
+      return { target: 'occurrence', direction: event.shiftKey ? -1 : 1 };
     case 'Escape':
       return 'deselect';
     default:

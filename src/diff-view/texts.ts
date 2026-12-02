@@ -3,6 +3,7 @@
 
 import type { Difference, DifferenceKind, LineRange, NetDiff, Overlap, OverlapEvent, OverlapNature } from '../engine';
 import type { UnchangedItem } from './display-items';
+import type { SideKind } from './occurrences';
 
 /**
  * Le nom des deux côtés d'un diff : seul, dans une barre de repli (« base 1–9 »), et après « de »
@@ -56,6 +57,61 @@ export function describeSelection(netDiff: NetDiff, { difference, overlap }: Sel
   if (overlap !== null) return describeOverlap(netDiff, overlap);
   if (netDiff.differences.length === 0) return 'Aucune différence';
   return difference === null ? 'Aucune sélection' : describeDifference(netDiff, difference, names);
+}
+
+/**
+ * Le compte des différences, à côté des boutons de navigation : « Différence 3 sur 12 » avec une différence
+ * sélectionnée, « 12 différences » sinon, « Aucune différence » sur un diff net vide.
+ */
+export function differenceCount({ differences }: NetDiff, { difference }: Selection): string {
+  if (differences.length === 0) return 'Aucune différence';
+  if (difference !== null) return `Différence ${number(difference + 1)} sur ${number(differences.length)}`;
+  return count(differences.length, 'différence', 'différences');
+}
+
+/** Le compte des chevauchements : « Chevauchement 1 sur 2 » avec un chevauchement sélectionné, « 2 chevauchements » sinon. */
+export function overlapCount({ overlaps }: NetDiff, { overlap }: Selection): string {
+  if (overlap !== null) return `Chevauchement ${number(overlap + 1)} sur ${number(overlaps.length)}`;
+  return count(overlaps.length, 'chevauchement', 'chevauchements');
+}
+
+/**
+ * Ce que la ligne d'état dit d'une mise en évidence : son nom, le nombre de ses occurrences (une ligne
+ * inchangée compte une fois), combien d'entre elles sont dans une zone repliée, et le rang, à partir de 0,
+ * de celle où F7 a mené (null avant le premier F7).
+ */
+export interface HighlightSummary {
+  readonly label: string;
+  readonly count: number;
+  readonly folded: number;
+  readonly position: number | null;
+}
+
+/** « WS-CPT : 12 occurrences, dont 3 repliées » ; pendant F7, « WS-CPT : 4 sur 12 ». */
+export function describeHighlight({ label, count: n, folded, position }: HighlightSummary): string {
+  if (position !== null) return `${label} : ${number(position + 1)} sur ${number(n)}`;
+  const hidden = folded > 0 ? `, dont ${count(folded, 'repliée', 'repliées')}` : '';
+  return `${label} : ${count(n, 'occurrence', 'occurrences')}${hidden}`;
+}
+
+/**
+ * L'infobulle d'un repère gris du ruban, qui lui sert aussi de nom : « WS-CPT : occurrence 3 sur 12 ·
+ * ligne 42 de l'Après · Cliquer pour y aller », ou, pour des occurrences voisines, « WS-CPT : occurrences
+ * 3 à 5 sur 12 · Cliquer pour y aller ».
+ */
+export function occurrenceMarkerTitle(
+  label: string,
+  first: number,
+  last: number,
+  total: number,
+  where: { readonly side: SideKind; readonly line: number },
+  names = NET_DIFF_SIDE_NAMES,
+): string {
+  const of = number(total);
+  const rank = (n: number) => number(n + 1);
+  return first === last
+    ? `${label} : occurrence ${rank(first)} sur ${of} · ligne ${where.line + 1} ${names[where.side].of} · Cliquer pour y aller`
+    : `${label} : occurrences ${rank(first)} à ${rank(last)} sur ${of} · Cliquer pour y aller`;
 }
 
 /** La lettre du marqueur de chaque nature de chevauchement (spec, story 57). */
@@ -206,6 +262,12 @@ function plural({ start, end }: LineRange, one: string, many: string): string {
   return end - start > 1 ? many : one;
 }
 
-function count(n: number, one: string, many: string): string {
-  return `${n.toLocaleString('fr-FR')} ${n > 1 ? many : one}`;
+/** Un nombre et ce qu'il compte, au singulier ou au pluriel : « 1 occurrence », « 12 345 occurrences ». */
+export function count(n: number, one: string, many: string): string {
+  return `${number(n)} ${n > 1 ? many : one}`;
+}
+
+/** Un nombre écrit à la française : « 12 345 ». */
+function number(n: number): string {
+  return n.toLocaleString('fr-FR');
 }

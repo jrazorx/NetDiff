@@ -3,6 +3,7 @@
 // la colonne 72 et aucun espace de fin : git, qui compare les lignes entières, voit alors les mêmes
 // lignes égales que NetDiff, qui compare les clés.
 
+import { LESS_INDENTED, MORE_INDENTED_FIRST, pb1Pair } from '../cobol/pb1.ts';
 import { PGM0_LINES } from '../cobol/pgm0.ts';
 import { drawLines, editProgram, paragraph, seededRandom, syntheticProgram } from '../cobol/synthetic.ts';
 
@@ -29,7 +30,7 @@ function separatedParagraph(name: string, value: string): string[] {
   return [SEPARATOR, `       ${name}.`, SEPARATOR, `           MOVE ${value} TO WS-LIB`, '           PERFORM 9000-ERREUR', PERIOD, STAR];
 }
 
-/** Les cas de référence : ceux de la recherche (expériences e1 à e8 et famille G) et ceux des tests du moteur. */
+/** Les cas de référence : ceux de la recherche (expériences e1 à e8 et famille G), ceux des tests du moteur et le cas pb1 de la spec v1.1. */
 function referencePairs(): OraclePair[] {
   const pairs: Array<Omit<OraclePair, 'family'>> = [];
   const head = PGM0_LINES.slice(0, 13);
@@ -107,6 +108,17 @@ function referencePairs(): OraclePair[] {
   const shifted = [...block, '           MOVE SPACES TO WS-LIB-1', '           MOVE SPACES TO WS-LIB-2', '           MOVE SPACES TO WS-LIB-3', block[1]!, '           ADD 1 TO WS-TOTAL', ...block];
   pairs.push({ name: 'git t4074 : re-diff après glissement, ajout', before: [...block, ...block, ...block], after: shifted });
   pairs.push({ name: 'git t4074 : re-diff après glissement, suppression', before: shifted, after: [...block, ...block, ...block] });
+
+  const pb1: Array<[string, readonly string[], readonly string[]]> = [
+    ['pb1 : bloc IF ajouté sous un bloc de même fin, PERFORM et END-IF moins indentés plus haut', LESS_INDENTED, ['']],
+    ['pb1 : PERFORM et END-IF moins indentés plus haut, sans ligne blanche', LESS_INDENTED, []],
+    ['pb1 : bloc IF ajouté sous un bloc de même fin, premier END-IF plus indenté', MORE_INDENTED_FIRST, ['']],
+    ['pb1 : premier END-IF plus indenté, sans ligne blanche', MORE_INDENTED_FIRST, []],
+  ];
+  for (const [name, upper, separator] of pb1) {
+    const { before, after } = pb1Pair(upper, separator);
+    pairs.push({ name, before, after });
+  }
 
   return pairs.map((p) => ({ ...p, family: 'référence' }));
 }

@@ -8,6 +8,7 @@ import { INVERTED_PAIR } from '../cobol/input-errors.ts';
 import { OVERLAP_CHAIN } from '../cobol/overlap-chain.ts';
 import { PGM0, PGM0_LINES, text } from '../cobol/pgm0.ts';
 import { contrastRatio, lowContrastTexts, paintedBackground, parseColor, shownColors, type Box, type ContrastFailure } from './contrast.ts';
+import { clickWord } from './click-word.ts';
 import { expect, test, type NetDiffPage } from './fixtures.ts';
 import { hex } from './pixels.ts';
 
@@ -170,29 +171,29 @@ async function threeSources(app: NetDiffPage): Promise<void> {
 }
 
 test.describe('sans dépendre des couleurs', () => {
-  test('une alerte sur une source se voit sans la couleur : sa pastille porte un « ! », et la source affichée est cerclée', async ({ app }) => {
+  test('une alerte sur une source se voit sans la couleur : sa ligne porte un « ! », et la source affichée un trait à gauche', async ({ app }) => {
     await app.open();
     await threeSources(app);
 
-    await expect(app.pill('?BCDEFG')).toHaveAccessibleName(/, 1 alerte$/);
-    await expect(app.pill('?BCDEFG')).toContainText('!');
-    await expect(app.pill('Source sans nom')).not.toContainText('!');
-    // La source affichée : un trait plus épais autour de sa pastille, pas seulement une autre couleur.
-    const ring = (name: string) => app.pill(name).evaluate((button) => getComputedStyle(button.parentElement!).boxShadow);
-    expect(await ring('Nouvelle source')).not.toBe('none');
-    expect(await ring('?BCDEFG')).toBe('none');
+    await expect(app.sourceRow('?BCDEFG')).toHaveAccessibleName(/, 1 alerte$/);
+    await expect(app.sourceRow('?BCDEFG')).toContainText('!');
+    await expect(app.sourceRow('Source sans nom')).not.toContainText('!');
+    // La source affichée : un trait à gauche de sa ligne, pas seulement une autre couleur.
+    const mark = (name: string) => app.sourceRow(name).evaluate((button) => getComputedStyle(button).boxShadow);
+    expect(await mark('Nouvelle source')).not.toBe('none');
+    expect(await mark('?BCDEFG')).toBe('none');
   });
 
-  test('une alerte de saisie se voit sans la couleur : le point de son état porte un « ! », comme son texte dans l’étape et au diff net', async ({ app, page }) => {
+  test('une alerte de saisie se voit sans la couleur : le point de son état porte un « ! », comme son texte dans l’étape et à l’étape « Diff net »', async ({ app, page }) => {
     await app.open();
     await app.pasteChain(INVERTED_PAIR_CHAIN);
 
     expect(await signsIn(app.state(2, 'Avant'))).toEqual(['!']);
     expect(await signsIn(app.state(2, 'Après'))).toEqual(['!']);
     expect(await signsIn(app.state(1, 'Avant'))).toEqual(['✓']);
-    // Le texte de l'alerte suit sa marque « ! », au diff net comme dans l'étape.
+    // Le texte de l'alerte suit sa marque « ! », à l'étape « Diff net » comme dans celle de son texte.
     const alert = (root: Locator | Page) => root.getByRole('paragraph').filter({ hasText: 'Change set 2 : Avant et Après inversés ?' });
-    await expect(alert(app.diff)).toHaveText(/^\s*! Change set 2/);
+    await expect(alert(app.input)).toHaveText(/^\s*! Change set 2/);
     await app.state(2, 'Avant').click();
     await expect(alert(page)).toHaveText(/^\s*! Change set 2/);
   });
@@ -309,8 +310,9 @@ function colorOf(app: NetDiffPage, line: string, word: string): Promise<string> 
 
 for (const { theme, name } of THEMES) {
   test.describe(`contraste AA, ${name}`, () => {
-    // Assez haute pour montrer tout le diff net sans le faire défiler.
-    test.use({ viewport: { width: 1400, height: 1700 } });
+    // Assez haute pour montrer tout le diff net sans le faire défiler, et assez large pour ses deux colonnes à
+    // côté du panneau ouvert (ADR-0006).
+    test.use({ viewport: { width: 1600, height: 1700 } });
 
     test('l’assistant de saisie et l’aide : étapes, frise, étiquette compacte, diff d’un écart tiers', async ({ app, page }) => {
       const failures: string[] = [];
@@ -364,7 +366,7 @@ for (const { theme, name } of THEMES) {
       expect(failures).toEqual([]);
     });
 
-    test('les pastilles des sources et le nom de la source : +x / −y, chevauchements, alerte, source affichée et survolée', async ({ app, page }) => {
+    test('la liste des sources et le nom de la source : +x −y, chevauchements, alerte, source affichée et survolée, ✕', async ({ app, page }) => {
       const failures: string[] = [];
       const audit = async (where: string, root?: string) => failures.push(...listed(where, await lowContrastTexts(page, { root })));
       await app.open();
@@ -373,11 +375,15 @@ for (const { theme, name } of THEMES) {
       await threeSources(app);
 
       await audit('trois sources, la nouvelle affichée');
-      await app.pill('?BCDEFG').click();
+      await app.sourceRow('?BCDEFG').click();
       await audit('nom à compléter, avertissement de nom');
-      await app.pill('Source sans nom').hover();
-      await audit('pastille survolée', 'nav[aria-label="Sources"]');
-      await page.getByRole('button', { name: 'Supprimer la source Nouvelle source' }).click();
+      await app.sourceRow('Source sans nom').hover();
+      await audit('ligne survolée et sa ✕', 'nav[aria-label="Sources"]');
+      await app.sourceRow('?BCDEFG').hover();
+      await audit('source affichée survolée et sa ✕', 'nav[aria-label="Sources"]');
+      await app.sources.getByRole('button', { name: 'Supprimer la source ?BCDEFG' }).hover();
+      await audit('✕ survolée', 'nav[aria-label="Sources"]');
+      await app.removeSource('Nouvelle source');
       await audit('source retirée, « Annuler »', 'nav[aria-label="Sources"]');
 
       expect(failures).toEqual([]);
@@ -393,6 +399,9 @@ for (const { theme, name } of THEMES) {
         await app.open();
         await app.useTheme(theme);
         await app.pasteChain(PALETTE_CHAIN);
+        // Le calcul du Worker reposé et son diff net affiché : l'audit « au repos » porte sur lui.
+        await expect(app.netDiffStep).not.toHaveAttribute('aria-busy', 'true');
+        await expect(app.difference(1)).toBeVisible();
         if (view === 'unifiée') await app.unified.click();
 
         await audit('au repos, zones repliées');
@@ -440,6 +449,25 @@ for (const { theme, name } of THEMES) {
         await app.diff.getByRole('img', { name: /^Chevauchement / }).first().click();
         await page.mouse.move(0, 0);
         await audit('chevauchement sélectionné');
+
+        // Les occurrences d'un mot cliqué, sur leur fond gris : chaque couleur qu'un clic allume (mot réservé,
+        // SQL, nom, paragraphe, nom à marqueur, variable hôte), sur une ligne inchangée, une suppression, une
+        // modification et un ajout. Un clic dans une différence la sélectionne : son voile est compté.
+        for (const [line, word] of [
+          ["05  ws-lib-m     pic x(20) value 'libelle m'.", 'pic'],
+          ['01  :PFX:-zone-a.', ':PFX:'],
+          ['copy cpyerr replacing ==:PFX:== by ==ws-d==.', 'cpyerr'],
+          ['exec sql select a into :ws-a-u from t end-exec', 'select'],
+          ['exec sql select a into :ws-a-u from t end-exec', 'ws-a-u'],
+          ['1000-traiter-u.', '1000-traiter-u'],
+          ['1000-traiter-d.', '1000-traiter-d'],
+        ] as const) {
+          await clickWord(app, line, word);
+          await page.mouse.move(0, 0);
+          await expect(app.diff.locator('mark').first()).toBeVisible();
+          await audit(`occurrences de « ${word} »`);
+        }
+        await page.keyboard.press('Escape');
 
         // La couleur de chaque sorte de mot colorée figure bien dans ce qui a été vérifié.
         await page.mouse.move(0, 0);

@@ -133,15 +133,38 @@ export interface ContrastFailure {
   readonly ratio: number;
 }
 
-/** Une capture de la zone `clip` (par défaut, toute la fenêtre), en pixels entiers. */
-async function capture(page: Page, clip?: Box): Promise<{ image: Rgb[][]; clip: Box }> {
+/** La zone `clip` (par défaut, toute la fenêtre) en pixels entiers, dans la fenêtre. */
+function captureArea(page: Page, clip?: Box): Box {
   const viewport = page.viewportSize()!;
   const x = Math.max(0, Math.floor(clip?.x ?? 0));
   const y = Math.max(0, Math.floor(clip?.y ?? 0));
   const right = Math.min(viewport.width, Math.ceil(clip ? clip.x + clip.width : viewport.width));
   const bottom = Math.min(viewport.height, Math.ceil(clip ? clip.y + clip.height : viewport.height));
-  const box = { x, y, width: right - x, height: bottom - y };
-  return { image: await pixels(page, x, y, box.width, box.height), clip: box };
+  return { x, y, width: right - x, height: bottom - y };
+}
+
+/** Une capture de la zone `clip` (par défaut, toute la fenêtre), en pixels entiers. */
+async function capture(page: Page, clip?: Box): Promise<{ image: Rgb[][]; clip: Box }> {
+  const area = captureArea(page, clip);
+  return { image: await pixels(page, area.x, area.y, area.width, area.height), clip: area };
+}
+
+/** Les essais d'une capture qui montre les textes lus, quand la page change pendant qu'on la prend. */
+const CAPTURE_ATTEMPTS = 5;
+
+/**
+ * Une capture de la zone `clip` et les textes visibles qu'elle montre, lus juste avant et juste après elle.
+ * Si la page change entre-temps (le résultat du Worker qui arrive, une marque ✓ ou ! qui apparaît dans la
+ * frise), la capture ne montre pas les textes lus : leur fond y serait faux, et elle est refaite.
+ */
+async function stableCapture(page: Page, root: string, clip?: Box): Promise<{ image: Rgb[][]; clip: Box; texts: ShownText[] }> {
+  const area = captureArea(page, clip);
+  for (let attempt = 1; ; attempt++) {
+    const before = JSON.stringify(await shownTexts(page, root, area));
+    const { image } = await capture(page, area);
+    const texts = await shownTexts(page, root, area);
+    if (JSON.stringify(texts) === before || attempt === CAPTURE_ATTEMPTS) return { image, clip: area, texts };
+  }
 }
 
 /**
@@ -149,9 +172,9 @@ async function capture(page: Page, clip?: Box): Promise<{ image: Rgb[][]; clip: 
  * `minimum` (4,5:1 pour un texte, WCAG 1.4.3 AA), avec, pour chacun, sa couleur, son fond et le rapport.
  */
 export async function lowContrastTexts(page: Page, { root = 'body', clip, minimum = 4.5 }: { root?: string; clip?: Box; minimum?: number } = {}): Promise<ContrastFailure[]> {
-  const shot = await capture(page, clip);
+  const shot = await stableCapture(page, root, clip);
   const failures: ContrastFailure[] = [];
-  for (const { text, color, box } of await shownTexts(page, root, shot.clip)) {
+  for (const { text, color, box } of shot.texts) {
     const background = backgroundIn(shot.image, shot.clip, box);
     const ink = parseColor(color);
     const blended = ink.rgb.map((channel, i) => Math.round(background[i]! + (channel - background[i]!) * ink.alpha)) as unknown as Rgb;

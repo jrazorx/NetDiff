@@ -73,6 +73,9 @@ export class Guard {
     context.on('page', (page) => this.#watch(page));
     context.on('serviceworker', (worker) => signals().serviceWorkers.push(worker.url()));
     context.on('console', (message) => {
+      // Une page interne du navigateur n'est pas la page testée : le panneau de téléchargements d'Edge
+      // signale parfois l'échec d'une de ses propres ressources (« net::ERR_FAILED »).
+      if (BROWSER_PAGE.test(message.page()?.url() ?? '') || BROWSER_PAGE.test(message.location().url)) return;
       const text = message.text();
       if (message.type() === 'error' || /Content.Security.Policy|Trusted.?Type/i.test(text)) {
         signals().console.push(`${message.type()}: ${text}`);
@@ -125,6 +128,11 @@ export class NetDiffPage {
   readonly zone: Locator;
   /** La frise de la chaîne : un point par état, l'écart tiers entre deux change sets, l'étape « Diff net ». */
   readonly timeline: Locator;
+  /**
+   * La saisie de la source affichée, dans le panneau de gauche : son nom, la frise, puis la carte de l'étape
+   * en cours, ou les alertes de la source à l'étape « Diff net ».
+   */
+  readonly input: Locator;
   readonly diff: Locator;
   readonly page: Page;
 
@@ -134,6 +142,7 @@ export class NetDiffPage {
     this.after = page.getByLabel('Change set 1 — Après', { exact: true });
     this.zone = page.getByRole('textbox', { name: /^Change set \d+ — (Avant|Après)$/ });
     this.timeline = page.getByRole('list', { name: 'Chaîne' });
+    this.input = page.getByRole('region', { name: 'Saisie de la source' });
     this.diff = page.getByRole('region', { name: 'Diff net' });
   }
 
@@ -200,6 +209,12 @@ export class NetDiffPage {
     await this.pasteChain([{ before, after }]);
   }
 
+  /** Ouvre l'application, puis le diff net d'un seul change set : son Avant et son Après collés. */
+  async openChangeSet(before: string, after: string): Promise<void> {
+    await this.open();
+    await this.pasteChangeSet(before, after);
+  }
+
   /** Remplace un texte déjà collé : un clic sur son point de la frise, « remplacer », puis le collage. */
   async replace(n: number, side: 'Avant' | 'Après', text: string): Promise<void> {
     await this.state(n, side).click();
@@ -220,7 +235,7 @@ export class NetDiffPage {
   /** Après le dernier Après : « Voir le diff net → ». */
   async showNetDiff(): Promise<void> {
     await this.page.getByRole('button', { name: 'Voir le diff net →' }).click();
-    // Le diff prend la place de l'étape : le pointeur laissé là le survolerait.
+    // Les alertes prennent la place de la carte : le pointeur laissé là les survolerait.
     await this.page.mouse.move(0, 0);
   }
 
@@ -231,19 +246,28 @@ export class NetDiffPage {
     await this.showNetDiff();
   }
 
-  /** Les pastilles des sources de la session, dans l'en-tête. */
+  /** La liste des sources de la session, en haut du panneau. */
   get sources(): Locator {
     return this.page.getByRole('navigation', { name: 'Sources' });
   }
 
-  /** La pastille d'une source, d'après son nom : « PGMTST1 », ou « Nouvelle source ». */
-  pill(name: string): Locator {
+  /**
+   * La ligne d'une source dans la liste, d'après son nom : « PGMTST1 », ou « Nouvelle source ». Son nom
+   * accessible en dit le reste : « PGMTST1, +1 −1, 1 chevauchement, 1 alerte ».
+   */
+  sourceRow(name: string): Locator {
     return this.sources.getByRole('button', { name: new RegExp(`^${name.replace(/[?.*+()[\]\\]/g, '\\$&')}(,|$)`) });
   }
 
   /** « + Source » : une nouvelle source, que l'assistant affiche aussitôt. */
   async addSource(): Promise<void> {
     await this.sources.getByRole('button', { name: 'Ajouter une source' }).click();
+  }
+
+  /** La ✕ de la ligne d'une source, qui n'apparaît qu'au survol de la ligne : la retire de la session. */
+  async removeSource(name: string): Promise<void> {
+    await this.sourceRow(name).hover();
+    await this.sources.getByRole('button', { name: `Supprimer la source ${name}`, exact: true }).click();
   }
 
   /** Le nom de la source affichée, modifiable. */
@@ -266,16 +290,52 @@ export class NetDiffPage {
     return this.timeline.getByRole('listitem', { name: `Écart tiers entre les change sets ${n} et ${n + 1}` });
   }
 
-  /** L'icône qui bascule le thème, dans l'en-tête : enfoncée en thème clair. */
+  /** L'icône qui bascule le thème, en haut du panneau : enfoncée en thème clair. */
   get themeButton(): Locator {
     return this.page.getByRole('banner').getByRole('button', { name: 'Thème clair' });
   }
 
-  /** Passe dans le thème voulu, par l'icône de l'en-tête : la page s'ouvre toujours en sombre. */
+  /** Passe dans le thème voulu, par l'icône du haut du panneau : sans fragment d'adresse, la page s'ouvre en sombre. */
   async useTheme(theme: 'dark' | 'light'): Promise<void> {
     const light = String(theme === 'light');
     if ((await this.themeButton.getAttribute('aria-pressed')) !== light) await this.themeButton.click();
     await expect(this.themeButton).toHaveAttribute('aria-pressed', light);
+  }
+
+  /** Le bouton ⚙ des réglages, en haut du panneau, à côté du thème. */
+  get settingsButton(): Locator {
+    return this.page.getByRole('banner').getByRole('button', { name: 'Réglages' });
+  }
+
+  /** L'encadré des réglages, qu'ouvre ⚙ : le réglage des guides d'indentation. */
+  get settings(): Locator {
+    return this.page.getByRole('dialog', { name: 'Réglages' });
+  }
+
+  /** Le pas des guides, dans l'encadré des réglages : « tous les [3] caractères ». */
+  get guideStep(): Locator {
+    return this.settings.getByRole('spinbutton', { name: 'Pas des guides' });
+  }
+
+  /** La colonne du premier guide, dans l'encadré des réglages : « à partir de la colonne [12] ». */
+  get guideStart(): Locator {
+    return this.settings.getByRole('spinbutton', { name: 'Colonne du premier guide' });
+  }
+
+  /** Le choix « Aucun guide », dans l'encadré des réglages. */
+  get noGuides(): Locator {
+    return this.settings.getByRole('checkbox', { name: 'Aucun guide' });
+  }
+
+  /** Ouvre l'encadré des réglages d'un clic sur ⚙. */
+  async openSettings(): Promise<void> {
+    await this.settingsButton.click();
+    await expect(this.settings).toBeVisible();
+  }
+
+  /** L'adresse de la page, telle que le navigateur l'affiche et qu'un favori la retient. */
+  address(): Promise<string> {
+    return this.page.evaluate(() => location.href);
   }
 
   /** La ligne du diff qui contient exactement `text` (aux blancs près). */
@@ -325,12 +385,30 @@ export class NetDiffPage {
     return this.lineNumberLeftOf(box.x, box.y + box.height / 2);
   }
 
-  /** La ligne d'état, qui décrit la différence ou le chevauchement sélectionnés. */
+  /**
+   * La ligne d'état, qui décrit la différence ou le chevauchement sélectionnés. Hors des groupes de la barre
+   * d'outils : le compte des différences y dit aussi « Aucune différence ».
+   */
   get selection(): Locator {
-    return this.diff.getByText(/^(Aucune (sélection|différence)|(Différence|Chevauchement) \d+ \/ \d+ — )/);
+    return this.diff.getByText(/^(Aucune (sélection|différence)|(Différence|Chevauchement) \d+ \/ \d+ — )/).and(this.diff.locator(':not([role=group] *)'));
   }
 
-  /** La ligne de statut, au-dessus du diff : calcul en cours, ou un avis passager. */
+  /** La navigation des différences, à droite de la barre d'outils du diff : son compte, ↑ et ↓. */
+  get differenceNavigation(): Locator {
+    return this.diff.getByRole('group', { name: 'Navigation des différences', exact: true });
+  }
+
+  /** La navigation des chevauchements, à droite de celle des différences, quand la source en a. */
+  get overlapNavigation(): Locator {
+    return this.diff.getByRole('group', { name: 'Navigation des chevauchements', exact: true });
+  }
+
+  /** Le compte d'une navigation, annoncé à chaque changement : « Différence 3 sur 12 », « 12 différences »… */
+  count(navigation: Locator): Locator {
+    return navigation.locator('[aria-live="polite"]');
+  }
+
+  /** La ligne de statut, posée sur le bas du diff : calcul en cours, ou un avis passager. */
   get status(): Locator {
     return this.diff.getByRole('status');
   }

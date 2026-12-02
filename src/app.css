@@ -43,6 +43,15 @@
   --word-added-hover: #2b7e4b;
   --word-text: #fff;
   --word-ring: rgba(255, 255, 255, 0.85);
+  /* Les occurrences d'une mise en évidence : un fond gris discret, où chaque couleur de mot tient 4,5:1,
+     voile de la sélection compris ; dans un mot changé, un trait en bas (--occurrence-edge). Leurs
+     repères gris sur le ruban (--occurrence-marker, 3:1 sur --panel-2). Le fond ne peut guère s'éclaircir
+     sans faire passer le rose des membres COPY sous 4,5:1 : un cadre de 1 px (--occurrence-ring, 5,5:1 au
+     moins sur les fonds des rangées) les rend visibles, sur les lignes des différences comprises. */
+  --occurrence-bg: #33383f;
+  --occurrence-edge: #c3cad6;
+  --occurrence-ring: #9aa3b2;
+  --occurrence-marker: #8a93a3;
   --filler-a: #1c1f25;
   --filler-b: #23272e;
   --guide: rgba(255, 255, 255, 0.07);
@@ -80,7 +89,7 @@
   --backdrop: rgba(0, 0, 0, 0.6);
 }
 
-/* Thème clair, choisi par l'icône de l'en-tête : jamais d'après le réglage du système (pas de
+/* Thème clair, choisi par l'icône du haut du panneau : jamais d'après le réglage du système (pas de
    prefers-color-scheme), jamais mémorisé. Mêmes variables que le sombre, palette de la spec. */
 :root[data-theme='light'] {
   color-scheme: light;
@@ -116,6 +125,11 @@
   --word-removed-hover: #fde0e0;
   --word-added-hover: #c6efd1;
   --word-ring: rgba(0, 0, 0, 0.6);
+  --occurrence-bg: #dcdfe5;
+  --occurrence-edge: #4a5263;
+  /* Le fond gris suffit sur un fond clair : pas de cadre. */
+  --occurrence-ring: transparent;
+  --occurrence-marker: #6b7280;
   --filler-a: #f4f5f7;
   --filler-b: #e9ebef;
   --guide: rgba(0, 0, 0, 0.07);
