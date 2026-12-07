@@ -1,5 +1,6 @@
-// Le ruban de repères, le long de l'ascenseur : un repère par différence, de la couleur de son type, et
-// un losange par chevauchement. Construit avec createElement, comme le reste de l'affichage.
+// Le ruban de repères, le long de l'ascenseur : un repère par différence, de la couleur de son type, un
+// losange par chevauchement, et, dans une voie à droite, un repère gris par occurrence de la mise en
+// évidence. Construit avec createElement, comme le reste de l'affichage.
 //
 // Le ruban a la hauteur de la piste de l'ascenseur, et y place chaque repère à l'échelle de tout le
 // document. Comme la règle d'aperçu de VS Code, un repère plus petit que le minimum est centré sur ce
@@ -25,16 +26,41 @@ export interface Span {
   readonly height: number;
 }
 
+/** Les occurrences d'une mise en évidence, dans la voie qui leur est réservée, dans l'ordre du document. */
+export interface OccurrenceLane {
+  readonly count: number;
+  /** La hauteur d'une occurrence dans le document, en pixels : celle d'une rangée. */
+  readonly height: number;
+  /** La position de l'occurrence `index` dans le document, en pixels : lue à chaque placement. */
+  top(index: number): number;
+  /** L'infobulle du repère des occurrences `first` à `last` (comprise), qui lui sert aussi de nom. */
+  title(first: number, last: number): string;
+}
+
 export class Ribbon {
   readonly element: HTMLElement;
   readonly #markers: HTMLElement[];
   readonly #sizes: readonly (number | undefined)[];
+  readonly #onPickOccurrence: (index: number) => void;
+  /** La voie des occurrences : ses repères, et le rang de la première occurrence de chacun. */
+  #lane: OccurrenceLane | null = null;
+  #laneMarkers: HTMLElement[] = [];
+  readonly #firstOccurrence = new Map<Element, number>();
+  #track = 0;
+  #documentHeight = 0;
 
   /**
    * `onPick` : appelé avec le rang du repère cliqué. `onJump` : appelé, pour un clic entre les repères,
-   * avec la position cliquée, de 0 (en haut du ruban) à 1 (en bas).
+   * avec la position cliquée, de 0 (en haut du ruban) à 1 (en bas). `onPickOccurrence` : appelé avec le
+   * rang de la première occurrence du repère gris cliqué.
    */
-  constructor(markers: readonly Marker[], onPick: (index: number) => void, onJump: (fraction: number) => void) {
+  constructor(
+    markers: readonly Marker[],
+    onPick: (index: number) => void,
+    onJump: (fraction: number) => void,
+    onPickOccurrence: (index: number) => void,
+  ) {
+    this.#onPickOccurrence = onPickOccurrence;
     this.element = document.createElement('nav');
     this.element.className = 'diff-ribbon';
     this.element.setAttribute('aria-label', 'Ruban de repères');
@@ -51,6 +77,8 @@ export class Ribbon {
     this.element.append(...this.#markers);
     const indexOf = new Map<Element, number>(this.#markers.map((marker, index) => [marker, index]));
     this.element.addEventListener('click', (event) => {
+      const occurrence = (event.target as Element).closest('.diff-occurrence-marker');
+      if (occurrence) return this.#onPickOccurrence(this.#firstOccurrence.get(occurrence)!);
       const marker = (event.target as Element).closest('.diff-marker');
       if (marker) return onPick(indexOf.get(marker)!);
       const { top, height } = this.element.getBoundingClientRect();
@@ -77,6 +105,8 @@ export class Ribbon {
    * CSSOM, que la CSP admet.
    */
   place(track: number, documentHeight: number, span: (index: number) => Span): void {
+    this.#track = track;
+    this.#documentHeight = documentHeight;
     this.element.style.setProperty('height', `${track}px`);
     const scale = track / Math.max(documentHeight, track);
     this.#markers.forEach((marker, index) => {
@@ -88,5 +118,48 @@ export class Ribbon {
       marker.style.setProperty('top', `${y}px`);
       if (fixed === undefined) marker.style.setProperty('height', `${size}px`);
     });
+    this.#placeLane();
+  }
+
+  /**
+   * Remplace la voie des occurrences (null : aucune), à l'échelle du dernier placement. Des occurrences si
+   * proches qu'elles se recouvriraient sur le ruban partagent un repère : un clic l'amène à la première.
+   */
+  setOccurrences(lane: OccurrenceLane | null): void {
+    this.#lane = lane;
+    this.#placeLane();
+  }
+
+  #placeLane(): void {
+    for (const marker of this.#laneMarkers) marker.remove();
+    this.#laneMarkers = [];
+    this.#firstOccurrence.clear();
+    const lane = this.#lane;
+    if (!lane || lane.count === 0) return;
+    const track = this.#track;
+    const scale = track / Math.max(this.#documentHeight, track);
+    const size = Math.max(MIN_MARKER_HEIGHT, lane.height * scale);
+    // Le centre de chaque occurrence sur le ruban.
+    const center = (index: number) => (lane.top(index) + lane.height / 2) * scale;
+    const markers: HTMLElement[] = [];
+    for (let first = 0, middle = center(0); first < lane.count; ) {
+      let last = first;
+      let next = Infinity;
+      while (last + 1 < lane.count && (next = center(last + 1)) < middle + size) last++;
+      const y = Math.min(Math.max(middle - size / 2, 0), track - size);
+      const marker = document.createElement('button');
+      marker.type = 'button';
+      marker.className = 'diff-occurrence-marker';
+      marker.title = lane.title(first, last);
+      marker.tabIndex = -1;
+      marker.style.setProperty('top', `${y}px`);
+      marker.style.setProperty('height', `${size}px`);
+      this.#firstOccurrence.set(marker, first);
+      markers.push(marker);
+      first = last + 1;
+      middle = next;
+    }
+    this.#laneMarkers = markers;
+    this.element.append(...markers);
   }
 }

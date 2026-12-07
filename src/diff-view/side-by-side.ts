@@ -41,9 +41,9 @@ class SideBySideRows extends RowBuilder {
     if (unpaired) row.classList.add('unpaired');
     if (cut) row.classList.add('cut');
     const baseNumber = row.firstElementChild!;
-    const baseCode = baseNumber.nextElementSibling!;
+    const baseCode = baseNumber.nextElementSibling as HTMLElement;
     const afterNumber = baseCode.nextElementSibling!;
-    const afterCode = afterNumber.nextElementSibling!;
+    const afterCode = afterNumber.nextElementSibling as HTMLElement;
     fill(baseNumber, baseCode, this.base, base, pair && removedWords(pair));
     fill(afterNumber, afterCode, this.after, after, pair && addedWords(pair));
     this.marks.decorate(row, base, after, baseCode, afterCode);

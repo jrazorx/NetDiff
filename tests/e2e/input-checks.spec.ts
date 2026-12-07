@@ -1,7 +1,7 @@
 // Les contrôles de saisie (spec, stories 36 à 44, 108) : des alertes jamais bloquantes, en point orange sur
 // l'état concerné dans la frise, avec leur texte au survol et dans l'étape, et en point orange sur la
-// pastille de la source ; une correction en un clic quand c'est possible. COBOL synthétique uniquement
-// (ADR-0002).
+// ligne de la source dans la liste ; une correction en un clic quand c'est possible. COBOL synthétique
+// uniquement (ADR-0002).
 
 import { INVERTED_PAIR, OUT_OF_ORDER, S1 as ADD_2 } from '../cobol/input-errors.ts';
 import { PGM0_LINES as PGM0_TUPLE, text } from '../cobol/pgm0.ts';
@@ -26,7 +26,7 @@ function changeSets(states: readonly (readonly string[])[]): { before: string; a
 }
 
 test.describe('boutons de correction', () => {
-  test('une paire inversée : un point orange sur ses deux états et sur la pastille, et « Échanger Avant et Après » la corrige', async ({ app, page }) => {
+  test('une paire inversée : un point orange sur ses deux états et sur la ligne de la source, et « Échanger Avant et Après » la corrige', async ({ app, page }) => {
     const alert =
       'Change set 2 : Avant et Après inversés ? Les échanger ferait passer les écarts tiers voisins de 5 lignes à 1. ' +
       'Sinon, ce change set défait peut-être un écart tiers.';
@@ -38,8 +38,8 @@ test.describe('boutons de correction', () => {
     await expect(app.state(2, 'Après')).toHaveAttribute('title', alert);
     await expect(app.state(1, 'Après')).toHaveAttribute('title', 'Change set 1 — Après');
     await expect(app.state(3, 'Avant')).toHaveAttribute('title', 'Change set 3 — Avant');
-    await expect(app.pill('PGMTST1')).toHaveAccessibleName(/, 1 alerte$/);
-    await expect(app.pill('PGMTST1')).toContainText('!');
+    await expect(app.sourceRow('PGMTST1')).toHaveAccessibleName(/, 1 alerte$/);
+    await expect(app.sourceRow('PGMTST1')).toContainText('!');
     // Non bloquante : le diff net est calculé.
     await expect(app.difference(1)).toBeVisible();
 
@@ -52,7 +52,7 @@ test.describe('boutons de correction', () => {
     await expect(app.gap(2)).toHaveText('connectés');
     await expect(app.state(2, 'Avant')).toHaveAttribute('title', 'Change set 2 — Avant');
     await expect(page.getByText(alert)).toHaveCount(0);
-    await expect(app.pill('PGMTST1')).toHaveAccessibleName(/chevauchements?$/);
+    await expect(app.sourceRow('PGMTST1')).toHaveAccessibleName(/chevauchements?$/);
     await expect(page.getByRole('status').filter({ hasText: 'Change set 2 : Avant et Après échangés.' })).toBeVisible();
 
     // « Annuler » remet les textes où ils étaient, et l'alerte revient.
@@ -70,7 +70,7 @@ test.describe('boutons de correction', () => {
       await expect(app.state(n, 'Avant')).toHaveAttribute('title', alert);
       await expect(app.state(n, 'Après')).toHaveAttribute('title', alert);
     }
-    await expect(app.pill('PGMTST1')).toHaveAccessibleName(/, 1 alerte$/);
+    await expect(app.sourceRow('PGMTST1')).toHaveAccessibleName(/, 1 alerte$/);
 
     await app.state(3, 'Avant').click();
     await expect(page.getByText(alert)).toBeVisible();
@@ -79,7 +79,7 @@ test.describe('boutons de correction', () => {
     await expect(app.gap(1)).toHaveText('+1 / −0');
     await expect(app.gap(2)).toHaveText('connectés');
     await expect(app.state(3, 'Avant')).toHaveAttribute('title', 'Change set 3 — Avant');
-    await expect(app.pill('PGMTST1')).toHaveAccessibleName(/chevauchements?$/);
+    await expect(app.sourceRow('PGMTST1')).toHaveAccessibleName(/chevauchements?$/);
     await expect(page.getByRole('status').filter({ hasText: 'Change sets 2 et 3 échangés.' })).toBeVisible();
     await app.netDiffStep.click();
     await expect(app.difference(1)).toContainText('STOP RUN');
@@ -130,9 +130,9 @@ test.describe('une alerte par contrôle, sur l’état du texte en cause', () =>
       await app.pasteChangeSet(before, after);
 
       for (const [n, side] of states) await expect(app.state(n, side)).toHaveAttribute('title', alert);
-      await expect(app.pill('PGMTST1')).toHaveAccessibleName(/, 1 alerte$/);
-      // Toutes les alertes de la source, à l'étape « Diff net ».
-      await expect(app.diff.getByText(alert)).toBeVisible();
+      await expect(app.sourceRow('PGMTST1')).toHaveAccessibleName(/, 1 alerte$/);
+      // Toutes les alertes de la source, à l'étape « Diff net », dans le panneau.
+      await expect(app.input.getByText(alert)).toBeVisible();
       const [n, side] = states[0];
       await app.state(n, side).click();
       await expect(page.getByText(alert)).toBeVisible();
@@ -154,11 +154,11 @@ test.describe('un Avant qui ressemble trop peu à l’Après précédent', () =>
     ]);
 
     await expect(app.state(2, 'Avant')).toHaveAttribute('title', unlike);
-    await expect(app.pill('PGMTST1')).toHaveAccessibleName(/, 1 alerte$/);
+    await expect(app.sourceRow('PGMTST1')).toHaveAccessibleName(/, 1 alerte$/);
 
     await app.replace(2, 'Avant', program('PGMAUTRE', OTHER));
     await expect(app.state(2, 'Avant')).toHaveAttribute('title', misnamed);
-    await expect(app.pill('PGMTST1')).toHaveAccessibleName(/, 1 alerte$/);
+    await expect(app.sourceRow('PGMTST1')).toHaveAccessibleName(/, 1 alerte$/);
   });
 });
 
@@ -178,8 +178,8 @@ test('au-delà de 100 Mo collés dans la session, une alerte non bloquante sur l
   await expect(app.state(1, 'Avant')).toHaveAttribute('title', alert);
   await app.state(1, 'Avant').click();
   await expect(page.getByText(alert)).toBeVisible();
-  await expect(app.pill('PGMVOL2')).toHaveAccessibleName(/, 1 alerte$/);
-  await expect(app.pill('PGMVOL1')).not.toHaveAccessibleName(/alerte/);
+  await expect(app.sourceRow('PGMVOL2')).toHaveAccessibleName(/, 1 alerte$/);
+  await expect(app.sourceRow('PGMVOL1')).not.toHaveAccessibleName(/alerte/);
   // Non bloquante : l'assistant demande l'Après 1.
   await page.getByRole('button', { name: 'Suivant →' }).click();
   await expect(app.zone).toHaveAccessibleName('Change set 1 — Après');

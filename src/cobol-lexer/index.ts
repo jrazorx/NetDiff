@@ -6,7 +6,10 @@
 //   fonction au lieu de les allouer) ;
 // - `lexSource(lignes)` : les jetons de toute une source, avec les règles qui portent sur la source
 //   entière (`WITH DEBUGGING MODE`, `DECIMAL-POINT IS COMMA`), en tableaux typés ; `lineTokens` les relit ;
-// - `isReservedKind(catégorie)` : vrai pour les mots réservés, que l'appariement ignore.
+//   `lexSource(lignes, { debuggingMode: true })` lit ses lignes `D` comme du code, clause ou non ;
+// - `isReservedKind(catégorie)` : vrai pour les mots réservés, que l'appariement ignore ;
+// - `forEachWord(ligne, jetons, i, visite)` : les mots COBOL d'une ligne, un nom prolongé par ses marqueurs
+//   :XXXXXX: ne formant qu'un mot, pour les mots changés et la mise en évidence d'un mot cliqué.
 //
 // Les blocs `EXEC SQL` et `EXEC CICS` suivent les règles de leur langage : mots SQL de Db2 13, variables
 // hôtes et commentaires `--` ; commandes et options de CICS TS 6.x, arguments entre parenthèses.
@@ -22,5 +25,6 @@ export {
   type Quote,
   type TokenSink,
 } from './lexer';
-export { lexSource } from './source';
+export { forEachWord, isNameKind } from './cobol-words';
+export { lexSource, type SourceOptions } from './source';
 export { isReservedKind, lineTokens, TOKEN_KINDS, type SourceTokens, type Token, type TokenKind } from './tokens';

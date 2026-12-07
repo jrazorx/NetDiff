@@ -1,6 +1,8 @@
 // Oracle hors CI : la taille et la position des différences de NetDiff, comparées à celles de
 // `git diff --histogram` (git 2.54 ou ultérieur, qui intègre le re-diff après glissement, e417277)
 // sur un corpus fixe. Lancer `npm run test:oracle` ; sans git assez récent, le test est ignoré.
+// Avec « Ignorer les espaces », la référence est `git diff --histogram -w`, qui place lui aussi une
+// différence d'après l'indentation réelle de ses lignes (cas pb1 de la spec v1.1).
 //
 // NetDiff met de côté le début et la fin communs des deux textes avant histogram, comme JGit et
 // imara-diff, et non comme git. Sur des lignes très répétitives, histogram voit alors une région plus
@@ -12,7 +14,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
-import { computeNetDiff } from '../../src/engine/index.ts';
+import { computeNetDiff, type ComparisonOptions } from '../../src/engine/index.ts';
 import { text } from '../cobol/pgm0.ts';
 import { oracleCorpus, type OraclePair } from './corpus.ts';
 
@@ -36,14 +38,17 @@ afterAll(() => {
   if (workDir) rmSync(workDir, { recursive: true, force: true });
 });
 
-/** Les blocs de git sur les lignes entières, ou sur leurs clés (colonnes 7 et suivantes) si `keysOnly`. */
-function gitHunks(pair: OraclePair, keysOnly = false): Hunk[] {
+/**
+ * Les blocs de git sur les lignes entières, ou sur leurs clés (colonnes 7 et suivantes) si `keysOnly`.
+ * Avec `ignoreAllSpace`, git compare les lignes sans aucun blanc (`-w`).
+ */
+function gitHunks(pair: OraclePair, keysOnly = false, ignoreAllSpace = false): Hunk[] {
   const lines = (side: readonly string[]) => (keysOnly ? side.map((line) => line.slice(6)) : side);
   writeFileSync(join(workDir, 'avant'), text(lines(pair.before)));
   writeFileSync(join(workDir, 'apres'), text(lines(pair.after)));
   const result = spawnSync(
     'git',
-    ['-c', 'core.autocrlf=false', '-c', 'diff.indentHeuristic=true', 'diff', '--no-index', '--no-color', '--no-ext-diff', '--histogram', '-U0', 'avant', 'apres'],
+    ['-c', 'core.autocrlf=false', '-c', 'diff.indentHeuristic=true', 'diff', '--no-index', '--no-color', '--no-ext-diff', '--histogram', '-U0', ...(ignoreAllSpace ? ['-w'] : []), 'avant', 'apres'],
     { cwd: workDir, encoding: 'utf8' },
   );
   if (result.status !== 0 && result.status !== 1) throw new Error(`git diff a échoué : ${result.stderr}`);
@@ -60,8 +65,8 @@ function gitHunks(pair: OraclePair, keysOnly = false): Hunk[] {
   return hunks;
 }
 
-function netDiffHunks(pair: OraclePair): Hunk[] {
-  const { differences } = computeNetDiff({ changeSets: [{ before: text(pair.before), after: text(pair.after) }] });
+function netDiffHunks(pair: OraclePair, options?: ComparisonOptions): Hunk[] {
+  const { differences } = computeNetDiff({ changeSets: [{ before: text(pair.before), after: text(pair.after) }] }, options);
   return differences.map((d) => ({ base: [d.base.start, d.base.end], after: [d.after.start, d.after.end] }));
 }
 
@@ -108,6 +113,14 @@ describe.skipIf(!gitIsRecent)(`oracle git diff --histogram (git ${version?.join(
   test('les cas de référence donnent exactement les différences de git', () => {
     const references = results.filter((r) => r.pair.family === 'référence');
     for (const r of references) expect(r.ours, r.pair.name).toEqual(r.git);
+  });
+
+  test('avec « Ignorer les espaces », les cas de référence donnent exactement les différences de git diff -w', () => {
+    // git -w ignore aussi les blancs des littéraux : aucun cas de référence n'en change.
+    const ignoreSpaces: ComparisonOptions = { ignoreWhitespace: true, ignoreCase: false };
+    for (const r of results.filter((r) => r.pair.family === 'référence')) {
+      expect(netDiffHunks(r.pair, ignoreSpaces), r.pair.name).toEqual(gitHunks(r.pair, false, true));
+    }
   });
 
   test('sur les éditions réalistes et les grandes sources, les différences sont celles de git', () => {

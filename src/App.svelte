@@ -1,27 +1,47 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
-  import AlertLine from './chain-input/AlertLine.svelte';
   import ChainWizard from './chain-input/ChainWizard.svelte';
   import { addSource, currentSource, newSession, removeSource, selectSource, updateSource, type Session } from './chain-input/session';
   import { sourceAlerts, volumeAlert, type SourceAlerts, type VolumeAlert } from './chain-input/source-alerts';
-  import { hasText, type Computation, type SourceInput } from './chain-input/source-input';
+  import { hasText, netDiffTexts, type Computation, type SourceInput } from './chain-input/source-input';
   import { sourceNaming, type SourceNaming } from './chain-input/source-naming';
-  import SourcePills, { type SourcePill } from './chain-input/SourcePills.svelte';
-  import { mountDiffView, type DiffView, type Selection, type ViewKind } from './diff-view/diff-view';
-  import { describeSelection } from './diff-view/texts';
+  import SourceList, { type SourceItem } from './chain-input/SourceList.svelte';
+  import { mountDiffView, type DiffView, type Selection, type Target, type ViewKind } from './diff-view/diff-view';
+  import { describeHighlight, describeSelection, differenceCount, overlapCount } from './diff-view/texts';
   import { unifiedDiff } from './diff-view/unified-diff';
-  import type { Chain, NetDiff } from './engine';
+  import type { Chain, ComparisonOptions, NetDiff } from './engine';
   import Help from './help/Help.svelte';
+  import { provideIndentGuides } from './settings/guides-context';
+  import { readSettings, rememberSettings, type PageSettings } from './settings/page-settings';
+  import Settings from './settings/Settings.svelte';
   import SourceEngine from './worker/SourceEngine.svelte';
 
-  /** Où en est le calcul d'une source : le dernier abouti, et celui qui est en cours ou qui a échoué. */
-  interface Computed {
-    /** Résultat volumineux : jamais de proxy profond sur les lignes du diff. */
-    readonly last: Computation | null;
+  /**
+   * Où en est le calcul d'une source : le dernier abouti, le diff net qu'il donne à afficher et celui qui l'est,
+   * et le calcul qui est en cours ou qui a échoué.
+   */
+  interface ComputeState {
+    /** Le dernier calcul abouti. Résultat volumineux : jamais de proxy profond sur les lignes du diff. */
+    readonly computation: Computation | null;
+    /** Le diff net que ce calcul donne à afficher, null tant que le change set 1 n'est pas complet. */
+    readonly next: Display | null;
+    /** Le diff net affiché : le précédent, jusqu'à ce que le calcul se repose (`showNext`). */
+    readonly displayed: Display | null;
     readonly computing: boolean;
     /** Le dernier calcul a échoué : le diff net affiché, s'il y en a un, est celui du calcul précédent. */
     readonly failed: boolean;
+  }
+
+  /**
+   * Un diff net à afficher, et ce dont il est tiré : les textes des change sets complets et les toggles. Un
+   * calcul qui part des mêmes (un Avant collé seul, un change set ajouté) ne remplace pas celui affiché : la
+   * vue n'est reconstruite que si le diff net change (ADR-0006).
+   */
+  interface Display {
+    readonly netDiff: NetDiff;
+    readonly texts: readonly string[];
+    readonly options: ComparisonOptions;
   }
 
   /** Ce que la page tire du dernier calcul d'une source : son nom, et ses alertes. */
@@ -34,7 +54,7 @@
   // proxy sur les textes.
   let session = $state.raw(newSession());
   /** Le dernier calcul de chaque source, par identifiant. */
-  let computed = $state.raw<ReadonlyMap<number, Computed>>(new Map());
+  let computed = $state.raw<ReadonlyMap<number, ComputeState>>(new Map());
   const NOTHING: Selection = { difference: null, overlap: null };
   const NO_CHAIN: Chain = { changeSets: [] };
   const COMPUTE_FAILED =
@@ -47,41 +67,67 @@
   let ignoreWhitespace = $state(false);
   let ignoreCase = $state(false);
   let notice = $state('');
+  /** Ce que la ligne d'état dit de la mise en évidence : « WS-CPT : 12 occurrences, dont 3 repliées ». */
+  let highlightText = $state('');
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
   let view: DiffView | undefined;
-  // Le thème : sombre à chaque ouverture, comme RDz ; ni le réglage du système ni un choix mémorisé
-  // (ADR-0002) n'y changent rien.
-  let light = $state(false);
+  let columns = $state<HTMLElement>();
+  // Les réglages d'affichage : les guides d'indentation et le thème, sombre par défaut comme RDz. À
+  // l'ouverture, ceux du fragment de l'adresse, lu une seule fois (ADR-0002) ; le réglage du système n'y
+  // change rien.
+  let settings = $state.raw<PageSettings>(readSettings(window.location.hash));
+  const light = $derived(settings.theme === 'light');
+  // Le diff d'un écart tiers suit le même réglage des guides.
+  provideIndentGuides(() => settings.guides);
+  // Le panneau replié en une bande : déplié à chaque ouverture, l'état replié n'est retenu nulle part.
+  let folded = $state(false);
+  let foldButton = $state<HTMLButtonElement>();
+  let unfoldButton = $state<HTMLButtonElement>();
 
   // Les couleurs des deux thèmes sont dans app.css, sous :root et :root[data-theme='light'].
   $effect(() => {
-    document.documentElement.dataset.theme = light ? 'light' : 'dark';
+    document.documentElement.dataset.theme = settings.theme;
   });
+
+  /**
+   * Un réglage change : il s'applique aussitôt, au diff affiché sans le reconstruire, et s'écrit dans le
+   * fragment de l'adresse, pour un favori.
+   */
+  function changeSettings(next: PageSettings) {
+    settings = next;
+    view?.setIndentGuides(next.guides);
+    rememberSettings(next);
+  }
 
   const source = $derived(currentSource(session));
   const current = $derived(computed.get(source.id));
-  const netDiff = $derived(current?.last?.netDiff ?? null);
+  const netDiff = $derived(current?.computation?.netDiff ?? null);
   const computing = $derived(current?.computing ?? false);
   const failed = $derived(current?.failed ?? false);
   const selection = $derived(selections.get(source.id) ?? NOTHING);
   const pasted = $derived(session.sources.some(hasText));
-  const selectionText = $derived(netDiff ? describeSelection(netDiff, selection) : '');
+  /** Le diff net affiché, qui n'est pas toujours celui du dernier calcul (`netDiff`). */
+  const displayedDiff = $derived(current?.displayed?.netDiff ?? null);
+  const selectionText = $derived(displayedDiff ? describeSelection(displayedDiff, selection) : '');
 
   // Le volume total collé, sur toute la session : son alerte se pose sur la zone qui le fait dépasser 100 Mo.
   const volume = $derived(volumeAlert(session.sources));
   const states = $derived(new Map(session.sources.map((input) => [input.id, stateOf(input, computed.get(input.id), volume)])));
   const naming = $derived(states.get(source.id)!.naming);
   const alerts = $derived(states.get(source.id)!.alerts);
-  const pills = $derived(session.sources.map((input) => pillOf(input, states.get(input.id)!, computed.get(input.id))));
+  const sourceItems = $derived(session.sources.map((input) => sourceItemOf(input, states.get(input.id)!, computed.get(input.id))));
+  /** Le nom de la source affichée, celui de sa ligne dans la liste : la bande du panneau replié le garde. */
+  const listedName = $derived(sourceItems.find((item) => item.id === source.id)!.label);
 
-  function stateOf(input: SourceInput, result: Computed | undefined, volume: VolumeAlert | null): SourceState {
-    const last = result?.last ?? null;
-    const naming = sourceNaming(input, last);
-    return { naming, alerts: sourceAlerts(input, naming, last, volume) };
+  function stateOf(input: SourceInput, result: ComputeState | undefined, volume: VolumeAlert | null): SourceState {
+    const computation = result?.computation ?? null;
+    const naming = sourceNaming(input, computation);
+    return { naming, alerts: sourceAlerts(input, naming, computation, volume) };
   }
 
-  function pillOf(input: SourceInput, { naming, alerts }: SourceState, result: Computed | undefined): SourcePill {
-    const diff = result?.last?.netDiff;
+  /** La ligne d'une source dans la liste : son nom, `+x −y`, ses chevauchements et ses alertes. */
+  function sourceItemOf(input: SourceInput, { naming, alerts }: SourceState, result: ComputeState | undefined): SourceItem {
+    const diff = result?.computation?.netDiff;
     // Le diff net existe dès le premier change set complet.
     const available = diff != null && diff.incomplete?.lastCompleteChangeSet !== 0;
     let added = 0;
@@ -100,7 +146,14 @@
   }
 
   function computeStarted(id: number) {
-    computed = new Map(computed).set(id, { last: computed.get(id)?.last ?? null, computing: true, failed: false });
+    const previous = computed.get(id);
+    computed = new Map(computed).set(id, {
+      computation: previous?.computation ?? null,
+      next: previous?.next ?? null,
+      displayed: previous?.displayed ?? null,
+      computing: true,
+      failed: false,
+    });
   }
 
   /** Le calcul a échoué : le précédent reste affiché, et la ligne de statut le dit jusqu'au calcul suivant. */
@@ -108,27 +161,59 @@
     const previous = computed.get(id);
     if (!previous) return;
     computed = new Map(computed).set(id, { ...previous, computing: false, failed: true });
+    showNext(id);
   }
 
-  // Le nouveau diff net est affiché par une nouvelle vue : les zones dépliées à la main s'y referment.
-  function computeEnded(id: number, netDiff: NetDiff, chain: Chain) {
+  function computeEnded(id: number, computation: Computation) {
     if (!session.sources.some((input) => input.id === id)) return;
-    computed = new Map(computed).set(id, { last: { netDiff, chain }, computing: false, failed: false });
-    if (selections.has(id)) {
-      const next = new Map(selections);
-      next.delete(id);
-      selections = next;
-    }
+    const previous = computed.get(id);
+    const next = displayOf(computation, previous?.next ?? null);
+    computed = new Map(computed).set(id, { computation, next, displayed: previous?.displayed ?? null, computing: false, failed: false });
+    showNext(id);
+  }
+
+  /**
+   * Affiche le diff net du dernier calcul d'une source, s'il a changé, à la frame suivante, et seulement si
+   * aucun calcul n'est reparti entre-temps : une rafale de collages ne reconstruit le diff qu'une fois, à la
+   * fin, au lieu de bloquer la page au milieu de la saisie (30 000 lignes à construire). Un nouveau diff net
+   * affiché l'est par une nouvelle vue : la sélection s'y perd, et les zones dépliées à la main s'y referment.
+   */
+  function showNext(id: number) {
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        const result = computed.get(id);
+        if (!result || result.computing || result.next === result.displayed) return;
+        computed = new Map(computed).set(id, { ...result, displayed: result.next });
+        if (selections.has(id)) {
+          const kept = new Map(selections);
+          kept.delete(id);
+          selections = kept;
+        }
+      }),
+    );
+  }
+
+  /** Le diff net à afficher après un calcul : celui d'avant, s'il est tiré des mêmes textes avec les mêmes toggles. */
+  function displayOf({ netDiff, chain, options }: Computation, previous: Display | null): Display | null {
+    const texts = netDiffTexts(chain);
+    if (texts.length === 0) return null;
+    const same =
+      previous !== null &&
+      previous.options.ignoreWhitespace === options.ignoreWhitespace &&
+      previous.options.ignoreCase === options.ignoreCase &&
+      previous.texts.length === texts.length &&
+      previous.texts.every((text, index) => text === texts[index]);
+    return same ? previous : { netDiff, texts, options };
   }
 
   /** La dernière source retirée, qu'« Annuler » rétablit tant que le relecteur n'a rien fait d'autre. */
-  let removal = $state.raw<{ message: string; before: Session; after: Session } | null>(null);
+  let removal = $state.raw<{ id: number; message: string; before: Session; after: Session } | null>(null);
   const undoable = $derived(removal?.after === session ? removal : null);
 
   function remove(id: number) {
-    const label = pills.find((pill) => pill.id === id)?.label ?? 'Source';
+    const label = sourceItems.find((item) => item.id === id)?.label ?? 'Source';
     const after = removeSource(session, id);
-    removal = { message: `${label} supprimée.`, before: session, after };
+    removal = { id, message: `${label} supprimée.`, before: session, after };
     session = after;
     const next = new Map(computed);
     next.delete(id);
@@ -154,18 +239,22 @@
       const mounted = mountDiffView(container, result, {
         viewKind: untrack(() => viewKind),
         expanded: untrack(() => expanded),
+        indentGuides: untrack(() => settings.guides),
         // Appelé aussi pendant le montage, qui rétablit la sélection : sans suivre `selections`.
         onSelect: (next) => (selections = new Map(untrack(() => selections)).set(id, next)),
         onNotice: showNotice,
+        onHighlight: (summary) => (highlightText = summary ? describeHighlight(summary) : ''),
       });
       view = mounted;
-      // De retour à l'étape « Diff net », la différence sélectionnée l'est toujours.
+      // De retour sur une source, sa différence sélectionnée l'est toujours.
       const kept = untrack(() => selection);
       if (kept.overlap !== null) mounted.selectOverlap(kept.overlap);
       else mounted.select(kept.difference);
       return () => {
         mounted.destroy();
         view = undefined;
+        // Un nouveau diff net efface la mise en évidence.
+        highlightText = '';
       };
     };
   }
@@ -187,11 +276,18 @@
     view?.setViewKind(next);
   }
 
+  /** Replie ou rouvre le panneau : le focus passe au bouton qui fait l'inverse, à la place de celui qui disparaît. */
+  async function fold(next: boolean) {
+    folded = next;
+    await tick();
+    (next ? unfoldButton : foldButton)?.focus();
+  }
+
   // Le presse-papiers est le seul endroit où le code quitte la page, et seulement sur ce clic.
   async function copyUnified() {
-    if (!netDiff) return;
+    if (!displayedDiff) return;
     try {
-      await navigator.clipboard.writeText(unifiedDiff(netDiff));
+      await navigator.clipboard.writeText(unifiedDiff(displayedDiff));
       showNotice('Diff net copié en diff unifié (texte brut).');
     } catch {
       showNotice('Copie impossible dans ce navigateur.');
@@ -199,30 +295,92 @@
   }
 </script>
 
-<header>
-  <h1>NetDiff</h1>
-  <SourcePills
-    {pills}
+<!-- Un bouton de navigation : il fait ce que fait son raccourci, qu'il donne dans son infobulle. -->
+{#snippet navigationButton(target: Target, direction: 1 | -1, name: string, shortcut: string, keys: string, disabled = false)}
+  <button
+    type="button"
+    aria-label={name}
+    title="{name} ({shortcut})"
+    aria-keyshortcuts={keys}
+    {disabled}
+    onclick={() => view?.navigate(target, direction)}>{direction > 0 ? '↓' : '↑'}</button
+  >
+{/snippet}
+
+<!-- Le panneau de gauche (ADR-0006) : tout ce qui gère les sources, de haut en bas. Le diff net garde la
+     hauteur de la fenêtre, dans la colonne de droite. Replié, le panneau reste dans la page, caché : il se
+     rouvre tel qu'il était. -->
+<div class="panel" id="panel" hidden={folded}>
+  <!-- Le haut du panneau : le titre, et ce qui vaut pour toute la page. -->
+  <header>
+    <div class="title">
+      <h1>NetDiff</h1>
+      <!-- Le fichier publié à côté de la page, jamais une copie de la page affichée, qui contiendrait le
+           code collé (ADR-0002). Seule requête permise, sur clic explicite. -->
+      <a href="./netdiff.html" download title="Télécharger NetDiff pour l'ouvrir en local, sans réseau">Version hors-ligne</a>
+    </div>
+    <Help />
+    <button
+      type="button"
+      class="theme"
+      aria-label="Thème clair"
+      aria-pressed={light}
+      title={light ? 'Passer en thème sombre' : 'Passer en thème clair'}
+      onclick={() => changeSettings({ ...settings, theme: light ? 'dark' : 'light' })}>{light ? '☾' : '☀'}</button
+    >
+    <Settings guides={settings.guides} onChange={(guides) => changeSettings({ ...settings, guides })} />
+  </header>
+
+  <!-- La liste des sources, une par ligne. -->
+  <SourceList
+    items={sourceItems}
     current={session.current}
-    removed={undoable?.message ?? null}
+    removed={undoable}
     onSelect={(id) => (session = selectSource(session, id))}
     onAdd={() => (session = addSource(session))}
     onRemove={remove}
     onUndo={undo}
   />
-  <!-- Le fichier publié à côté de la page, jamais une copie de la page affichée, qui contiendrait le
-       code collé (ADR-0002). Seule requête permise, sur clic explicite. -->
-  <a href="./netdiff.html" download title="Télécharger NetDiff pour l'ouvrir en local, sans réseau">Version hors-ligne</a>
-  <Help />
-  <button
-    type="button"
-    class="theme"
-    aria-label="Thème clair"
-    aria-pressed={light}
-    title={light ? 'Passer en thème sombre' : 'Passer en thème clair'}
-    onclick={() => (light = !light)}>{light ? '☾' : '☀'}</button
-  >
-</header>
+
+  <!-- La source affichée : son nom, la frise de sa chaîne, puis la carte de l'étape en cours, ou ses alertes
+       à l'étape « Diff net ». Une source à la fois : ses notes et ses fenêtres ne passent pas à la suivante. -->
+  <section class="input" aria-label="Saisie de la source">
+    {#key source.id}
+      <ChainWizard
+        bind:source={() => source, (next) => (session = updateSource(session, next))}
+        gaps={netDiff?.thirdPartyGaps ?? []}
+        chain={current?.computation?.chain ?? NO_CHAIN}
+        {computing}
+        {naming}
+        alerts={alerts.zones}
+        allAlerts={alerts.all}
+      />
+    {/key}
+  </section>
+</div>
+
+<!-- Sous le panneau, le bouton qui le replie ; replié, la bande étroite qui le remplace, sur toute la hauteur.
+     Le diff net prend la largeur libérée. Pas de raccourci clavier : Ctrl+B est pris par Firefox. -->
+{#if folded}
+  <div class="band">
+    <p class="name" title={listedName}>{listedName}</p>
+    <button
+      type="button"
+      aria-label="Rouvrir le panneau"
+      aria-expanded="false"
+      aria-controls="panel"
+      title="Rouvrir le panneau"
+      bind:this={unfoldButton}
+      onclick={() => fold(false)}>»</button
+    >
+  </div>
+{:else}
+  <div class="fold">
+    <button type="button" aria-expanded="true" aria-controls="panel" bind:this={foldButton} onclick={() => fold(true)}>
+      <span aria-hidden="true">«</span> Replier le panneau
+    </button>
+  </div>
+{/if}
 
 {#each session.sources as input (input.id)}
   <!-- Ses change sets seuls : une nouvelle valeur seulement quand la chaîne change, pas quand le relecteur
@@ -233,44 +391,18 @@
     {ignoreWhitespace}
     {ignoreCase}
     onCompute={() => computeStarted(input.id)}
-    onResult={(result, chain) => computeEnded(input.id, result, chain)}
+    onResult={(computation) => computeEnded(input.id, computation)}
     onFailure={() => computeFailed(input.id)}
   />
 {/each}
 
 <main>
-  <!-- Une source à la fois : ses notes et ses fenêtres ne passent pas à la suivante. -->
-  {#key source.id}
-    <ChainWizard
-      bind:source={() => source, (next) => (session = updateSource(session, next))}
-      gaps={netDiff?.thirdPartyGaps ?? []}
-      chain={current?.last?.chain ?? NO_CHAIN}
-      {computing}
-      {naming}
-      alerts={alerts.zones}
-    />
-  {/key}
-
-  <!-- La dernière étape de l'assistant. -->
-  <section class="diff" aria-label="Diff net" aria-busy={computing} hidden={source.step !== 'net'}>
-    <p class="status" role="status">{computing ? 'Calcul en cours…' : failed ? COMPUTE_FAILED : notice}</p>
-    {#if netDiff && hasText(source)}
-      {#if netDiff.incomplete}
+  <!-- Le diff net, toujours affiché, pendant la saisie comme après (ADR-0006). -->
+  <section class="diff" aria-label="Diff net" aria-busy={computing}>
+    {#if displayedDiff}
+      {#if netDiff?.incomplete}
         <p class="note">{netDiff.incomplete.message}</p>
       {/if}
-      <!-- Toutes les alertes de la source, avant de lire son diff net. Seulement à cette étape : ailleurs,
-           l'étape en cours montre déjà celles de son texte. -->
-      {#if source.step === 'net'}
-        {#if alerts.all.length > 0}
-          <div class="alerts">
-            {#each alerts.all as alert, index (index)}
-              <AlertLine {alert} />
-            {/each}
-          </div>
-        {/if}
-      {/if}
-    {/if}
-    {#if netDiff && (netDiff.reconstructedBase.length > 0 || netDiff.after.length > 0)}
       <div class="toolbar">
         <div class="segmented" role="group" aria-label="Vue">
           <button type="button" aria-pressed={viewKind === 'side-by-side'} onclick={() => showView('side-by-side')}>
@@ -283,12 +415,33 @@
           Ignorer les espaces
         </button>
         <button type="button" aria-pressed={ignoreCase} onclick={() => (ignoreCase = !ignoreCase)}>Ignorer la casse</button>
-        <button type="button" disabled={netDiff.differences.length === 0} onclick={copyUnified}>Copier en diff unifié</button>
+        <button type="button" disabled={displayedDiff.differences.length === 0} onclick={copyUnified}>Copier en diff unifié</button>
+        <!-- À droite, la navigation : chaque groupe dit où en est la sélection, annoncé à chaque changement. -->
+        <div class="navigation">
+          <div class="stepper" role="group" aria-label="Navigation des différences">
+            <span class="count" aria-live="polite">{differenceCount(displayedDiff, selection)}</span>
+            <!-- Sans différence, rien à parcourir : les boutons sont sans effet. -->
+            {@render navigationButton('difference', -1, 'Différence précédente', 'P ou Ctrl+,', 'P Control+,', displayedDiff.differences.length === 0)}
+            {@render navigationButton('difference', 1, 'Différence suivante', 'N ou Ctrl+.', 'N Control+.', displayedDiff.differences.length === 0)}
+          </div>
+          <!-- Seulement si la source a des chevauchements : bandeaux compris, comme C et ⇧C. -->
+          {#if displayedDiff.overlaps.length > 0}
+            <div class="stepper" role="group" aria-label="Navigation des chevauchements">
+              <span class="count" aria-live="polite">{overlapCount(displayedDiff, selection)}</span>
+              {@render navigationButton('overlap', -1, 'Chevauchement précédent', '⇧C', 'Shift+C')}
+              {@render navigationButton('overlap', 1, 'Chevauchement suivant', 'C', 'C')}
+            </div>
+          {/if}
+        </div>
       </div>
-      <!-- Hauteur fixe : la décrire ne fait jamais bouger l'écran. -->
-      <p class="selection" aria-live="polite" title={selectionText}>{selectionText}</p>
-      <!-- Présent dans les deux vues : la bascule ne déplace pas le diff à l'écran. -->
-      <div class="columns" class:unified={viewKind === 'unified'} aria-hidden="true">
+      <!-- Hauteur fixe : la décrire ne fait jamais bouger l'écran. La mise en évidence s'ajoute à côté. -->
+      <p class="selection" aria-live="polite">
+        <span title={selectionText}>{selectionText}</span>
+        {#if highlightText}<span class="occurrences">{highlightText}</span>{/if}
+      </p>
+      <!-- Présent dans les deux vues : la bascule ne déplace pas le diff à l'écran. Il suit le défilement
+           horizontal du diff, plus large que sa colonne quand le panneau est ouvert. -->
+      <div class="columns" class:unified={viewKind === 'unified'} aria-hidden="true" bind:this={columns}>
         {#if viewKind === 'unified'}
           <span>Base reconstituée → Après</span>
         {:else}
@@ -296,41 +449,129 @@
           <span>Après</span>
         {/if}
       </div>
-      <!-- Construit seulement à l'étape « Diff net » : un collage ne reconstruit pas 30 000 lignes de diff. -->
-      {#if source.step === 'net'}
-        <div class="view" {@attach diffView(netDiff)}></div>
-      {/if}
+      <div class="view" {@attach diffView(displayedDiff)} onscrollcapture={(event) => columns && (columns.scrollLeft = (event.target as Element).scrollLeft)}></div>
+    {:else}
+      <p class="waiting">Le diff net s'affichera ici dès que le change set 1 sera complet.</p>
     {/if}
+    <!-- Le calcul en cours, son échec, ou un avis passager : par-dessus le diff, sans lui prendre de hauteur. -->
+    <p class="status" role="status">{computing ? 'Calcul en cours…' : failed ? COMPUTE_FAILED : notice}</p>
   </section>
 </main>
 
 <style>
+  /* Deux colonnes (ADR-0006) : le panneau, de largeur fixe, et le diff, qui prend le reste. Chacune défile
+     dans son propre cadre : la page, elle, ne défile pas. La colonne du panneau a la largeur de ce qu'elle
+     montre : le panneau et, sous lui, le bouton qui le replie ; ou, replié, la bande étroite. */
   :global(#app) {
-    display: flex;
-    flex-direction: column;
-    min-height: 100vh;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    height: 100vh;
+    min-height: 400px;
   }
 
-  /* Une hauteur entière : une hauteur fractionnaire décalerait d'un demi-pixel tout ce qui suit. 44 px, et
-     30 px de plus par rangée de pastilles quand elles passent à la ligne (SourcePills). */
-  header {
+  .panel {
     display: flex;
-    gap: 1rem;
+    grid-area: 1 / 1;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: 280px;
+    min-height: 0;
+    overflow-y: auto;
+    border-right: 1px solid var(--border);
+  }
+
+  .panel[hidden] {
+    display: none;
+  }
+
+  /* Le bas du panneau : le bouton qui le replie, toujours en vue, quel que soit le défilement du panneau. */
+  .fold {
+    grid-area: 2 / 1;
+    padding: 6px 12px;
+    border-top: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+  }
+
+  .fold button {
+    padding: 2px 8px;
+    font: inherit;
+    font-size: 12.5px;
+    color: var(--muted);
+    cursor: pointer;
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 6px;
+  }
+
+  .fold button:hover {
+    color: var(--text);
+    background: var(--panel-2);
+    border-color: var(--border);
+  }
+
+  /* Le panneau replié : une bande étroite, sur toute la hauteur. En haut, le nom de la source affichée, à
+     lire de haut en bas ; en bas, à la place du bouton qui a replié le panneau, celui qui le rouvre. */
+  .band {
+    display: flex;
+    grid-area: 1 / 1 / 3;
+    flex-direction: column;
+    gap: 8px;
     align-items: center;
     justify-content: space-between;
     box-sizing: border-box;
-    min-height: 44px;
-    padding: 0 1rem;
+    width: 34px;
+    min-height: 0;
+    padding: 12px 0 7px;
+    border-right: 1px solid var(--border);
+  }
+
+  .band .name {
+    min-height: 0;
+    margin: 0;
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    writing-mode: vertical-rl;
+  }
+
+  .band button {
+    flex: none;
+    width: 26px;
+    height: 24px;
+    padding: 0;
+    font: 15px/1 var(--sans);
+    color: var(--text);
+    cursor: pointer;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+
+  /* Le titre et la version hors-ligne à gauche, l'aide, le thème et les réglages (⚙) à droite. */
+  header {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    padding: 10px 12px;
     border-bottom: 1px solid var(--border);
   }
 
-  /* Le titre à gauche, le reste de l'en-tête à droite. */
+  .title {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+
   h1 {
-    margin: 0 auto 0 0;
+    margin: 0;
     font-size: 1.1rem;
   }
 
   header a {
+    font-size: 12.5px;
     color: var(--muted);
   }
 
@@ -347,43 +588,102 @@
     border-radius: 6px;
   }
 
-  main {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    padding: 1rem;
+  .input {
+    padding: 0 12px 12px;
   }
 
-  /* Le diff occupe le reste de la fenêtre et défile dans son propre cadre. */
+  /* La colonne du diff : la barre d'outils en haut de la fenêtre, puis le diff, jusqu'en bas. Le côte à
+     côte, plus large qu'elle à côté du panneau, défile dans son cadre : la page ne déborde jamais. */
+  main {
+    display: flex;
+    grid-area: 1 / 2 / 3;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    padding: 8px 1rem 0.75rem;
+    overflow: hidden;
+  }
+
   .diff {
+    position: relative;
     display: flex;
     flex: 1 1 0;
     flex-direction: column;
-    min-height: 360px;
+    min-height: 0;
   }
 
-  .diff[hidden] {
-    display: none;
-  }
-
-  .status {
-    min-height: 1.5em;
-    margin: 0.5rem 0;
+  /* La place du diff, tant qu'il n'y en a pas. */
+  .waiting {
+    margin: auto;
+    padding: 0 1rem;
     color: var(--muted);
+    text-align: center;
+  }
+
+  /* Un avis posé sur le bas du diff, à gauche du ruban ; vide, il ne se voit pas. Il ne capte pas la souris. */
+  .status {
+    position: absolute;
+    right: 28px;
+    bottom: 12px;
+    z-index: 2;
+    max-width: min(560px, calc(100% - 56px));
+    margin: 0;
+    padding: 6px 12px;
+    color: var(--text);
+    pointer-events: none;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  }
+
+  .status:empty {
+    padding: 0;
+    border: 0;
+    box-shadow: none;
   }
 
   .note {
     margin: 0 0 0.5rem;
   }
 
-  .alerts {
-    margin: -0.5rem 0 0.5rem;
-  }
-
+  /* Une rangée : les commandes à gauche, la navigation à droite. Elle passe à la ligne si la colonne est trop
+     étroite. */
   .toolbar {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.5rem;
+    align-items: center;
     margin-bottom: 0.25rem;
+  }
+
+  /* Poussée à droite par la place libre ; seule sur sa ligne, elle reste à droite. */
+  .navigation {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-left: auto;
+  }
+
+  .stepper {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+  }
+
+  /* Assez large pour ses deux formes (« Chevauchement 12 sur 40 », « 40 chevauchements ») : un clic qui
+     change le compte ne déplace pas les boutons sous la souris. */
+  .count {
+    min-width: 11.5em;
+    margin-right: 2px;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .stepper button {
+    padding-inline: 7px;
   }
 
   .toolbar button {
@@ -445,18 +745,33 @@
   }
 
   .selection {
+    display: flex;
+    gap: 2ch;
     height: 20px;
     margin: 0;
     overflow: hidden;
     font: 12px/20px var(--mono);
-    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  /* Mêmes colonnes que le diff : marge 16px, numéro 6ch et code 69ch, gouttière 22px. */
+  /* La description s'abrège la première : le compte des occurrences reste lisible en entier. */
+  .selection > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .selection > .occurrences {
+    flex: none;
+  }
+
+  /* Mêmes colonnes que le diff : marge 16px, numéro 6ch et code 69ch, gouttière 22px. Aussi large que la
+     zone visible du diff, sans son ascenseur (13 px) ni le ruban (26 px). */
   .columns {
     display: grid;
     grid-template-columns: calc(16px + 75ch) 22px 75ch;
+    margin-right: 39px;
+    overflow: hidden;
     font: 13px/20px var(--mono);
     color: var(--muted);
   }
@@ -480,10 +795,12 @@
     padding-left: calc(16px + 12ch);
   }
 
-  /* Le cadre du diff : la vue y place la zone qui défile et le ruban de repères. */
+  /* Le cadre du diff : la vue y place la zone qui défile et le ruban de repères. Une grille dont la case
+     ne dépasse jamais le cadre : un document plus large que la colonne y défile, ascenseur et ruban en vue. */
   .view {
-    display: flex;
+    display: grid;
     flex: 1 1 0;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     min-height: 0;
   }
 </style>

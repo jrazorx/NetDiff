@@ -1,5 +1,5 @@
 <!--
-  L'aide intégrée, ouverte depuis l'en-tête : une fenêtre modale courte, en français, avec le vocabulaire
+  L'aide intégrée, ouverte depuis le haut du panneau : une fenêtre modale courte, en français, avec le vocabulaire
   du glossaire, sans aucune ressource externe. Échap ou « Fermer » la ferment, et le focus revient au
   bouton « Aide ».
 -->
@@ -47,10 +47,99 @@
     </li>
   </ol>
 
+  <h3>Le panneau et le diff net</h3>
+  <p>
+    Le panneau de gauche gère les sources : en haut, la liste des sources du Work Item ; dessous, la frise de
+    la chaîne de la source affichée, à lire de haut en bas, puis la carte de
+    l'étape en cours, où coller le texte demandé. Un clic sur un point de la frise rouvre son étape, pour voir,
+    remplacer ou vider son texte. À l'étape « Diff net », le panneau montre toutes les alertes de la source,
+    avec leurs boutons de correction.
+  </p>
+  <p>
+    Chaque ligne de la liste donne le nom d'une source, les lignes ajoutées et supprimées par son diff net
+    (+12 −3), son nombre de chevauchements (◆) et un point orange marqué « ! » s'il reste une alerte sur sa
+    chaîne. Un clic sur une ligne affiche sa source, à l'étape où tu l'avais laissée. « + Source », sous la liste,
+    en ajoute une. La ✕ qui apparaît au survol d'une ligne, ou quand le clavier y est, retire sa source ;
+    « Annuler » la rétablit avec sa chaîne.
+  </p>
+  <p>
+    Le diff net reste affiché à droite pendant la saisie. Il se met à jour dès qu'un change set est complet,
+    qu'un texte est remplacé ou qu'un toggle bascule ; un Avant collé seul ne le redessine pas.
+  </p>
+  <p>
+    Le bouton « Replier le panneau », en bas du panneau, le réduit à une bande étroite qui garde le nom de la
+    source affichée : le diff net prend toute la largeur, de quoi lire le côte à côte sur un écran étroit. Le
+    bouton » de la bande rouvre le panneau tel qu'il était. NetDiff s'ouvre toujours avec le panneau déplié.
+  </p>
+
+  <h3>Naviguer dans le diff</h3>
+  <p>
+    À droite de la barre d'outils du diff, les boutons ↑ et ↓ passent à la différence précédente ou suivante, comme
+    P et N, ou Ctrl+, et Ctrl+. : l'infobulle de chaque bouton rappelle son raccourci. À côté, « Différence 3 sur 12 »
+    dit où tu en es, « 12 différences » quand aucune n'est sélectionnée. Après la dernière différence, la navigation
+    revient à la première, et le signale. Si la source a des chevauchements, un second groupe ↑ ↓ les parcourt,
+    bandeaux compris, comme ⇧C et C. Échap désélectionne.
+  </p>
+
   <h3>Ce qu'aucun contrôle ne détecte</h3>
   <p>
     Un change set oublié est compté comme écart tiers : son travail passe pour celui d'un autre Work Item et
     n'apparaît pas dans le diff net. Vérifie que tu as collé tous les change sets de la source.
+  </p>
+
+  <h3>Guides d'indentation</h3>
+  <p>
+    De petites barres verticales, tous les 3 caractères à partir de la Colonne B (colonnes 12, 15, 18…), aident à
+    suivre les niveaux d'imbrication, d'un IF à son END-IF. Elles se dessinent seulement dans les blancs en tête de
+    ligne, à gauche du premier caractère des colonnes 8 à 72 : la colonne 7 ne compte pas, et les lignes D et les
+    commentaires ont leurs guides comme les autres. Une ligne blanche prend l'indentation de la plus indentée de ses
+    voisines, pour que les lignes aérées restent reliées. Les traits des colonnes 8, 12 et 72 restent sur toute la
+    hauteur.
+  </p>
+  <p>
+    Le bouton ⚙, en haut du panneau, règle leur pas (de 1 à 12 caractères) et la colonne du premier guide (de 8 à
+    72), ou les retire avec « Aucun guide ». Le diff affiché se redessine aussitôt. Une valeur hors de ces bornes est
+    refusée, et l'ancienne gardée.
+  </p>
+
+  <h3>Retrouver ses réglages</h3>
+  <p>
+    Le réglage des guides et le thème s'écrivent dans l'adresse de la page, après le « # », par exemple
+    #guides=8,4&theme=clair. Mets cette adresse en favori pour les retrouver à chaque ouverture. Aux réglages par
+    défaut, l'adresse n'a rien après le « # ». Rien d'autre n'y va : ni le code collé, ni les toggles « Ignorer les
+    espaces » et « Ignorer la casse », désactivés à chaque ouverture.
+  </p>
+
+  <h3>Mettre un mot en évidence</h3>
+  <p>
+    Un clic sur un mot du code allume toutes ses occurrences dans la source, des deux côtés : un mot réservé, comme
+    SET, ou un nom de donnée, de paragraphe ou de section, tirets et marqueurs :XXXXXX: compris. La casse ne compte
+    pas, une variable hôte :WS-CPT compte comme WS-CPT, et un paragraphe allume sa définition et ses PERFORM. Un
+    littéral, un commentaire, un nombre ou un blanc n'allume rien.
+  </p>
+  <p>
+    Les occurrences ont un fond gris, encadré en thème sombre, et chacune un repère gris sur le ruban, à droite de l'ascenseur : un clic sur
+    un repère y amène le diff, en dépliant au besoin la zone repliée. La ligne d'état en donne le nombre, chaque ligne
+    inchangée comptant une fois : « WS-CPT : 12 occurrences, dont 3 repliées ». Un clic sur un autre mot remplace la
+    mise en évidence ; un clic hors de tout mot ou Échap l'efface.
+  </p>
+  <p>
+    Sélectionner du texte dans une ligne du code allume aussi, après un court délai, toutes ses occurrences dans la
+    source, des deux côtés, même à l'intérieur d'un mot plus long, d'un littéral ou d'un commentaire, sans tenir
+    compte de la casse. La sélection doit tenir sur une ligne, compter de 2 à 200 caractères et ne pas être faite que
+    de blancs. Elle s'affiche comme un clic, et la ligne d'état dit par exemple « « appel » : 5 occurrences ». Tant
+    qu'elle est active, elle remplace la mise en évidence du mot cliqué ; vidée, elle lui rend la main. Un double-clic
+    sélectionne le mot COBOL entier, tirets et marqueurs :XXXXXX: compris (WS-NB-APPELS, et non WS), et en allume
+    ainsi les occurrences.
+  </p>
+
+  <h3>Passer d'une occurrence à l'autre</h3>
+  <p>
+    F7 et ⇧F7 amènent à l'occurrence suivante ou précédente de la mise en évidence, qu'elle vienne d'un clic ou d'une
+    sélection, dans l'ordre du document, en dépliant au besoin la zone repliée : ils partent du mot cliqué ou du texte
+    sélectionné, ou de l'occurrence choisie sur le ruban. Pendant ce parcours, la ligne d'état dit où tu en es :
+    « WS-CPT : 4 sur 12 ». Comme pour les différences, après la dernière occurrence, F7 revient à la première, et le
+    signale ; ⇧F7 fait de même dans l'autre sens. Sans mise en évidence, ou pendant une saisie, F7 ne fait rien.
   </p>
 
   <h3>Confidentialité</h3>

@@ -6,8 +6,18 @@
 import { INITIAL_STATE, lexLineInto, type LexState } from './lexer';
 import { SourceTokensBuilder, type SourceTokens, type TokenKind } from './tokens';
 
-export function lexSource(lines: readonly string[]): SourceTokens {
-  let initial = INITIAL_STATE;
+/** Ce qu'on peut imposer à l'analyse d'une source, quel que soit son texte. */
+export interface SourceOptions {
+  /**
+   * Lire les lignes `D` comme du code, comme si la source avait la clause `WITH DEBUGGING MODE`. Le moteur
+   * compare ainsi les lignes `D` des deux côtés d'un diff, même quand la clause n'est que d'un côté (spec #20,
+   * « Lignes `D` lues comme du code pour comparer (pb2) »).
+   */
+  readonly debuggingMode?: boolean;
+}
+
+export function lexSource(lines: readonly string[], { debuggingMode = false }: SourceOptions = {}): SourceTokens {
+  let initial = debuggingMode ? Object.freeze({ ...INITIAL_STATE, debuggingMode }) : INITIAL_STATE;
   for (;;) {
     const result = lexFrom(lines, initial);
     if (result.tokens) return result.tokens;

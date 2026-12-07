@@ -1,7 +1,7 @@
 <!--
-  La frise de la chaîne d'une source : un point par état (l'Avant et l'Après de chaque change set),
-  l'écart tiers entre deux change sets, et la dernière étape, « Diff net ». Un clic sur un point ou sur
-  « Diff net » y mène ; un clic sur le badge d'un écart tiers ouvre son diff.
+  La frise de la chaîne d'une source, dans le panneau, à lire de haut en bas : un point par état (l'Avant
+  et l'Après de chaque change set), l'écart tiers entre deux change sets, et la dernière étape, « Diff net ».
+  Un clic sur un point ou sur « Diff net » y mène ; un clic sur le badge d'un écart tiers ouvre son diff.
 -->
 <script lang="ts">
   import { sideName, type ThirdPartyGap } from '../engine';
@@ -64,7 +64,6 @@
       <span class="name">Change set {index + 1}</span>
       <span class="states">
         {@render state(zoneAt(index, 'before'))}
-        <span class="link"></span>
         {@render state(zoneAt(index, 'after'))}
       </span>
     </li>
@@ -77,19 +76,33 @@
 </ol>
 
 <style>
+  /* Une colonne : le nom de chaque change set à gauche, puis le rail qui relie les points, du premier à
+     « Diff net », et le côté de chaque point. Les points, le badge et « Diff net » le cachent. */
   .timeline {
+    --name: 92px;
+    --rail: calc(var(--name) + 6px + 10px);
+    position: relative;
     display: flex;
-    flex-wrap: wrap;
-    row-gap: 0.75rem;
-    align-items: center;
-    justify-content: center;
+    flex-direction: column;
+    gap: 4px;
     margin: 0;
-    padding: 0.75rem 1rem;
+    padding: 8px 0;
     list-style: none;
     border-bottom: 1px solid var(--border);
   }
 
+  .timeline::before {
+    position: absolute;
+    top: 20px;
+    bottom: 20px;
+    left: calc(var(--rail) - 1px);
+    width: 2px;
+    content: '';
+    background: var(--zone-border);
+  }
+
   button {
+    position: relative;
     font: inherit;
     color: inherit;
     cursor: pointer;
@@ -97,28 +110,29 @@
 
   .change-set {
     display: flex;
-    flex-direction: column;
-    align-items: center;
+    align-items: flex-start;
   }
 
   .name {
+    flex: none;
+    width: var(--name);
     font-size: 11.5px;
+    line-height: 24px;
     color: var(--muted);
     white-space: nowrap;
   }
 
   .states {
     display: flex;
-    align-items: center;
+    flex-direction: column;
+    gap: 4px;
   }
 
   .state {
     display: flex;
-    flex-direction: column;
-    gap: 2px;
+    gap: 8px;
     align-items: center;
-    min-width: 52px;
-    padding: 3px 4px;
+    padding: 2px 10px 2px 6px;
     background: none;
     border: 0;
     border-radius: 8px;
@@ -133,11 +147,12 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 24px;
-    height: 24px;
-    font-size: 12px;
+    width: 20px;
+    height: 20px;
+    font-size: 11px;
     font-weight: 700;
     color: var(--bg);
+    background: var(--bg);
     border: 2px solid var(--zone-border);
     border-radius: 50%;
   }
@@ -163,7 +178,7 @@
   }
 
   .side {
-    font-size: 11.5px;
+    font-size: 12.5px;
     color: var(--muted);
   }
 
@@ -180,25 +195,11 @@
     color: var(--accent-text);
   }
 
-  .link {
-    width: 12px;
-    height: 2px;
-    margin-bottom: 18px;
-    background: var(--zone-border);
-  }
-
+  /* L'écart tiers, entre l'Après d'un change set et l'Avant du suivant : son badge, à droite du rail. */
   .gap {
     display: flex;
     align-items: center;
-    margin: 14px 6px 0;
-  }
-
-  .gap::before,
-  .gap::after {
-    width: 8px;
-    height: 2px;
-    content: '';
-    background: var(--zone-border);
+    padding-left: calc(var(--rail) + 18px);
   }
 
   .badge {
@@ -221,21 +222,14 @@
     border-style: dashed;
   }
 
+  /* « Diff net », au bout du rail. */
   .net {
     display: flex;
-    align-items: center;
-    margin-top: 14px;
-  }
-
-  .net::before {
-    width: 14px;
-    height: 2px;
-    content: '';
-    background: var(--zone-border);
+    padding: 4px 0 0 var(--name);
   }
 
   .net button {
-    padding: 3px 10px;
+    padding: 2px 10px;
     font-size: 12.5px;
     background: var(--panel-2);
     border: 2px solid var(--zone-border);

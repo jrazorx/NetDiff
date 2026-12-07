@@ -4,8 +4,7 @@
 -->
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
-  import { chainOf, type SourceInput } from '../chain-input/source-input';
-  import type { Chain, NetDiff } from '../engine';
+  import { chainOf, type Computation, type SourceInput } from '../chain-input/source-input';
   import { createEngineClient } from './engine-client';
 
   interface Props {
@@ -15,15 +14,18 @@
     ignoreCase: boolean;
     /** Un calcul part : son résultat suivra. */
     onCompute: () => void;
-    /** Le diff net de la dernière chaîne demandée, avec cette chaîne. */
-    onResult: (netDiff: NetDiff, chain: Chain) => void;
+    /** Le calcul de la dernière chaîne demandée : son diff net, cette chaîne et les options de comparaison. */
+    onResult: (computation: Computation) => void;
     /** Le calcul de la dernière chaîne demandée a échoué. */
     onFailure: () => void;
   }
 
   let { changeSets, ignoreWhitespace, ignoreCase, onCompute, onResult, onFailure }: Props = $props();
 
-  const engine = createEngineClient({ onResult: (netDiff, chain) => onResult(netDiff, chain), onFailure: () => onFailure() });
+  const engine = createEngineClient({
+    onResult: (computation) => onResult(computation),
+    onFailure: () => onFailure(),
+  });
 
   // Pas de bouton « Calculer » : chaque collage, et chaque toggle, relance le calcul dans le Worker.
   $effect(() => {

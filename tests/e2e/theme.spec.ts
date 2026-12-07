@@ -1,11 +1,16 @@
-// Le thème (spec, stories 99 à 101) : sombre par défaut, une petite icône pour passer en clair, ni suivi
-// du réglage du système ni mémorisation.
+// Le thème (spec, stories 99 à 101) : sombre par défaut, une petite icône pour passer en clair, sans suivi
+// du réglage du système. Depuis la v1.1 (spec #20, ADR-0002), il est retenu dans le fragment de l'adresse,
+// pour un favori, jamais dans un stockage du navigateur.
 
 import type { Locator, Page } from '@playwright/test';
 import { OVERLAP_CHAIN } from '../cobol/overlap-chain.ts';
 import { PGM0, PGM0_LINES, replaceLine, text } from '../cobol/pgm0.ts';
 import { expect, test } from './fixtures.ts';
 import { blend, colorAt, cssColor, near, rgb, type Rgb } from './pixels.ts';
+
+// Un écran large : les couleurs se lisent sur les deux colonnes du côte à côte, qui tiennent en entier à
+// côté du panneau ouvert (ADR-0006).
+test.use({ viewport: { width: 1600, height: 720 } });
 
 const WHITE: Rgb = [255, 255, 255];
 const BLACK: Rgb = [0, 0, 0];
@@ -145,7 +150,11 @@ test.describe('thème', () => {
     expect(await shownTheme(page)).toBe('light');
   });
 
-  test('le thème n’est pas mémorisé : rien n’est stocké, et la page rouverte est en sombre', async ({ app, page, context }) => {
+  test('le thème n’est retenu que dans l’adresse : rien n’est stocké, et la page rouverte sans fragment est en sombre', async ({
+    app,
+    page,
+    context,
+  }) => {
     await app.open();
     await app.themeButton.click();
     expect(await shownTheme(page)).toBe('light');
@@ -155,8 +164,14 @@ test.describe('thème', () => {
     ).toEqual({ localStorage: 0, sessionStorage: 0, cookie: '' });
     expect(await context.cookies()).toEqual([]);
 
+    // Rechargée, la page garde son adresse, et le thème qu'elle retient…
     await page.reload();
+    expect(await shownTheme(page)).toBe('light');
+    await expect(app.themeButton).toHaveAttribute('aria-pressed', 'true');
 
+    // … mais ouverte sans fragment, elle est en sombre.
+    await page.goto('about:blank');
+    await app.open();
     expect(await shownTheme(page)).toBe('dark');
     await expect(app.themeButton).toHaveAttribute('aria-pressed', 'false');
   });

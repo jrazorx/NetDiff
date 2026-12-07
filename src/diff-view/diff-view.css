@@ -143,7 +143,7 @@
 /* Le thème sombre les écrit en blanc, coloration comprise ; le thème clair leur garde les couleurs du
    code (app.css ne lui donne pas de --word-text). */
 :root:not([data-theme='light']) .diff-row > .code :is(del, ins),
-:root:not([data-theme='light']) .diff-row > .code :is(del, ins) > span {
+:root:not([data-theme='light']) .diff-row > .code :is(del, ins) span {
   color: var(--word-text);
 }
 
@@ -156,6 +156,21 @@
 .diff-row > .code ins.hovered {
   background: var(--word-added-hover);
   outline: 1px solid var(--word-ring);
+}
+
+/* Les occurrences de la mise en évidence : un fond gris, sans changer la couleur du texte, et en thème
+   sombre un cadre (--occurrence-ring). Dans un mot changé, le rouge ou le vert du mot reste visible :
+   l'occurrence n'y a qu'un trait gris en bas, et le cadre. */
+.diff-row > .code mark {
+  color: inherit;
+  background: var(--occurrence-bg);
+  border-radius: 2px;
+  outline: 1px solid var(--occurrence-ring);
+}
+
+.diff-row > .code :is(del, ins) mark {
+  background: none;
+  box-shadow: inset 0 -2px var(--occurrence-edge);
 }
 
 /* Le signe de chaque ligne d'une différence, dans les 2ch qui précèdent le code, dans les deux vues : −
@@ -266,11 +281,38 @@
   right: -3px;
 }
 
+/* Guides d'indentation (indent-guides.ts) : dans les blancs de tête de chaque cellule de code, un trait
+   d'un pixel juste avant chaque colonne de guide à gauche de son premier caractère non blanc (--indent).
+   Deux suites régulières, au pas du réglage (--indent-guide-step, posé sur le cadre de la vue) : les guides
+   entre les colonnes 8 et 12, à partir de --indent-guide-low et jusqu'à la Colonne B (--column-b, posée avec
+   le réglage), puis ceux après la colonne 12, à partir de --indent-guide-high ; ceux des colonnes 8 et 12 se
+   confondent avec leurs repères. Sous le texte et hors du texte : ni lus, ni copiés, ni trouvés par Ctrl+F.
+   Le code commence 2ch après le bord de la cellule : la colonne c commence à (c - 5)ch. La première couche
+   est le voile du survol (--row-hover). */
+.diff-row > .code {
+  background-image:
+    var(--row-hover, none),
+    repeating-linear-gradient(90deg, var(--guide) 0 1px, transparent 1px calc(var(--indent-guide-step) * 1ch)),
+    repeating-linear-gradient(90deg, var(--guide) 0 1px, transparent 1px calc(var(--indent-guide-step) * 1ch));
+  background-repeat: no-repeat;
+  background-position:
+    0 0,
+    calc((var(--indent-guide-low) - 5) * 1ch - 1px) 0,
+    calc((var(--indent-guide-high) - 5) * 1ch - 1px) 0;
+  background-size:
+    100% 100%,
+    max(0px, (min(var(--column-b), var(--indent, 0)) - var(--indent-guide-low)) * 1ch) 100%,
+    max(0px, (var(--indent, 0) - var(--indent-guide-high)) * 1ch) 100%;
+}
+
 /* Survol : la rangée (des deux côtés) s'éclaircit, et la différence reçoit un voile. La couleur du
    texte ne change jamais. */
-.diff-row:hover > .number,
-.diff-row:hover > .code:not(.filler) {
+.diff-row:hover > .number {
   background-image: linear-gradient(var(--hover-row), var(--hover-row));
+}
+
+.diff-row:hover > .code:not(.filler) {
+  --row-hover: linear-gradient(var(--hover-row), var(--hover-row));
 }
 
 .diff-difference:hover::before,
@@ -377,12 +419,13 @@
   background-color: var(--scrollbar-thumb-hover);
 }
 
-/* Ruban de repères : un repère par différence, tous de la même largeur, de la couleur de leur type. */
+/* Ruban de repères : un repère par différence, tous de la même largeur, de la couleur de leur type ; à
+   droite, la voie des losanges des chevauchements, puis celle des repères gris des occurrences. */
 .diff-ribbon {
   position: relative;
   flex: none;
   align-self: flex-start;
-  width: 19px;
+  width: 25px;
   cursor: pointer;
   background: var(--panel-2);
   border-left: 1px solid var(--border);
@@ -445,6 +488,33 @@
   height: 5px;
   margin: 1px;
   transform: rotate(45deg);
+}
+
+/* Le repère d'une ou de plusieurs occurrences voisines de la mise en évidence : gris, dans la voie de droite. */
+.diff-occurrence-marker {
+  position: absolute;
+  left: 19px;
+  display: block;
+  width: 4px;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  background: var(--occurrence-marker);
+  border: 0;
+  border-radius: 1px;
+}
+
+.diff-occurrence-marker:hover {
+  z-index: 3;
+  outline: 2px solid var(--selection);
+  outline-offset: 1px;
+}
+
+/* La zone cliquable déborde, comme celle des autres repères. */
+.diff-occurrence-marker::before {
+  position: absolute;
+  inset: -3px -2px;
+  content: '';
 }
 
 /* Marqueur de chevauchement, dans la marge de sa rangée : la lettre de sa nature (attr(), hors du texte). */

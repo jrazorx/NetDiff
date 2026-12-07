@@ -69,7 +69,6 @@
   aria-label={label}
   {placeholder}
   class:dragging
-  wrap="off"
   spellcheck="false"
   autocomplete="off"
   autocapitalize="off"
@@ -90,9 +89,9 @@
     /* Sans contention de taille, un texte posé dans la zone ferait remesurer la page à chaque frame. */
     contain: strict;
     width: 100%;
-    height: 190px;
-    padding: 76px 1rem 0;
-    font: 15px var(--sans);
+    height: 132px;
+    padding: 38px 0.75rem 0;
+    font: 13.5px var(--sans);
     color: var(--text);
     text-align: center;
     resize: none;

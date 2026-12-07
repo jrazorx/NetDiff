@@ -1,10 +1,12 @@
 <!--
-  L'assistant de saisie pas à pas d'une source (variante B du prototype de saisie) : il demande un seul
-  texte à la fois, dans l'ordre de la chaîne, et passe seul à l'étape suivante après chaque collage.
-  La dernière étape, le diff net, est affichée par la page.
+  L'assistant de saisie pas à pas d'une source, dans le panneau de gauche : il demande un seul texte à la
+  fois, dans l'ordre de la chaîne, et passe seul à l'étape suivante après chaque collage. À la dernière
+  étape, « Diff net », la carte de collage laisse la place à toutes les alertes de la source. Le diff net
+  lui-même est affiché par la page, à droite, à toutes les étapes.
 -->
 <script lang="ts">
   import type { Chain, ThirdPartyGap } from '../engine';
+  import AlertLine from './AlertLine.svelte';
   import GapDialog from './GapDialog.svelte';
   import NameField from './NameField.svelte';
   import StepCard from './StepCard.svelte';
@@ -26,9 +28,11 @@
     naming: SourceNaming;
     /** Les alertes du texte de chaque zone. */
     alerts: readonly (readonly ShownAlert[])[];
+    /** Toutes les alertes de la source, une fois chacune : la liste de l'étape « Diff net ». */
+    allAlerts: readonly ShownAlert[];
   }
 
-  let { source = $bindable(), gaps, chain, computing, naming, alerts }: Props = $props();
+  let { source = $bindable(), gaps, chain, computing, naming, alerts, allAlerts }: Props = $props();
   /** Les alertes de chaque état de la frise, en un texte : un point orange, et ce texte au survol. */
   const stateAlerts = $derived(alerts.map((shown) => (shown.length > 0 ? shown.map(({ message }) => message).join('\n') : undefined)));
   /** L'écart tiers dont le diff est ouvert, avec la chaîne de son calcul : un calcul suivant n'y change rien. */
@@ -105,32 +109,49 @@
       onRemoveChangeSet={(changeSet) => change(`Change set ${changeSet + 1} supprimé.`, removeChangeSet(source, changeSet))}
     />
   {/key}
-  <p class="notice" role="status">
-    {#if undoable}
-      {undoable.message} <button type="button" onclick={undo}>Annuler</button>
+{:else}
+  <!-- Toutes les alertes de la source, sous les yeux pendant la lecture du diff net, avec leurs corrections. -->
+  <div class="alerts">
+    {#each allAlerts as alert, index (index)}
+      <AlertLine {alert} onFix={fix} />
     {:else}
-      {notice}
-    {/if}
-  </p>
+      <p class="none">Aucune alerte sur la chaîne de cette source.</p>
+    {/each}
+  </div>
 {/if}
+<p class="notice" role="status">
+  {#if undoable}
+    {undoable.message} <button type="button" onclick={undo}>Annuler</button>
+  {:else}
+    {notice}
+  {/if}
+</p>
 
 <style>
   .source-name {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.4rem;
     align-items: center;
-    justify-content: center;
     margin: 0;
-    padding: 0.5rem 1rem 0;
+    padding: 10px 0 4px;
     font-size: 12px;
+    color: var(--muted);
+  }
+
+  .alerts {
+    padding: 4px 0 0;
+  }
+
+  .none {
+    margin: 0.5rem 0 0;
     color: var(--muted);
   }
 
   .notice {
     min-height: 1.75em;
-    margin: 0;
+    margin: 0.5rem 0 0;
     color: var(--muted);
-    text-align: center;
   }
 
   .notice button {

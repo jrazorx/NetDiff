@@ -1,0 +1,96 @@
+// Une mise en évidence dans le document d'une vue : ses occurrences dessinées dans les cellules de leurs
+// lignes (seules ces lignes sont redessinées), et celles que compte la ligne d'état, à leur place dans
+// l'ordre du document. Une ligne inchangée y compte une fois, par son Après, comme dans la vue unifiée :
+// le compte ne dépend pas de la vue.
+
+import type { DisplayItem, UnchangedItem } from './display-items';
+import { redraw, type Side } from './document';
+import type { Place } from './layout';
+import type { Occurrence, Search, SideKind } from './occurrences';
+
+/** Les occurrences d'une mise en évidence comptées par la ligne d'état, dans l'ordre du document de la vue, et la place de chacune. */
+export interface PlacedOccurrences {
+  readonly occurrences: readonly Occurrence[];
+  readonly places: readonly Place[];
+}
+
+/** Dessine (`visible`) ou efface les occurrences d'une mise en évidence, en ne redessinant que leurs lignes. */
+export function drawSearch(sides: Readonly<Record<SideKind, Side>>, search: Search, visible: boolean): void {
+  for (const side of ['base', 'after'] as const) {
+    const occurrences = search[side];
+    for (let k = 0; k < occurrences.length; ) {
+      const line = occurrences[k]!.line;
+      let end = k + 1;
+      while (end < occurrences.length && occurrences[end]!.line === line) end++;
+      redraw(sides[side], line, visible ? occurrences.slice(k, end) : undefined);
+      k = end;
+    }
+  }
+}
+
+/**
+ * Les occurrences comptées d'une mise en évidence et leur place dans les éléments affichés `items` : celles
+ * de l'Après, et celles de la base qui sont dans une différence. Dans une différence, elles se rangent par
+ * rangée, la base d'abord.
+ */
+export function placeSearch(items: readonly DisplayItem[], { base, after }: Search): PlacedOccurrences {
+  const occurrences: Occurrence[] = [];
+  const places: Place[] = [];
+  let b = 0;
+  let a = 0;
+  items.forEach((item, index) => {
+    if (item.kind === 'banner') return;
+    if (item.kind === 'unchanged') {
+      const end = item.after + item.length;
+      for (; a < after.length && after[a]!.line < end; a++) {
+        occurrences.push(after[a]!);
+        places.push({ item: index, offset: after[a]!.line - item.after });
+      }
+      while (b < base.length && base[b]!.line < item.base + item.length) b++;
+      return;
+    }
+    const found: Occurrence[] = [];
+    for (; b < base.length && base[b]!.line < item.difference.base.end; b++) found.push(base[b]!);
+    for (; a < after.length && after[a]!.line < item.difference.after.end; a++) found.push(after[a]!);
+    if (found.length === 0) return;
+    const rowOf = { base: new Map<number, number>(), after: new Map<number, number>() };
+    item.rows.forEach((row, offset) => {
+      if (row.base !== null) rowOf.base.set(row.base, offset);
+      if (row.after !== null) rowOf.after.set(row.after, offset);
+    });
+    const offsetOf = ({ side, line }: Occurrence) => rowOf[side].get(line) ?? 0;
+    found.sort((x, y) => offsetOf(x) - offsetOf(y) || (x.side === y.side ? x.start - y.start : x.side === 'base' ? -1 : 1));
+    for (const occurrence of found) {
+      occurrences.push(occurrence);
+      places.push({ item: index, offset: offsetOf(occurrence) });
+    }
+  });
+  return { occurrences, places };
+}
+
+/**
+ * Le rang, parmi les occurrences comptées `placed`, de l'occurrence `occurrence` de la mise en évidence
+ * `search` : la sienne, ou, pour une ligne inchangée de la base, qui ne compte pas, celui de la même
+ * occurrence dans son Après (même rang dans la ligne). Null si elle n'en fait pas partie.
+ */
+export function countedRank(
+  items: readonly DisplayItem[],
+  search: Search,
+  { occurrences }: PlacedOccurrences,
+  occurrence: Occurrence,
+): number | null {
+  let counted: Occurrence | undefined = occurrence;
+  const { line, start } = occurrence;
+  const unchanged =
+    occurrence.side === 'base'
+      ? items.find((item): item is UnchangedItem => item.kind === 'unchanged' && item.base <= line && line < item.base + item.length)
+      : undefined;
+  if (unchanged) {
+    // Son rang dans sa ligne, puis l'occurrence de même rang dans la ligne de l'Après.
+    const inLine = search.base.filter((other) => other.line === line && other.start < start).length;
+    counted = search.after.filter((other) => other.line === unchanged.after + line - unchanged.base)[inLine];
+  }
+  if (!counted) return null;
+  const rank = occurrences.findIndex((other) => other.side === counted.side && other.line === counted.line && other.start === counted.start);
+  return rank < 0 ? null : rank;
+}
