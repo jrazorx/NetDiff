@@ -299,13 +299,48 @@ export class NetDiffPage {
 
   /**
    * Importe un dossier de sources par le bouton : le dossier est écrit dans un dossier temporaire, puis choisi
-   * dans le sélecteur de dossier que le bouton ouvre, comme le ferait le relecteur.
+   * dans le sélecteur de dossier que le bouton ouvre, comme le ferait le relecteur. Quand du texte est déjà
+   * collé, une confirmation précède la lecture : `{ confirm: true }` y répond « Remplacer » ; sans lui, le
+   * test y répond lui-même, s'il le faut.
    */
-  async importFolder(folder: SourceFolder): Promise<void> {
+  async importFolder(folder: SourceFolder, { confirm = false }: { readonly confirm?: boolean } = {}): Promise<void> {
     const root = await this.writeFolder(folder);
     const chooser = this.page.waitForEvent('filechooser');
     await this.importButton.click();
     await (await chooser).setFiles(root);
+    if (confirm) await this.confirmation.getByRole('button', { name: 'Remplacer', exact: true }).click();
+  }
+
+  /** La confirmation qui précède un import quand du texte est déjà collé : « Remplacer » ou « Annuler ». */
+  get confirmation(): Locator {
+    return this.page.getByRole('dialog', { name: 'Remplacer la session ?' });
+  }
+
+  /**
+   * Retient, à partir de maintenant, les lectures de fichiers de la page jusqu'à `release()`, comme un disque
+   * très lent : de quoi voir un import pendant sa lecture. `count()` dit combien de lectures ont été demandées.
+   */
+  async holdReading(): Promise<{ readonly count: () => Promise<number>; readonly release: () => Promise<void> }> {
+    await this.page.evaluate(() => {
+      const read = Blob.prototype.arrayBuffer;
+      const held = { count: 0, release: () => {} };
+      const released = new Promise<void>((resolve) => (held.release = resolve));
+      Object.assign(window, { __heldReading: held });
+      Blob.prototype.arrayBuffer = function (this: Blob) {
+        held.count++;
+        return released.then(() => read.call(this));
+      };
+    });
+    type Held = { __heldReading: { count: number; release: () => void } };
+    return {
+      count: () => this.page.evaluate(() => (window as unknown as Held).__heldReading.count),
+      release: () => this.page.evaluate(() => (window as unknown as Held).__heldReading.release()),
+    };
+  }
+
+  /** Le résumé du dernier import, sous la liste des sources : ce qui a été importé, « Annuler » et sa ✕. */
+  get summary(): Locator {
+    return this.sources.getByRole('status', { name: "Résumé de l'import" });
   }
 
   /** Efface les dossiers temporaires du test. */

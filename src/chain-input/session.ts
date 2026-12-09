@@ -49,6 +49,15 @@ export function importSources(session: Session, sources: readonly ImportedSource
   return { sources: imported, current: imported[0]!.id, nextId: session.nextId + imported.length };
 }
 
+/**
+ * Rétablit une session antérieure, celle d'avant un import : ses sources et la source affichée. Son prochain
+ * identifiant reste celui de la session actuelle s'il est plus grand : aucun identifiant donné depuis ne
+ * resservira.
+ */
+export function restoreSession(session: Session, earlier: Session): Session {
+  return { ...earlier, nextId: Math.max(earlier.nextId, session.nextId) };
+}
+
 export function selectSource(session: Session, id: number): Session {
   return { ...session, current: id };
 }

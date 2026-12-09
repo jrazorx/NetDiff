@@ -202,14 +202,18 @@ test('la session n’est remplacée qu’une fois tous les fichiers lus, et un c
     );
   });
 
-  await app.importFolder({
-    'PGMTST2/1-avant.cbl': program('PGMTST2'),
-    'PGMTST2/2-apres.cbl': program('PGMTST2', ADD_2),
-    'PGMTST1/1-avant.cbl': program('PGMTST1'),
-    'PGMTST1/2-apres.cbl': program('PGMTST1', ADD_2),
-    'CPYTST1/1-avant.cpy': COPY,
-    'CPYTST1/2-apres.cpy': COPY_WITH_DATE,
-  });
+  // Du texte est collé : l'import passe par la confirmation.
+  await app.importFolder(
+    {
+      'PGMTST2/1-avant.cbl': program('PGMTST2'),
+      'PGMTST2/2-apres.cbl': program('PGMTST2', ADD_2),
+      'PGMTST1/1-avant.cbl': program('PGMTST1'),
+      'PGMTST1/2-apres.cbl': program('PGMTST1', ADD_2),
+      'CPYTST1/1-avant.cpy': COPY,
+      'CPYTST1/2-apres.cpy': COPY_WITH_DATE,
+    },
+    { confirm: true },
+  );
 
   await expect(app.sourceRow('CPYTST1')).toHaveAccessibleName('CPYTST1, +1 −0, 0 chevauchement');
   await expect(app.sourceRow('PGMTST1')).toHaveAccessibleName('PGMTST1, +1 −1, 0 chevauchement');

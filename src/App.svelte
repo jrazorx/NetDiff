@@ -2,9 +2,19 @@
   import { tick, untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import ChainWizard from './chain-input/ChainWizard.svelte';
-  import { addSource, currentSource, importSources, newSession, removeSource, selectSource, updateSource, type Session } from './chain-input/session';
+  import {
+    addSource,
+    currentSource,
+    importSources,
+    newSession,
+    removeSource,
+    restoreSession,
+    selectSource,
+    updateSource,
+    type Session,
+  } from './chain-input/session';
   import { sourceAlerts, volumeAlert, type SourceAlerts, type VolumeAlert } from './chain-input/source-alerts';
-  import { hasText, netDiffTexts, type Computation, type SourceInput } from './chain-input/source-input';
+  import { edited, hasText, netDiffTexts, type Computation, type SourceInput } from './chain-input/source-input';
   import { sourceNaming, type SourceNaming } from './chain-input/source-naming';
   import SourceList, { type SourceItem } from './chain-input/SourceList.svelte';
   import { mountDiffView, type DiffView, type Selection, type Target, type ViewKind } from './diff-view/diff-view';
@@ -13,6 +23,8 @@
   import type { Chain, ComparisonOptions, NetDiff } from './engine';
   import { readSources, type FolderListing } from './folder-import/folder-reading';
   import { planImport } from './folder-import/import-plan';
+  import ImportConfirmation from './folder-import/ImportConfirmation.svelte';
+  import type { ImportSummary } from './folder-import/ImportSummary.svelte';
   import Help from './help/Help.svelte';
   import { provideIndentGuides } from './settings/guides-context';
   import { readSettings, rememberSettings, type PageSettings } from './settings/page-settings';
@@ -217,6 +229,7 @@
     const after = removeSource(session, id);
     removal = { id, message: `${label} supprimée.`, before: session, after };
     session = after;
+    lastImport = null;
     const next = new Map(computed);
     next.delete(id);
     computed = next;
@@ -228,17 +241,81 @@
   }
 
   /**
-   * Importe un dossier de sources (ADR-0007) : le plan d'après les seuls chemins, puis la lecture de tous ses
-   * fichiers, et seulement alors la session remplacée. Les calculs et les sélections de l'ancienne session
-   * sont abandonnés : un résultat tardif ne retrouve aucune de ses sources.
+   * Le dernier import : son résumé, et la session d'avant, avec ses calculs et ses sélections, qu'« Annuler »
+   * rétablit. Il tient tant que la session n'est modifiée que par la navigation (choisir une source ou une
+   * étape), et jusqu'à ce que le relecteur ferme le résumé.
+   */
+  let lastImport = $state.raw<{
+    summary: ImportSummary;
+    before: { session: Session; computed: ReadonlyMap<number, ComputeState>; selections: ReadonlyMap<number, Selection> };
+  } | null>(null);
+
+  /** Un geste de l'assistant sur la source affichée : s'il modifie sa chaîne ou son nom, le résumé de l'import se ferme. */
+  function changeSource(next: SourceInput) {
+    if (edited(source, next)) lastImport = null;
+    session = updateSource(session, next);
+  }
+
+  /**
+   * « Annuler » du résumé : la session d'avant l'import, source affichée comprise. Les identifiants des
+   * sources importées ne resserviront pas : un calcul tardif de l'une d'elles ne trouve aucune source.
+   */
+  function undoImport() {
+    if (!lastImport) return;
+    const { before } = lastImport;
+    session = restoreSession(session, before.session);
+    computed = before.computed;
+    selections = before.selections;
+    lastImport = null;
+  }
+
+  /** L'import en cours, de sa confirmation à la fin de la lecture de ses fichiers : un seul à la fois. */
+  let importing = $state<'confirming' | 'reading' | null>(null);
+  /** Ce que dit la ligne de statut. Pendant la lecture d'un import, un avis passe devant, le temps de se lire. */
+  const status = $derived(
+    importing === 'reading' ? notice || 'Import en cours…' : computing ? 'Calcul en cours…' : failed ? COMPUTE_FAILED : notice,
+  );
+  /** La confirmation en attente d'une réponse, avant un import sur une session où du texte est collé. */
+  let confirmation = $state.raw<{ sources: number; answer: (replace: boolean) => void } | null>(null);
+
+  /** Demande s'il faut remplacer la session par les sources d'un dossier. */
+  function confirmReplacement(sources: number): Promise<boolean> {
+    return new Promise((resolve) => {
+      confirmation = {
+        sources,
+        answer: (replace) => {
+          confirmation = null;
+          resolve(replace);
+        },
+      };
+    });
+  }
+
+  /**
+   * Importe un dossier de sources (ADR-0007) : le plan d'après les seuls chemins ; si du texte est déjà
+   * collé, la confirmation, avant toute lecture ; puis la lecture de tous ses fichiers, et seulement alors la
+   * session remplacée. Les calculs et les sélections de l'ancienne session sont abandonnés : un résultat
+   * tardif ne retrouve aucune de ses sources.
    */
   async function importFolder(folder: FolderListing) {
+    if (importing) return showNotice("Un seul import à la fois : ce dossier n'est pas importé.");
     const plan = planImport(folder.paths);
     if (plan.sources.length === 0) return;
-    const sources = await readSources(plan, folder);
-    session = importSources(session, sources);
-    computed = new Map();
-    selections = new Map();
+    importing = 'confirming';
+    try {
+      if (pasted && !(await confirmReplacement(plan.sources.length))) return;
+      importing = 'reading';
+      const sources = await readSources(plan, folder);
+      const before = { session, computed, selections };
+      session = importSources(session, sources);
+      computed = new Map();
+      selections = new Map();
+      removal = null;
+      const changeSets = plan.sources.reduce((total, { changeSets }) => total + changeSets.length, 0);
+      lastImport = { summary: { sources: plan.sources.length, changeSets }, before };
+    } finally {
+      importing = null;
+    }
   }
 
   // Rien n'est conservé : prévenir avant de fermer l'onglet dès qu'un texte est collé.
@@ -353,10 +430,16 @@
     current={session.current}
     removed={undoable}
     onSelect={(id) => (session = selectSource(session, id))}
-    onAdd={() => (session = addSource(session))}
+    onAdd={() => {
+      session = addSource(session);
+      lastImport = null;
+    }}
     onRemove={remove}
     onUndo={undo}
     onImport={importFolder}
+    summary={lastImport?.summary ?? null}
+    onUndoImport={undoImport}
+    onCloseSummary={() => (lastImport = null)}
   />
 
   <!-- La source affichée : son nom, la frise de sa chaîne, puis la carte de l'étape en cours, ou ses alertes
@@ -364,7 +447,7 @@
   <section class="input" aria-label="Saisie de la source">
     {#key source.id}
       <ChainWizard
-        bind:source={() => source, (next) => (session = updateSource(session, next))}
+        bind:source={() => source, changeSource}
         gaps={netDiff?.thirdPartyGaps ?? []}
         chain={current?.computation?.chain ?? NO_CHAIN}
         {computing}
@@ -470,10 +553,16 @@
     {:else}
       <p class="waiting">Le diff net s'affichera ici dès que le change set 1 sera complet.</p>
     {/if}
-    <!-- Le calcul en cours, son échec, ou un avis passager : par-dessus le diff, sans lui prendre de hauteur. -->
-    <p class="status" role="status">{computing ? 'Calcul en cours…' : failed ? COMPUTE_FAILED : notice}</p>
+    <!-- L'import ou le calcul en cours, l'échec du calcul, ou un avis passager : par-dessus le diff, sans lui
+         prendre de hauteur. -->
+    <p class="status" role="status">{status}</p>
   </section>
 </main>
+
+<!-- La confirmation d'un import, hors du panneau : elle s'affiche même quand il est replié. -->
+{#if confirmation}
+  <ImportConfirmation sources={confirmation.sources} onAnswer={confirmation.answer} />
+{/if}
 
 <style>
   /* Deux colonnes (ADR-0006) : le panneau, de largeur fixe, et le diff, qui prend le reste. Chacune défile

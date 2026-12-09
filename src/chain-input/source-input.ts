@@ -179,6 +179,14 @@ export function addChangeSet(source: SourceInput): SourceInput {
   return { ...source, changeSets: [...source.changeSets, {}], step: zoneCount(source), replacing: null };
 }
 
+/**
+ * Vrai si un geste a modifié la saisie : sa chaîne ou son nom. Choisir une étape, ouvrir un remplacement ou y
+ * renoncer n'est que de la navigation : la chaîne reste la même valeur.
+ */
+export function edited(before: SourceInput, after: SourceInput): boolean {
+  return after.changeSets !== before.changeSets || after.name !== before.name;
+}
+
 export function goTo(source: SourceInput, step: Step): SourceInput {
   return { ...source, step, replacing: null };
 }
