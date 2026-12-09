@@ -1,7 +1,7 @@
 // La session : un Work Item, avec ses sources, chacune avec sa chaîne, et la source affichée. Une valeur
 // immuable, comme la saisie de chaque source : chaque geste rend une nouvelle session.
 
-import { importedSource, newSource, type ImportedSource, type SourceInput } from './source-input';
+import { edited, importedSource, newSource, type ImportedSource, type SourceInput } from './source-input';
 
 export interface Session {
   /** Toujours au moins une source, dans l'ordre où le relecteur les a ajoutées, ou dans celui de l'import. */
@@ -56,6 +56,18 @@ export function importSources(session: Session, sources: readonly ImportedSource
  */
 export function restoreSession(session: Session, earlier: Session): Session {
   return { ...earlier, nextId: Math.max(earlier.nextId, session.nextId) };
+}
+
+/**
+ * Vrai si un geste a modifié les sources de la session : en a ajouté ou retiré une, ou changé la chaîne ou le
+ * nom de l'une d'elles. Choisir une source ou une étape, ouvrir un remplacement ou y renoncer n'est que de la
+ * navigation.
+ */
+export function sourcesEdited(before: Session, after: Session): boolean {
+  return (
+    after.sources.length !== before.sources.length ||
+    after.sources.some((source, index) => source.id !== before.sources[index]!.id || edited(before.sources[index]!, source))
+  );
 }
 
 export function selectSource(session: Session, id: number): Session {

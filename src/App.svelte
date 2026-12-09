@@ -10,11 +10,12 @@
     removeSource,
     restoreSession,
     selectSource,
+    sourcesEdited,
     updateSource,
     type Session,
   } from './chain-input/session';
   import { sourceAlerts, volumeAlert, type SourceAlerts, type VolumeAlert } from './chain-input/source-alerts';
-  import { edited, hasText, netDiffTexts, type Computation, type SourceInput } from './chain-input/source-input';
+  import { hasText, netDiffTexts, type Computation, type SourceInput } from './chain-input/source-input';
   import { sourceNaming, type SourceNaming } from './chain-input/source-naming';
   import SourceList, { type SourceItem } from './chain-input/SourceList.svelte';
   import { mountDiffView, type DiffView, type Selection, type Target, type ViewKind } from './diff-view/diff-view';
@@ -246,26 +247,33 @@
     notice: showNotice,
   });
 
+  /**
+   * Un geste du relecteur sur la session. S'il en modifie les sources, le résumé du dernier import se ferme :
+   * il ne reste affiché que pendant la navigation (choisir une source ou une étape).
+   */
+  function changeSession(next: Session) {
+    if (sourcesEdited(session, next)) folderImport.close();
+    session = next;
+  }
+
   function remove(id: number) {
     const label = sourceItems.find((item) => item.id === id)?.label ?? 'Source';
     const after = removeSource(session, id);
     removal = { id, message: `${label} supprimée.`, before: session, after };
-    session = after;
-    folderImport.close();
+    changeSession(after);
     const next = new Map(computed);
     next.delete(id);
     computed = next;
   }
 
   function undo() {
-    if (undoable) session = undoable.before;
+    if (undoable) changeSession(undoable.before);
     removal = null;
   }
 
-  /** Un geste de l'assistant sur la source affichée : s'il modifie sa chaîne ou son nom, le résumé de l'import se ferme. */
+  /** Un geste de l'assistant sur la source affichée. */
   function changeSource(next: SourceInput) {
-    if (edited(source, next)) folderImport.close();
-    session = updateSource(session, next);
+    changeSession(updateSource(session, next));
   }
 
   /** Ce que dit la ligne de statut. Pendant la lecture d'un import, un avis passe devant, le temps de se lire. */
@@ -388,11 +396,8 @@
     items={sourceItems}
     current={session.current}
     removed={undoable}
-    onSelect={(id) => (session = selectSource(session, id))}
-    onAdd={() => {
-      session = addSource(session);
-      folderImport.close();
-    }}
+    onSelect={(id) => changeSession(selectSource(session, id))}
+    onAdd={() => changeSession(addSource(session))}
     onRemove={remove}
     onUndo={undo}
     onImport={(folder) => folderImport.start(folder)}
