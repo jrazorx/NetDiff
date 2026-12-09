@@ -16,10 +16,10 @@
 // affichée part tout de suite, les autres attendent leur tour.
 
 import type { Computation } from '../chain-input/source-input';
-import type { Chain, ComparisonOptions, ThirdPartyGapLines } from '../engine';
+import { stateOrigins, type Chain, type ComparisonOptions, type ThirdPartyGapLines } from '../engine';
 import { createComputeQueue, type Turn } from './compute-queue';
 import EngineWorker from './engine.worker.ts?worker&inline';
-import { StateTextEncoder, stateOrigins, type EngineRequest, type EngineResponse } from './protocol';
+import { StateTextEncoder, type EngineRequest, type EngineResponse } from './protocol';
 
 export interface EngineClient {
   compute(chain: Chain, options: ComparisonOptions): void;

@@ -5,7 +5,7 @@
 // Les zones d'une chaîne de n change sets sont numérotées dans l'ordre où l'assistant les demande (zones.ts).
 // Une étape est une zone, ou le diff net, la dernière étape.
 
-import type { Chain, ComparisonOptions, NetDiff, StateOrigin } from '../engine';
+import { originOf, type Chain, type ComparisonOptions, type NetDiff, type StateOrigin } from '../engine';
 import { zoneAt, zoneOf } from './zones';
 
 /** D'où vient le texte d'une zone. */
@@ -146,7 +146,7 @@ export function computedOn(source: SourceInput, chain: Chain, zone: number): boo
   const text = textOf(source, zone);
   const { changeSet, side } = zoneOf(zone);
   const computed = chain.changeSets[changeSet];
-  return text !== undefined && computed?.[side] === text.text && (computed.origins?.[side] ?? 'pasted') === stateOrigin(text);
+  return text !== undefined && computed?.[side] === text.text && originOf(computed, side) === stateOrigin(text);
 }
 
 /** Vrai dès qu'une zone est remplie : il faut alors prévenir avant de fermer l'onglet. */
