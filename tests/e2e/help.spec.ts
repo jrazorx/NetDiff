@@ -191,6 +191,17 @@ test('l’aide décrit l’import d’un dossier : son format, le « téléverse
   await expect(help).toContainText('se lit comme un écart tiers');
 });
 
+test('l’aide décrit la source créée et la source supprimée d’un dossier importé, et leurs deux limites', async ({ app, page }) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help).toContainText('Un Après seul, en tête de chaîne, est une source créée par le Work Item : son Avant 1 est vide.');
+  await expect(help).toContainText('Un Avant seul, en fin de chaîne, est une source supprimée : son Après est vide');
+  await expect(help).toContainText("un Après que l'outil d'export n'a pas pu lire, en fin de chaîne, se lit comme une suppression de la source");
+  await expect(help).toContainText("une suppression suivie d'une recréation se lit comme une seule paire");
+});
+
 test('l’aide emploie le vocabulaire du glossaire, jamais les mots qu’il écarte', async ({ app, page }) => {
   await app.open();
 

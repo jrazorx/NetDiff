@@ -4,13 +4,21 @@
 // les chemins relatifs des fichiers, sans le nom du dossier déposé, ne lit aucun texte et ne dépend
 // d'aucun navigateur.
 
-/** Un côté d'un change set du plan : le fichier de son état. */
-export interface PlannedState {
+/** Un côté d'un change set du plan : le fichier de son état, ou un état vide. */
+export type PlannedState = PlannedFile | EmptyState;
+
+/** Le fichier d'un état. */
+export interface PlannedFile {
   readonly kind: 'file';
   /** Son chemin relatif dans le dossier : `PGMTST1/3-avant.cbl`. */
   readonly path: string;
   /** Le nom de son fichier, que l'état affiche : `3-avant.cbl`. */
   readonly name: string;
+}
+
+/** L'Avant 1 vide d'une source créée par le Work Item, ou l'Après vide d'une source supprimée. */
+export interface EmptyState {
+  readonly kind: 'empty';
 }
 
 export interface PlannedChangeSet {
@@ -31,7 +39,7 @@ export interface ImportPlan {
 }
 
 /** Un état lu dans un nom de fichier : son numéro et son côté. */
-interface NumberedState extends PlannedState {
+interface NumberedState extends PlannedFile {
   readonly number: number;
   readonly side: 'before' | 'after';
 }
@@ -63,9 +71,17 @@ function compare(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/** La chaîne d'une source : chaque Avant suivi de l'Après du numéro suivant forme un change set. */
+const EMPTY: EmptyState = { kind: 'empty' };
+
+/**
+ * La chaîne d'une source : chaque Avant suivi de l'Après du numéro suivant forme un change set. Un Après
+ * seul est un change set à Avant vide (une source créée), un Avant seul un change set à Après vide (une
+ * source supprimée).
+ */
 function pairs(states: readonly NumberedState[]): PlannedChangeSet[] {
-  const ordered = states.toSorted((a, b) => a.number - b.number);
+  // Deux états de même numéro (`2-avant.cbl` et `2-apres.cbl`) se rangent par leur chemin : le plan ne
+  // dépend pas de l'ordre où le navigateur énumère les fichiers.
+  const ordered = states.toSorted((a, b) => a.number - b.number || compare(a.path, b.path));
   const changeSets: PlannedChangeSet[] = [];
   for (let i = 0; i < ordered.length; i++) {
     const state = ordered[i]!;
@@ -73,11 +89,15 @@ function pairs(states: readonly NumberedState[]): PlannedChangeSet[] {
     if (state.side === 'before' && next?.side === 'after' && next.number === state.number + 1) {
       changeSets.push({ before: planned(state), after: planned(next) });
       i++;
+    } else if (state.side === 'after') {
+      changeSets.push({ before: EMPTY, after: planned(state) });
+    } else {
+      changeSets.push({ before: planned(state), after: EMPTY });
     }
   }
   return changeSets;
 }
 
-function planned({ path, name }: NumberedState): PlannedState {
+function planned({ path, name }: NumberedState): PlannedFile {
   return { kind: 'file', path, name };
 }
