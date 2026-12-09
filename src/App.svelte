@@ -305,14 +305,14 @@
     try {
       if (pasted && !(await confirmReplacement(plan.sources.length))) return;
       importing = 'reading';
-      const sources = await readSources(plan, folder);
+      const { sources, unreadable } = await readSources(plan, folder);
       const before = { session, computed, selections };
       session = importSources(session, sources);
       computed = new Map();
       selections = new Map();
       removal = null;
       const changeSets = plan.sources.reduce((total, { changeSets }) => total + changeSets.length, 0);
-      lastImport = { summary: { sources: plan.sources.length, changeSets }, before };
+      lastImport = { summary: { sources: plan.sources.length, changeSets, unreadable }, before };
     } finally {
       importing = null;
     }
