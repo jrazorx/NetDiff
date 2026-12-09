@@ -75,6 +75,15 @@
     « Annuler » rétablit la session d'avant l'import, avec la source qui était affichée.
   </p>
   <p>
+    Un dossier un peu sale s'importe quand même. Ce qui ne suit pas le format est ignoré : un autre nom qu'un
+    état, ce qui est rangé plus profond qu'un sous-dossier de source, ou posé à la racine du dossier ; le résumé
+    en donne le nombre. Un sous-dossier sans état est écarté, comme le second, par ordre alphabétique, de deux
+    sous-dossiers dont les noms ne diffèrent que par la casse : le résumé les nomme. Un dossier qui ne donne
+    aucune source, celui qui contient le dossier des sources par exemple, est refusé, sans confirmation : la
+    ligne de statut rappelle la disposition attendue, et rien ne change, ni la session, ni le résumé du dernier
+    import.
+  </p>
+  <p>
     À la sélection du dossier, Chrome et Edge font confirmer un « téléversement » : ce n'en est pas un, rien ne
     quitte le navigateur, qui lit le dossier sur ce poste.
   </p>

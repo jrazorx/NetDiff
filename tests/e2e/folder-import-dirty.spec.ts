@@ -147,3 +147,17 @@ test('le refus reste affiché le temps de le lire, plus longtemps qu’un avis p
   await page.clock.runFor(2_000);
   await expect(app.status).toHaveText('');
 });
+
+test('l’aide décrit un dossier un peu sale, ses sous-dossiers écartés, et le refus d’un dossier sans source', async ({ app, page }) => {
+  await app.open();
+
+  await page.getByRole('banner').getByRole('button', { name: 'Aide' }).click();
+  const help = page.getByRole('dialog', { name: 'Aide' });
+
+  await expect(help).toContainText("Un dossier un peu sale s'importe quand même. Ce qui ne suit pas le format est ignoré");
+  await expect(help).toContainText('ou posé à la racine du dossier ; le résumé en donne le nombre');
+  await expect(help).toContainText('Un sous-dossier sans état est écarté');
+  await expect(help).toContainText('de deux sous-dossiers dont les noms ne diffèrent que par la casse : le résumé les nomme');
+  await expect(help).toContainText('Un dossier qui ne donne aucune source, celui qui contient le dossier des sources par exemple, est refusé, sans confirmation');
+  await expect(help).toContainText('rien ne change, ni la session, ni le résumé du dernier import');
+});
