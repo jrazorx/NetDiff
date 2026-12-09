@@ -26,11 +26,17 @@ export function chosenFolder(files: Iterable<File>): FolderListing {
 
 /** Les sources d'un plan, tous leurs fichiers lus : la session ne reçoit rien tant qu'un seul reste à lire. */
 export async function readSources(plan: ImportPlan, folder: FolderListing): Promise<ImportedSource[]> {
-  // L'état vide d'une source créée ou supprimée n'a pas de fichier à lire.
-  const state = async (planned: PlannedState): Promise<StateText> =>
-    planned.kind === 'empty'
-      ? { text: '', origin: { kind: 'empty' } }
-      : { text: decode(await folder.read(planned.path)), origin: { kind: 'imported', name: planned.name } };
+  // L'état vide d'une source créée ou supprimée n'a pas de fichier à lire ; un état manquant reste à coller.
+  const state = async (planned: PlannedState): Promise<StateText | undefined> => {
+    switch (planned.kind) {
+      case 'empty':
+        return { text: '', origin: { kind: 'empty' } };
+      case 'missing':
+        return undefined;
+      case 'file':
+        return { text: decode(await folder.read(planned.path)), origin: { kind: 'imported', name: planned.name } };
+    }
+  };
   return Promise.all(
     plan.sources.map(async ({ name, changeSets }) => ({
       name,
