@@ -57,6 +57,11 @@
     l'Avant d'un change set peut différer de l'Après du précédent : c'est l'écart tiers.
   </p>
   <p>
+    Un Après seul, en tête de chaîne, est une source créée par le Work Item : son Avant 1 est vide. Un Avant
+    seul, en fin de chaîne, est une source supprimée : son Après est vide, et le diff net montre toutes les
+    lignes de la base reconstituée comme supprimées.
+  </p>
+  <p>
     L'import remplace toute la session. Les sources se rangent par ordre alphabétique, la première s'affiche, et
     toutes sont à l'étape « Diff net ». Chaque état de la frise affiche son nom dans le dossier, par exemple
     3-avant.cbl. Un état de 0 octet est un état vide.
@@ -68,7 +73,8 @@
   <p>
     NetDiff ne sait que ce que disent ces noms : une paire absente du dossier, par exemple une modification que
     l'outil d'export n'a pas pu écrire, se lit comme un écart tiers, et son travail n'apparaît pas dans le diff
-    net.
+    net. De même, un Après que l'outil d'export n'a pas pu lire, en fin de chaîne, se lit comme une suppression
+    de la source, et une suppression suivie d'une recréation se lit comme une seule paire.
   </p>
 
   <h3>Le panneau et le diff net</h3>
