@@ -15,7 +15,7 @@
 import type { Computation } from '../chain-input/source-input';
 import type { Chain, ComparisonOptions, ThirdPartyGapLines } from '../engine';
 import EngineWorker from './engine.worker.ts?worker&inline';
-import { StateTextEncoder, type EngineRequest, type EngineResponse } from './protocol';
+import { StateTextEncoder, stateOrigins, type EngineRequest, type EngineResponse } from './protocol';
 
 export interface EngineClient {
   compute(chain: Chain, options: ComparisonOptions): void;
@@ -54,7 +54,7 @@ export function createEngineClient({ onResult, onFailure }: EngineCallbacks): En
     const { chain, options } = demand;
     busy = true;
     latestDemand = demand;
-    const request: EngineRequest = { kind: 'net-diff', id: ++latest, states: states.encode(chain), options };
+    const request: EngineRequest = { kind: 'net-diff', id: ++latest, states: states.encode(chain), origins: stateOrigins(chain), options };
     worker.postMessage(request);
   };
 

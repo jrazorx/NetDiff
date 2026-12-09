@@ -33,6 +33,8 @@
     naming: SourceNaming;
     /** Les alertes du texte de la zone, en clair dans l'étape, avec leur correction en un clic. */
     alerts: readonly ShownAlert[];
+    /** Les notes sur le texte de la zone, sans point orange : « Change set 2 : Avant et Après identiques. » */
+    notes: readonly string[];
     onNotice: (message: string) => void;
     /** Le bouton qui corrige une alerte : « Échanger Avant et Après »… */
     onFix: (fix: AlertFix) => void;
@@ -41,7 +43,7 @@
     onRemoveChangeSet: (changeSet: number) => void;
   }
 
-  let { source = $bindable(), zone, naming, alerts, onNotice, onFix, onClear, onRemoveChangeSet }: Props = $props();
+  let { source = $bindable(), zone, naming, alerts, notes, onNotice, onFix, onClear, onRemoveChangeSet }: Props = $props();
   let viewing = $state(false);
 
   const title = $derived(zoneTitle(zone));
@@ -118,6 +120,9 @@
   {#each alerts as alert (alert.message)}
     <AlertLine {alert} {onFix} />
   {/each}
+  {#each notes as note (note)}
+    <p class="note">{note}</p>
+  {/each}
 
   {#if lastAfter && text && !replacing}
     <div class="decide">
@@ -163,6 +168,12 @@
   h2 {
     margin: 0.15rem 0 0.6rem;
     font-size: 16px;
+  }
+
+  /* Une note, sous les alertes : un fait à savoir, sans le point orange d'une alerte. */
+  .note {
+    margin: 0.5rem 0 0;
+    color: var(--muted);
   }
 
   /* L'étiquette sur toute la largeur de la carte, ses boutons dessous, à droite. */

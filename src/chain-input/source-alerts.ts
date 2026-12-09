@@ -28,6 +28,13 @@ export interface SourceAlerts {
   readonly zones: readonly (readonly ShownAlert[])[];
   /** Toutes celles qui restent sur la chaîne, une fois chacune : un point orange sur la ligne de la source. */
   readonly all: readonly ShownAlert[];
+  /**
+   * Les notes du moteur sur les états de chaque zone (un change set importé aux états identiques) : à lire dans
+   * l'étape, sans point orange, et sans compter parmi les alertes.
+   */
+  readonly zoneNotes: readonly (readonly string[])[];
+  /** Toutes les notes de la chaîne, une fois chacune : avec les alertes, à l'étape « Diff net ». */
+  readonly notes: readonly string[];
 }
 
 /** L'alerte de volume d'une session : sur la zone dont le texte fait passer le volume total collé au-delà de 100 Mo. */
@@ -68,7 +75,15 @@ export function sourceAlerts(
     for (const zone of alertZones) zones[zone]!.push(shown);
   }
   if (volume?.source === source.id) zones[volume.zone]?.push({ message: volume.message });
-  return { zones, all: [...new Set(zones.flat())] };
+  const zoneNotes: string[][] = Array.from({ length: zoneCount(source) }, () => []);
+  const notes: string[] = [];
+  for (const note of computation?.netDiff.notes ?? []) {
+    const noteZones = note.states.map(zoneOfState);
+    if (!noteZones.every((zone) => computedOn(source, computation!.chain, zone))) continue;
+    for (const zone of noteZones) zoneNotes[zone]!.push(note.message);
+    notes.push(note.message);
+  }
+  return { zones, all: [...new Set(zones.flat())], zoneNotes, notes };
 }
 
 function fixOf(alert: Alert): AlertFix | undefined {

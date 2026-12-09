@@ -79,6 +79,13 @@
     quitte le navigateur, qui lit le dossier sur ce poste.
   </p>
   <p>
+    Sur une chaîne importée, les noms disent lequel est l'Avant : « Avant et Après inversés ? » ne s'affiche pas, et
+    un Avant qui ressemble trop peu à l'Après précédent signale qu'un change set manque peut-être. Un change set dont
+    l'Avant et l'Après sont identiques reste dans la chaîne, avec la note « Avant et Après identiques », sans point
+    orange : une source dont tous les change sets sont ainsi s'affiche avec +0 −0. Les autres alertes restent. Un état
+    remplacé par un collage retrouve les alertes d'un texte collé.
+  </p>
+  <p>
     NetDiff ne sait que ce que disent ces noms : une paire absente du dossier, par exemple une modification que
     l'outil d'export n'a pas pu écrire, se lit comme un écart tiers, et son travail n'apparaît pas dans le diff
     net. De même, un Après que l'outil d'export n'a pas pu lire, en fin de chaîne, se lit comme une suppression

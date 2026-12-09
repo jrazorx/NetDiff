@@ -5,7 +5,7 @@
 // Les zones d'une chaîne de n change sets sont numérotées dans l'ordre où l'assistant les demande (zones.ts).
 // Une étape est une zone, ou le diff net, la dernière étape.
 
-import type { Chain, ComparisonOptions, NetDiff } from '../engine';
+import type { Chain, ComparisonOptions, NetDiff, StateOrigin } from '../engine';
 import { zoneAt, zoneOf } from './zones';
 
 /** D'où vient le texte d'une zone. */
@@ -97,9 +97,21 @@ export function textOf(source: SourceInput, zone: number): ZoneText | undefined 
   return source.changeSets[changeSet]?.[side];
 }
 
-/** La chaîne à confier au moteur : un texte absent n'est pas encore collé. */
+/** La chaîne à confier au moteur : un texte absent n'est pas encore collé. Chaque texte a son origine, que les contrôles de saisie lisent. */
 export function chainOf(changeSets: SourceInput['changeSets']): Chain {
-  return { changeSets: changeSets.map(({ before, after }) => ({ before: before?.text, after: after?.text })) };
+  return {
+    changeSets: changeSets.map(({ before, after }) => ({
+      before: before?.text,
+      after: after?.text,
+      origins: { before: stateOrigin(before), after: stateOrigin(after) },
+    })),
+  };
+}
+
+/** L'origine d'un texte pour les contrôles de saisie : un fichier déposé dans une zone y compte comme un texte collé. */
+function stateOrigin(text: ZoneText | undefined): StateOrigin | undefined {
+  if (text === undefined) return undefined;
+  return text.origin.kind === 'imported' || text.origin.kind === 'empty' ? text.origin.kind : 'pasted';
 }
 
 /**
@@ -126,11 +138,15 @@ export interface Computation {
   readonly options: ComparisonOptions;
 }
 
-/** Vrai si le texte d'une zone est toujours celui de la chaîne du calcul : ce que le calcul en dit vaut encore. */
+/**
+ * Vrai si le texte d'une zone, et son origine, sont toujours ceux de la chaîne du calcul : ce que le calcul en dit
+ * vaut encore. Un texte importé remplacé par le même texte collé n'a plus les mêmes alertes.
+ */
 export function computedOn(source: SourceInput, chain: Chain, zone: number): boolean {
   const text = textOf(source, zone);
   const { changeSet, side } = zoneOf(zone);
-  return text !== undefined && chain.changeSets[changeSet]?.[side] === text.text;
+  const computed = chain.changeSets[changeSet];
+  return text !== undefined && computed?.[side] === text.text && (computed.origins?.[side] ?? 'pasted') === stateOrigin(text);
 }
 
 /** Vrai dès qu'une zone est remplie : il faut alors prévenir avant de fermer l'onglet. */

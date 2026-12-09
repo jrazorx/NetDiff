@@ -9,7 +9,7 @@ import { lexSource } from '../cobol-lexer';
 import { ChainStates, countOnes, splitLines, stateIndex } from './chain-states';
 import { indentsOf, KeyTable } from './diff-side';
 import type { Alert, Chain, ChangeSet, ComparisonOptions, IncompleteChain, NetDiff, Overlap, ThirdPartyGap, ThirdPartyGapLines } from './index';
-import { inputAlerts } from './input-checks';
+import { inputChecks } from './input-checks';
 import { diffPrepared, differencesOf, samePrepared, type LineChanges } from './line-diff';
 import { NO_TOGGLES } from './line-key';
 import { linePairs } from './line-pairs';
@@ -31,13 +31,15 @@ export function computeNetDiff(chain: Chain, options: ComparisonOptions = NO_TOG
   const after = net?.after ?? [];
   const differences = net?.differences ?? [];
   const tokens = tokensOf(reconstructedBase, after);
+  const checks = inputChecks(states);
   return {
     reconstructedBase,
     after,
     differences,
     thirdPartyGaps,
     overlaps: net?.overlaps ?? [],
-    alerts: inChainOrder([...(net?.alerts ?? []), ...inputAlerts(states)]),
+    alerts: inChainOrder([...(net?.alerts ?? []), ...checks.alerts]),
+    notes: checks.notes,
     incomplete: complete < changeSets.length ? incompleteChain(complete + 1) : null,
     tokens,
     pairs: linePairs(
