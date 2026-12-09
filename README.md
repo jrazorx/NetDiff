@@ -19,21 +19,26 @@ Plutôt que de coller chaque état, le bouton « Importer un dossier… », sous
 │   ├── 2-apres.cbl
 │   ├── 3-avant.cbl      (un écart tiers sépare le change set 1 du change set 2)
 │   └── 4-apres.cbl
-└── CPYTST1/
-    ├── 1-avant.cpy
-    └── 2-apres.cpy
+├── CPYTST1/
+│   ├── 1-avant.cpy
+│   └── 2-apres.cpy
+├── CPYTST2/
+│   └── 1-apres.cpy      (source créée : Avant 1 vide)
+└── PGMTST2/
+    └── 1-avant.cbl      (source supprimée : Après vide)
 ```
 
 - Chaque sous-dossier direct du dossier choisi est une source, qui prend son nom, en majuscules. Le nom du dossier choisi lui-même ne compte pas.
 - Les états d'une source sont ses fichiers `<n>-avant.<ext>` et `<n>-apres.<ext>`, numérotés dans l'ordre de sa chaîne à partir de 1. Le numéro se lit comme un nombre (`10-avant` vient après `9-apres`), l'extension et la casse sont libres.
 - Un Avant suivi de l'Après du numéro suivant forme un change set. L'Avant d'un change set peut différer de l'Après du précédent : c'est l'écart tiers.
+- Un Après seul, en tête de chaîne, est une source créée par le Work Item : son Avant 1 est vide. Un Avant seul, en fin de chaîne, est une source supprimée : son Après est vide, et le diff net montre toutes les lignes de la base reconstituée comme supprimées.
 - Les fichiers se lisent en UTF-8. Un fichier de 0 octet est un état vide, et des fins de ligne CRLF donnent le même diff net que LF.
 
 L'import remplace toute la session : les sources se rangent par ordre alphabétique, sans tenir compte de la casse, la première s'affiche et toutes sont à l'étape « Diff net ». Chaque état affiche le nom de son fichier.
 
 Si du texte est déjà collé, une confirmation précède la lecture du dossier. Une fois la session remplacée, un résumé, sous la liste des sources, donne le nombre de sources et de change sets importés ; son « Annuler » rétablit la session d'avant l'import, tant qu'elle n'a pas été modifiée.
 
-NetDiff ne sait que ce que disent les noms de fichiers : une paire absente du dossier se lit comme un écart tiers, et son travail n'apparaît pas dans le diff net. L'ADR-0007 décrit les limites du format.
+NetDiff ne sait que ce que disent les noms de fichiers : une paire absente du dossier se lit comme un écart tiers, et son travail n'apparaît pas dans le diff net ; un Après que l'outil d'export n'a pas pu lire, en fin de chaîne, se lit comme une suppression de la source ; une suppression suivie d'une recréation se lit comme une seule paire. L'ADR-0007 décrit les limites du format.
 
 ## Version hors-ligne
 

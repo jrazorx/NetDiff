@@ -137,6 +137,32 @@ describe('chaîne incomplète', () => {
   });
 });
 
+describe('source créée ou supprimée : un texte vide à l’Avant 1 ou au dernier Après est un état voulu', () => {
+  test('une source supprimée, seule ou après un écart tiers, n’a aucune alerte', () => {
+    const tracer = ['      *', '       8000-TRACER.', "           DISPLAY 'TRACE' WS-CPT", '           .'];
+
+    expect(inputAlerts(computeNetDiff(chainOf(PGM0_LINES, [])).alerts)).toEqual([]);
+    expect(inputAlerts(computeNetDiff(chainOf(PGM0_LINES, ADD_2, [...ADD_2, ...tracer], [])).alerts)).toEqual([]);
+  });
+
+  test('une source créée puis modifiée après un écart tiers n’a aucune alerte', () => {
+    const after1 = PGM0_LINES.slice(0, 7);
+    const before2 = [...after1, '      *AJOUT TIERS'];
+
+    expect(inputAlerts(computeNetDiff(chainOf([], after1, before2, replaced(before2, 4, zoneB('STOP RUN')))).alerts)).toEqual([]);
+  });
+
+  test('un Avant 1 vide et un Après 1 de 0 ligne : une source créée vide n’est pas un change set vide', () => {
+    expect(inputAlerts(computeNetDiff(chainOf([], [])).alerts)).toEqual([]);
+  });
+
+  test('un dernier Avant de 0 ligne et un dernier Après vide ne sont pas un change set vide ; l’Avant reste signalé, s’il ressemble trop peu à l’Après précédent', () => {
+    const result = computeNetDiff(chainOf(PGM0_LINES, ADD_2, [], []));
+
+    expect(inputAlerts(result.alerts).map((alert) => alert.kind)).toEqual(['low-resemblance']);
+  });
+});
+
 describe('ordre des alertes', () => {
   test('les alertes de saisie et l’alerte de code déplacé viennent dans l’ordre de la chaîne', () => {
     // Le tiers déplace 9000-ERREUR, avec la ligne du Work Item, en tête ; l'Après 2 a une tabulation.
