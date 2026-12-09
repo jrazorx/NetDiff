@@ -173,6 +173,24 @@ test('l’aide décrit le réglage des guides par ⚙, et le favori qui retient 
   await expect(help).toContainText('ni le code collé, ni les toggles');
 });
 
+test('l’aide décrit l’import d’un dossier : son format, le « téléversement » que font confirmer Chrome et Edge, et une paire absente lue comme un écart tiers', async ({
+  app,
+  page,
+}) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help.getByRole('heading', { name: 'Importer un dossier' })).toBeVisible();
+  await expect(help).toContainText('« Importer un dossier… », sous la liste des sources');
+  await expect(help).toContainText('un sous-dossier par source, qui donne son nom à la source');
+  await expect(help).toContainText('1-avant.cbl, 2-apres.cbl, 3-avant.cbl, 4-apres.cbl…');
+  await expect(help).toContainText("Chaque Avant suivi de l'Après du numéro suivant forme un change set");
+  await expect(help).toContainText('Chrome et Edge font confirmer un « téléversement » : ce n\'en est pas un, rien ne quitte le navigateur');
+  await expect(help).toContainText('une paire absente du dossier');
+  await expect(help).toContainText('se lit comme un écart tiers');
+});
+
 test('l’aide emploie le vocabulaire du glossaire, jamais les mots qu’il écarte', async ({ app, page }) => {
   await app.open();
 
