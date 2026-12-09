@@ -33,13 +33,15 @@ const PARENT_FOLDER: SourceFolder = {
   'fiche.txt': 'Fiche de revue fictive.',
 };
 
-test('un dossier un peu sale s’importe quand même : le résumé compte les fichiers hors format ignorés et nomme le sous-dossier sans état', async ({ app }) => {
+test('un dossier un peu sale s’importe quand même : le résumé compte les fichiers hors format ignorés, numéro au-delà de 999 compris, et nomme le sous-dossier sans état', async ({ app }) => {
   await app.open();
 
   await app.importFolder({
     'PGMTST1/1-avant.cbl': program('PGMTST1'),
     'PGMTST1/2-apres.cbl': program('PGMTST1', ADD_2),
     'PGMTST1/lisez-moi.txt': 'Notes fictives.',
+    // Une date, pas un numéro d'état : hors format, elle ne creuse aucun état manquant.
+    'PGMTST1/20261209-avant.cbl': program('PGMTST1'),
     'PGMTST1/ancien/1-avant.cbl': program('PGMTST1'),
     'CPYTST1/1-avant.cpy': COPY,
     'CPYTST1/2-apres.cpy': COPY_WITH_DATE,
@@ -51,8 +53,9 @@ test('un dossier un peu sale s’importe quand même : le résumé compte les fi
   await expect(app.sourceRow('CPYTST1')).toHaveAccessibleName('CPYTST1, +1 −0, 0 chevauchement');
   await expect(app.sourceRow('PGMTST1')).toHaveAccessibleName('PGMTST1, +1 −1, 0 chevauchement');
   await expect(app.summary).toContainText('2 sources et 2 change sets importés.');
-  await expect(app.summary).toContainText('4 fichiers hors format ignorés.');
+  await expect(app.summary).toContainText('5 fichiers hors format ignorés.');
   await expect(app.summary).toContainText('Sous-dossier écarté : Doc (sans état).');
+  await expect(app.summary).not.toContainText('manquant');
 });
 
 test('déposé sur la page, un sous-dossier vide, sans aucun fichier, est écarté et nommé lui aussi', async ({ app }) => {

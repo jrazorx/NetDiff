@@ -256,6 +256,29 @@ describe('un dossier un peu sale s’importe quand même : les fichiers hors for
 
     expect(plan.ignored).toBe(0);
   });
+
+  test('un numéro au-delà de 999, une date par exemple, met le nom hors format : ignoré et compté, le reste de la source s’importe sans état manquant', () => {
+    const plan = planImport(['PGMTST1/1-avant.cbl', 'PGMTST1/2-apres.cbl', 'PGMTST1/20261209-avant.cbl']);
+
+    expect(chains(plan)).toEqual({ PGMTST1: ['1-avant.cbl → 2-apres.cbl'] });
+    expect(plan.ignored).toBe(1);
+    expect(plan.missing).toEqual([]);
+  });
+
+  test('0 et 1000 sont hors de la numérotation, de 1 à 999 : ignorés et comptés', () => {
+    const plan = planImport(['PGMTST1/0-apres.cbl', 'PGMTST1/1-avant.cbl', 'PGMTST1/2-apres.cbl', 'PGMTST1/1000-avant.cbl', 'PGMTST1/0000-avant.cbl']);
+
+    expect(chains(plan)).toEqual({ PGMTST1: ['1-avant.cbl → 2-apres.cbl'] });
+    expect(plan.ignored).toBe(3);
+  });
+
+  test('999 est encore un numéro, et le numéro est lu comme un nombre : 007-avant est l’état 7', () => {
+    const plan = planImport(['PGMTST1/007-avant.cbl', 'PGMTST1/0008-apres.cbl', 'CPYTST1/998-avant.cpy', 'CPYTST1/999-apres.cpy']);
+
+    expect(chains(plan).PGMTST1?.at(-1)).toBe('007-avant.cbl → 0008-apres.cbl');
+    expect(chains(plan).CPYTST1?.at(-1)).toBe('998-avant.cpy → 999-apres.cpy');
+    expect(plan.ignored).toBe(0);
+  });
 });
 
 describe('un sous-dossier sans aucun état est écarté, et nommé', () => {
