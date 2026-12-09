@@ -39,6 +39,8 @@ L'import remplace toute la session : les sources se rangent par ordre alphabéti
 
 Si du texte est déjà collé, une confirmation précède la lecture du dossier. Une fois la session remplacée, un résumé, sous la liste des sources, donne le nombre de sources et de change sets importés, et nomme chaque état manquant par source et par numéro ; son « Annuler » rétablit la session d'avant l'import, tant qu'elle n'a pas été modifiée.
 
+Un dossier un peu sale s'importe quand même : les fichiers hors format (autres noms, fichiers dans des dossiers plus profonds ou à la racine du dossier choisi) sont ignorés, et le résumé en donne le nombre. Un sous-dossier sans état est écarté, comme le second, par ordre alphabétique, de deux sous-dossiers dont les noms ne diffèrent que par la casse ; le résumé les nomme. Un dossier qui ne donne aucune source, celui qui contient le dossier des sources par exemple, est refusé sans toucher à la session ni demander de confirmation, avec un message qui rappelle la disposition attendue.
+
 NetDiff ne sait que ce que disent les noms de fichiers : une paire absente du dossier se lit comme un écart tiers, et son travail n'apparaît pas dans le diff net ; un Après que l'outil d'export n'a pas pu lire, en fin de chaîne, se lit comme une suppression de la source ; une suppression suivie d'une recréation se lit comme une seule paire. L'ADR-0007 décrit les limites du format.
 
 ## Version hors-ligne

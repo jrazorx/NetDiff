@@ -16,9 +16,10 @@
 
   function chosen(event: Event & { currentTarget: HTMLInputElement }) {
     const files = [...(event.currentTarget.files ?? [])];
-    // Le même dossier, choisi de nouveau, sera de nouveau importé.
+    // Le même dossier, choisi de nouveau, sera de nouveau importé. Un dossier vide est refusé, comme tout
+    // dossier sans source.
     event.currentTarget.value = '';
-    if (files.length > 0) onFolder(chosenFolder(files));
+    onFolder(chosenFolder(files));
   }
 </script>
 

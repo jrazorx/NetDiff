@@ -85,6 +85,8 @@
   /** Ce que la ligne d'état dit de la mise en évidence : « WS-CPT : 12 occurrences, dont 3 repliées ». */
   let highlightText = $state('');
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Le refus d'un dossier sans source décrit la disposition attendue : il reste le temps de se lire. */
+  const REFUSAL_DURATION = 9000;
   let view: DiffView | undefined;
   let columns = $state<HTMLElement>();
   // Les réglages d'affichage : les guides d'indentation et le thème, sombre par défaut comme RDz. À
@@ -301,7 +303,9 @@
   async function importFolder(folder: FolderListing) {
     if (importing) return showNotice("Un seul import à la fois : ce dossier n'est pas importé.");
     const plan = planImport(folder.paths);
-    if (plan.sources.length === 0) return;
+    // Un dossier sans source, celui qui contient le dossier des sources par exemple : refusé, sans
+    // confirmation, et sans rien changer, ni à la session, ni au résumé du dernier import.
+    if (plan.refusal !== null) return showNotice(plan.refusal, REFUSAL_DURATION);
     importing = 'confirming';
     try {
       if (pasted && !(await confirmReplacement(plan.sources.length))) return;
@@ -313,7 +317,10 @@
       selections = new Map();
       removal = null;
       const changeSets = plan.sources.reduce((total, { changeSets }) => total + changeSets.length, 0);
-      lastImport = { summary: { sources: plan.sources.length, changeSets, missing: plan.missing, unreadable }, before };
+      lastImport = {
+        summary: { sources: plan.sources.length, changeSets, missing: plan.missing, unreadable, ignored: plan.ignored, discarded: plan.discarded },
+        before,
+      };
     } finally {
       importing = null;
     }
@@ -354,10 +361,10 @@
   }
 
   /** Un avis passager, dans la ligne de statut. */
-  function showNotice(message: string) {
+  function showNotice(message: string, duration = 2400) {
     notice = message;
     clearTimeout(noticeTimer);
-    noticeTimer = setTimeout(() => (notice = ''), 2400);
+    noticeTimer = setTimeout(() => (notice = ''), duration);
   }
 
   function toggleExpanded() {

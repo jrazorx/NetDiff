@@ -1,10 +1,11 @@
 <!--
-  Le résumé du dernier import, sous la liste des sources : ce qui a été importé. Il reste affiché tant que la
-  session n'est modifiée que par la navigation (choisir une source ou une étape), et « Annuler » rétablit
-  la session d'avant l'import ; sa ✕ le ferme. Une région annoncée aux lecteurs d'écran dès qu'il paraît.
+  Le résumé du dernier import, sous la liste des sources : ce qui a été importé, et ce qui manque.
+  Il reste affiché tant que la session n'est modifiée que par la navigation (choisir une source ou une
+  étape), et « Annuler » rétablit la session d'avant l'import ; sa ✕ le ferme. Une région annoncée aux
+  lecteurs d'écran dès qu'il paraît.
 -->
 <script lang="ts" module>
-  import type { MissingNote } from './import-plan';
+  import type { DiscardedFolder, MissingNote } from './import-plan';
 
   /** Ce que dit le résumé d'un import. */
   export interface ImportSummary {
@@ -16,11 +17,20 @@
     readonly missing: readonly MissingNote[];
     /** Les fichiers qui ne sont pas de l'UTF-8 valide (`PGMTST1/3-avant.cbl`), dont l'état reste à coller. */
     readonly unreadable: readonly string[];
+    /** Le nombre de fichiers hors format, ignorés. */
+    readonly ignored: number;
+    /** Les sous-dossiers écartés, nommés. */
+    readonly discarded: readonly DiscardedFolder[];
   }
 </script>
 
 <script lang="ts">
   import { count } from '../diff-view/texts';
+
+  /** Un sous-dossier écarté, et pourquoi : « pgmtst1 (même nom que PGMTST1) ». */
+  function discarded({ folder, reason }: DiscardedFolder): string {
+    return `${folder} (${reason === 'no-state' ? 'sans état' : `même nom que ${folder.toUpperCase()}`})`;
+  }
 
   interface Props {
     summary: ImportSummary;
@@ -52,6 +62,12 @@
     {#if summary.unreadable.length > 0}
       {summary.unreadable.length > 1 ? 'Illisibles' : 'Illisible'} (pas en UTF-8) : {summary.unreadable.join(', ')}.
     {/if}
+    {#if summary.ignored > 0}
+      {count(summary.ignored, 'fichier hors format ignoré', 'fichiers hors format ignorés')}.
+    {/if}
+    {#if summary.discarded.length > 0}
+      {summary.discarded.length > 1 ? 'Sous-dossiers écartés' : 'Sous-dossier écarté'} : {summary.discarded.map(discarded).join(', ')}.
+    {/if}
     <button type="button" class="undo" onclick={onUndo}>Annuler</button>
   </p>
   <button type="button" class="close" aria-label="Fermer le résumé" title="Fermer le résumé" onclick={onClose}>✕</button>
@@ -72,6 +88,7 @@
 
   p {
     flex: 1;
+    min-width: 0;
     margin: 0;
     line-height: 1.6;
     /* Un chemin long, sans espace, se coupe plutôt que de pousser la ✕ hors du résumé. */
