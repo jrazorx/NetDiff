@@ -5,7 +5,7 @@
   dossier de sources lâché ici s'importe, comme sur le reste de la page.
 -->
 <script lang="ts">
-  import { droppedFolders } from '../folder-import/folder-reading';
+  import { droppedDirectories } from '../folder-import/folder-reading';
   import type { Origin } from './source-input';
 
   interface Props {
@@ -51,7 +51,7 @@
   async function drop(event: DragEvent) {
     dragging = false;
     // Un dossier ne se lit pas comme un fichier : la zone le laisse à la page, qui l'importe.
-    if (droppedFolders(event.dataTransfer).length > 0) return;
+    if (droppedDirectories(event.dataTransfer).length > 0) return;
     event.preventDefault();
     const files = [...(event.dataTransfer?.files ?? [])];
     const [file] = files;

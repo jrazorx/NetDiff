@@ -29,10 +29,11 @@ export function chosenFolder(files: Iterable<File>): FolderListing {
 }
 
 /**
- * Les dossiers lâchés sur la page, parmi ce que porte un dépôt. À demander pendant le gestionnaire de drop,
- * avant toute attente : le navigateur n'en donne plus rien dès que le gestionnaire lui rend la main.
+ * Les entrées des dossiers lâchés sur la page, parmi ce que porte un dépôt : `droppedFolder` en parcourt une.
+ * À demander pendant le gestionnaire de drop, avant toute attente : le navigateur n'en donne plus rien dès que
+ * le gestionnaire lui rend la main.
  */
-export function droppedFolders(transfer: DataTransfer | null): FileSystemDirectoryEntry[] {
+export function droppedDirectories(transfer: DataTransfer | null): FileSystemDirectoryEntry[] {
   return [...(transfer?.items ?? [])].flatMap((item) => {
     const entry = item.kind === 'file' ? item.webkitGetAsEntry() : null;
     return entry?.isDirectory ? [entry as FileSystemDirectoryEntry] : [];
@@ -71,9 +72,9 @@ export async function droppedFolder(folder: FileSystemDirectoryEntry): Promise<F
 /** Les entrées d'un dossier : le navigateur les rend par lots (environ 100), jusqu'à un lot vide. */
 async function entriesOf(directory: FileSystemDirectoryEntry): Promise<FileSystemEntry[]> {
   const reader = directory.createReader();
-  const lot = () => new Promise<FileSystemEntry[]>((resolve, reject) => reader.readEntries(resolve, reject));
+  const batch = () => new Promise<FileSystemEntry[]>((resolve, reject) => reader.readEntries(resolve, reject));
   const entries: FileSystemEntry[] = [];
-  for (let next = await lot(); next.length > 0; next = await lot()) entries.push(...next);
+  for (let next = await batch(); next.length > 0; next = await batch()) entries.push(...next);
   return entries;
 }
 

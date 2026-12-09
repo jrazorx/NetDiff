@@ -5,7 +5,7 @@
   page, et toute la saisie serait perdue.
 -->
 <script lang="ts">
-  import { droppedFolder, droppedFolders, type FolderListing } from './folder-reading';
+  import { droppedDirectories, droppedFolder, type FolderListing } from './folder-reading';
 
   interface Props {
     /** Un dossier est déposé : son parcours commence, il peut échouer. */
@@ -27,7 +27,7 @@
     if (event.defaultPrevented) return;
     event.preventDefault();
     // Avant toute attente : le navigateur n'en donne plus rien ensuite.
-    const folders = droppedFolders(event.dataTransfer);
+    const folders = droppedDirectories(event.dataTransfer);
     const [folder] = folders;
     if (!folder) {
       if ((event.dataTransfer?.files.length ?? 0) > 0) onNotice("Un fichier se dépose sur une zone de collage ; sur la page, seul un dossier de sources s'importe.");

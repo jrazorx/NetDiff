@@ -29,7 +29,7 @@ export class ChainStates {
    * Vrai si aucun de ces états n'est collé : leur place dans la chaîne vient des noms d'un dossier importé
    * (ou d'un état vide voulu). Les alertes qui les concernent prennent leur variante d'import.
    */
-  imported(...states: number[]): boolean {
+  nonePasted(...states: number[]): boolean {
     return states.every((state) => this.#origins[state] !== 'pasted');
   }
 
