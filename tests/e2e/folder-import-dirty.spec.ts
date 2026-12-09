@@ -75,14 +75,15 @@ test('de deux sous-dossiers dont les noms ne diffèrent que par la casse, le sec
   await app.importFolder({
     'PGMTST1/1-avant.cbl': program('PGMTST1'),
     'PGMTST1/2-apres.cbl': program('PGMTST1', ADD_2),
-    'pgmtst1/1-avant.cbl': program('PGMTST1', ADD_2),
-    'pgmtst1/2-apres.cbl': program('PGMTST1'),
+    'pgmtst1/1-avant.cbl': program('PGMTST1'),
+    'pgmtst1/2-apres.cbl': program('PGMTST1', PGM0_LINES.map((line) => line.replace('GOBACK', 'STOP RUN'))),
     'sous/fiche.txt': 'Fiche de revue fictive.',
   });
 
   await expect(app.sources.getByRole('listitem')).toHaveCount(1);
   await expect(app.sourceRow('PGMTST1')).toHaveAccessibleName('PGMTST1, +1 −1, 0 chevauchement');
   await expect(app.line('ADD 2 TO WS-CPT')).toBeVisible();
+  await expect(app.line('STOP RUN'), 'rien de pgmtst1').toHaveCount(0);
   await expect(app.summary).toContainText('1 source et 1 change set importés.');
   await expect(app.summary).toContainText('Sous-dossiers écartés : pgmtst1 (même nom que PGMTST1), sous (sans état).');
 });
