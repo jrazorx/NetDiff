@@ -151,6 +151,62 @@ test('deux change sets séparés par un écart tiers : la chaîne attendue, chaq
   await expect(app.diff.getByRole('group', { name: /^Différence \d+ \// })).toHaveText(imported);
 });
 
+test('un Après seul en tête de chaîne est une source créée : son Avant 1 est vide, « Vide — source créée par le Work Item », et son diff net est un ajout complet', async ({
+  app,
+}) => {
+  await app.open();
+
+  await app.importFolder({ 'CPYTST1/1-apres.cpy': COPY });
+
+  await expect(app.sourceRow('CPYTST1')).toHaveAccessibleName('CPYTST1, +3 −0, 0 chevauchement');
+  await expect(app.diff.getByRole('group', { name: /^Différence / })).toHaveAccessibleName(/^Différence 1 \/ 1 — ajout/);
+  await expect(app.state(1, 'Avant')).toHaveAccessibleName('Change set 1 — Avant, vide');
+  await expect(app.state(1, 'Après')).toHaveAccessibleName('Change set 1 — Après, 1-apres.cpy');
+  // L'étiquette de l'état vide, sans « voir » : il n'y a rien à voir.
+  await app.state(1, 'Avant').click();
+  await expect(app.input.getByText(/^Vide — source créée par le Work Item ✓$/)).toBeVisible();
+  await expect(app.input.getByRole('button', { name: 'voir', exact: true })).toHaveCount(0);
+  await app.state(1, 'Après').click();
+  await expect(app.input.getByRole('button', { name: 'voir', exact: true })).toBeVisible();
+});
+
+test('un Avant seul en fin de chaîne est une source supprimée : son Après est vide, « Vide — source supprimée par le Work Item », et son diff net supprime toute la base reconstituée', async ({
+  app,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await app.open();
+  // PGMTST2 : le change set 1 change `ADD 1` en `ADD 2`, un tiers ajoute ensuite une ligne, puis le change
+  // set 2 supprime la source.
+  const thirdParty = [...ADD_2, `${B}DISPLAY WS-TIERS`];
+
+  await app.importFolder({
+    'PGMTST1/1-avant.cbl': program('PGMTST1'),
+    'PGMTST2/1-avant.cbl': program('PGMTST2'),
+    'PGMTST2/2-apres.cbl': program('PGMTST2', ADD_2),
+    'PGMTST2/3-avant.cbl': program('PGMTST2', thirdParty),
+  });
+
+  // Une suppression seule : toute la source est supprimée, et la liste dit +0 −y.
+  await expect(app.sourceRow('PGMTST1')).toHaveAccessibleName('PGMTST1, +0 −25, 0 chevauchement');
+  await expect(app.diff.getByRole('group', { name: /^Différence / })).toHaveAccessibleName(/^Différence 1 \/ 1 — suppression/);
+  await expect(app.state(1, 'Avant')).toHaveAccessibleName('Change set 1 — Avant, 1-avant.cbl');
+  await expect(app.state(1, 'Après')).toHaveAccessibleName('Change set 1 — Après, vide');
+  await app.state(1, 'Après').click();
+  await expect(app.input.getByText(/^Vide — source supprimée par le Work Item ✓$/)).toBeVisible();
+  await expect(app.input.getByRole('button', { name: 'voir', exact: true })).toHaveCount(0);
+
+  // Une suppression après un écart tiers : la base reconstituée, sans le travail du change set 1 et avec la
+  // ligne du tiers, que le Work Item supprime aussi (un chevauchement), est supprimée tout entière.
+  await expect(app.sourceRow('PGMTST2')).toHaveAccessibleName('PGMTST2, +0 −26, 1 chevauchement');
+  await app.sourceRow('PGMTST2').click();
+  await expect(app.state(2, 'Après')).toHaveAccessibleName('Change set 2 — Après, vide');
+  await app.copyUnified.click();
+  await expect(app.status).toHaveText('Diff net copié en diff unifié (texte brut).');
+  const base = program('PGMTST2', [...PGM0_LINES, `${B}DISPLAY WS-TIERS`]).trimEnd().split('\n');
+  expect(await app.clipboard()).toBe(text(['--- base reconstituée', '+++ Après', '@@ -1,26 +0,0 @@', ...base.map((line) => `-${line}`)]));
+});
+
 test('un fichier de 0 octet est un état vide ; un fichier en CRLF donne le même diff net que le même texte en LF', async ({ app }) => {
   await app.open();
   const crlf = (lf: string) => lf.replaceAll('\n', '\r\n');

@@ -25,9 +25,9 @@ const folderOfCompleteChains = fc
     }),
   );
 
-/** Un état du plan, en clair : le nom de son fichier. */
+/** Un état du plan, en clair : le nom de son fichier, ou « vide ». */
 function shown(state: PlannedState): string {
-  return state.name;
+  return state.kind === 'empty' ? 'vide' : state.name;
 }
 
 /** Les sources du plan, chacune avec sa chaîne en clair : `{ PGMTST1: ['1-avant.cbl → 2-apres.cbl'] }`. */
@@ -73,6 +73,40 @@ describe('un Avant suivi de l’Après du numéro suivant forme un change set', 
   });
 });
 
+describe('un état seul : une source créée ou supprimée par le Work Item', () => {
+  test('un Après seul en tête de chaîne est une source créée : son Avant 1 est vide', () => {
+    const plan = planImport(['CPYTST1/1-apres.cpy']);
+
+    expect(chains(plan)).toEqual({ CPYTST1: ['vide → 1-apres.cpy'] });
+  });
+
+  test('un Avant seul en fin de chaîne est une source supprimée : son Après est vide', () => {
+    const plan = planImport(['PGMTST2/1-avant.cbl']);
+
+    expect(chains(plan)).toEqual({ PGMTST2: ['1-avant.cbl → vide'] });
+  });
+
+  test('une source supprimée après un écart tiers : son dernier Avant, seul, a un Après vide', () => {
+    const plan = planImport(['PGMTST2/1-avant.cbl', 'PGMTST2/2-apres.cbl', 'PGMTST2/3-avant.cbl']);
+
+    expect(chains(plan)).toEqual({ PGMTST2: ['1-avant.cbl → 2-apres.cbl', '3-avant.cbl → vide'] });
+  });
+
+  test('une source créée, puis modifiée après un écart tiers', () => {
+    const plan = planImport(['CPYTST1/1-apres.cpy', 'CPYTST1/2-avant.cpy', 'CPYTST1/3-apres.cpy']);
+
+    expect(chains(plan)).toEqual({ CPYTST1: ['vide → 1-apres.cpy', '2-avant.cpy → 3-apres.cpy'] });
+  });
+
+  test('limite (ADR-0007) : une suppression suivie d’une recréation se lit comme une seule paire', () => {
+    // Le change set 2 supprime la source (3-avant.cbl, sans Après) et le change set 3 la recrée
+    // (4-apres.cbl, sans Avant) : les noms ne le disent pas, et les deux états forment un seul change set.
+    const plan = planImport(['PGMTST1/1-avant.cbl', 'PGMTST1/2-apres.cbl', 'PGMTST1/3-avant.cbl', 'PGMTST1/4-apres.cbl']);
+
+    expect(chains(plan)).toEqual({ PGMTST1: ['1-avant.cbl → 2-apres.cbl', '3-avant.cbl → 4-apres.cbl'] });
+  });
+});
+
 describe('chaque sous-dossier est une source', () => {
   test('les sources sont rangées par ordre alphabétique sans tenir compte de la casse, chacune au nom de son dossier en majuscules', () => {
     const plan = planImport([
@@ -87,7 +121,7 @@ describe('chaque sous-dossier est une source', () => {
     ]);
 
     expect(plan.sources.map(({ name }) => name)).toEqual(['CPYTST1', 'PGMTST1', 'PGMTST10', 'PGMTST2']);
-    expect(plan.sources[0]!.changeSets[0]!.before.path).toBe('CpyTst1/1-avant.cpy');
+    expect(plan.sources[0]!.changeSets[0]!.before).toMatchObject({ path: 'CpyTst1/1-avant.cpy' });
   });
 });
 
@@ -126,4 +160,16 @@ describe('un dossier quelconque', () => {
   propertyTest.prop([fc.array(anyPath, { maxLength: 30 })])('chaque source du plan a au moins un change set', (paths) => {
     for (const source of planImport(paths).sources) expect(source.changeSets.length, source.name).toBeGreaterThan(0);
   });
+
+  /** Le chemin d'un état quelconque, dans l'un de deux sous-dossiers : paires, états seuls, numéros en double. */
+  const anyState = fc
+    .tuple(fc.constantFrom('PGMTST1', 'CPYTST1'), fc.integer({ min: 1, max: 5 }), fc.constantFrom('avant', 'apres', 'AVANT'), fc.constantFrom('cbl', 'txt'))
+    .map(([folder, n, side, ext]) => `${folder}/${n}-${side}.${ext}`);
+
+  propertyTest.prop([fc.array(anyState, { maxLength: 12 }).chain((paths) => fc.tuple(fc.constant(paths), fc.shuffledSubarray(paths, { minLength: paths.length })))])(
+    'mélanger la liste des chemins ne change pas le plan, états seuls et numéros en double compris',
+    ([paths, shuffled]) => {
+      expect(planImport(shuffled)).toEqual(planImport(paths));
+    },
+  );
 });

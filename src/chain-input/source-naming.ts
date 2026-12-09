@@ -47,7 +47,8 @@ function stateOf(source: SourceInput, name: string, typed: boolean, zones: reado
   if (name.includes('?')) return 'incomplete';
   if (name !== '') return typed ? 'typed' : 'detected';
   if (typed) return 'missing';
-  // Sans nom : à saisir dès qu'un texte collé (pas un Avant 1 vide) a été analysé sans en donner.
+  // Sans nom : à saisir dès qu'un texte collé (pas l'Avant 1 vide d'une source créée, ni l'Après vide
+  // d'une source supprimée) a été analysé sans en donner.
   const analysed = zones.some((zoneName, zone) => zoneName === null && textOf(source, zone)?.origin.kind !== 'empty');
   return analysed ? 'missing' : 'awaiting';
 }
