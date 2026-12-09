@@ -2,7 +2,7 @@
 // une chaîne s'écrit comme la suite de ses états (Avant 1, Après 1, Avant 2, …), et un diff net se lit
 // comme la liste de ses lignes changées, `-X` pour une ligne de la base, `+X` pour une ligne de l'Après.
 
-import type { Chain, NetDiff, OverlapEventKind, OverlapNature } from '../../src/engine/index.ts';
+import type { Chain, ChainState, NetDiff, OverlapEventKind, OverlapNature, StateOrigin } from '../../src/engine/index.ts';
 import { text } from '../cobol/pgm0.ts';
 
 /** La chaîne dont les états sont, dans l'ordre, Avant 1, Après 1, Avant 2, Après 2… */
@@ -11,6 +11,19 @@ export function chainOf(...states: (readonly string[])[]): Chain {
   for (let i = 0; i < states.length; i += 2) {
     changeSets.push({ before: text(states[i]!), after: text(states[i + 1]!) });
   }
+  return { changeSets };
+}
+
+/** La même chaîne, tous ses états importés d'un dossier (ADR-0007). */
+export function imported(chain: Chain): Chain {
+  return { changeSets: chain.changeSets.map((changeSet) => ({ ...changeSet, origins: { before: 'imported', after: 'imported' } })) };
+}
+
+/** La même chaîne, dont un état a une autre origine : un état importé remplacé par un collage, par exemple. */
+export function withOrigin(chain: Chain, { changeSet, side }: ChainState, origin: StateOrigin): Chain {
+  const changeSets = chain.changeSets.map((current, index) =>
+    index === changeSet - 1 ? { ...current, origins: { ...current.origins, [side]: origin } } : current,
+  );
   return { changeSets };
 }
 

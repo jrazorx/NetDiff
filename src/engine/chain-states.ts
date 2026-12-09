@@ -6,11 +6,12 @@
 // de 1) a le rang 2c − 2, son Après le rang 2c − 1.
 
 import type { KeyTable, PreparedText } from './diff-side';
-import type { Chain, ChainState } from './index';
+import type { Chain, ChainState, StateOrigin } from './index';
 import { diffPrepared, type LineChanges } from './line-diff';
 
 export class ChainStates {
   readonly #texts: readonly (string | undefined)[];
+  readonly #origins: readonly StateOrigin[];
   readonly #prepared: (PreparedText | undefined)[];
   readonly #sizes = new Map<number, number>();
   /** Le nombre de lignes de chaque clé, pour `sizeAtLeast` : toujours à zéro entre deux appels. */
@@ -19,8 +20,17 @@ export class ChainStates {
 
   constructor(chain: Chain, table: KeyTable) {
     this.#texts = chain.changeSets.flatMap(({ before, after }) => [before, after]);
+    this.#origins = chain.changeSets.flatMap(({ origins }) => [origins?.before ?? 'pasted', origins?.after ?? 'pasted']);
     this.#prepared = new Array<PreparedText | undefined>(this.#texts.length);
     this.table = table;
+  }
+
+  /**
+   * Vrai si aucun de ces états n'est collé : leur place dans la chaîne vient des noms d'un dossier importé
+   * (ou d'un état vide voulu). Les alertes qui les concernent prennent leur variante d'import.
+   */
+  imported(...states: number[]): boolean {
+    return states.every((state) => this.#origins[state] !== 'pasted');
   }
 
   /** Le nombre de change sets de la chaîne, incomplets compris. */
