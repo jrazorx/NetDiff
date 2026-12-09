@@ -22,6 +22,7 @@
   import { unifiedDiff } from './diff-view/unified-diff';
   import type { Chain, ComparisonOptions, NetDiff } from './engine';
   import { readSources, type FolderListing } from './folder-import/folder-reading';
+  import FolderDrop from './folder-import/FolderDrop.svelte';
   import { planImport } from './folder-import/import-plan';
   import ImportConfirmation from './folder-import/ImportConfirmation.svelte';
   import type { ImportSummary } from './folder-import/ImportSummary.svelte';
@@ -84,6 +85,8 @@
   /** Ce que la ligne d'état dit de la mise en évidence : « WS-CPT : 12 occurrences, dont 3 repliées ». */
   let highlightText = $state('');
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Le refus d'un dossier sans source décrit la disposition attendue : il reste le temps de se lire. */
+  const REFUSAL_DURATION = 9000;
   let view: DiffView | undefined;
   let columns = $state<HTMLElement>();
   // Les réglages d'affichage : les guides d'indentation et le thème, sombre par défaut comme RDz. À
@@ -300,7 +303,9 @@
   async function importFolder(folder: FolderListing) {
     if (importing) return showNotice("Un seul import à la fois : ce dossier n'est pas importé.");
     const plan = planImport(folder.paths);
-    if (plan.sources.length === 0) return;
+    // Un dossier sans source, celui qui contient le dossier des sources par exemple : refusé, sans
+    // confirmation, et sans rien changer, ni à la session, ni au résumé du dernier import.
+    if (plan.refusal !== null) return showNotice(plan.refusal, REFUSAL_DURATION);
     importing = 'confirming';
     try {
       if (pasted && !(await confirmReplacement(plan.sources.length))) return;
@@ -312,7 +317,10 @@
       selections = new Map();
       removal = null;
       const changeSets = plan.sources.reduce((total, { changeSets }) => total + changeSets.length, 0);
-      lastImport = { summary: { sources: plan.sources.length, changeSets, unreadable }, before };
+      lastImport = {
+        summary: { sources: plan.sources.length, changeSets, missing: plan.missing, unreadable, ignored: plan.ignored, discarded: plan.discarded },
+        before,
+      };
     } finally {
       importing = null;
     }
@@ -353,10 +361,10 @@
   }
 
   /** Un avis passager, dans la ligne de statut. */
-  function showNotice(message: string) {
+  function showNotice(message: string, duration = 2400) {
     notice = message;
     clearTimeout(noticeTimer);
-    noticeTimer = setTimeout(() => (notice = ''), 2400);
+    noticeTimer = setTimeout(() => (notice = ''), duration);
   }
 
   function toggleExpanded() {
@@ -399,6 +407,10 @@
     onclick={() => view?.navigate(target, direction)}>{direction > 0 ? '↓' : '↑'}</button
   >
 {/snippet}
+
+<!-- Un dossier lâché sur la page s'importe comme par le bouton ; tout autre objet lâché hors d'une zone de
+     collage est refusé. -->
+<FolderDrop onFolder={importFolder} onNotice={showNotice} />
 
 <!-- Le panneau de gauche (ADR-0006) : tout ce qui gère les sources, de haut en bas. Le diff net garde la
      hauteur de la fenêtre, dans la colonne de droite. Replié, le panneau reste dans la page, caché : il se
@@ -456,6 +468,7 @@
         allAlerts={alerts.all}
         notes={alerts.zoneNotes}
         allNotes={alerts.notes}
+        emptySession={!pasted}
       />
     {/key}
   </section>

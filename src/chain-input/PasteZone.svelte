@@ -1,9 +1,11 @@
 <!--
   La zone de collage d'un Avant ou d'un Après : on y colle un texte (Ctrl+V, ou le menu contextuel), ou
   on y dépose un fichier local, que le navigateur lit sans rien envoyer. On n'y tape pas : le texte
-  collé n'y reste pas, il part dans la chaîne, et la page ne garde jamais les textes dans le DOM.
+  collé n'y reste pas, il part dans la chaîne, et la page ne garde jamais les textes dans le DOM. Un
+  dossier de sources lâché ici s'importe, comme sur le reste de la page.
 -->
 <script lang="ts">
+  import { droppedFolders } from '../folder-import/folder-reading';
   import type { Origin } from './source-input';
 
   interface Props {
@@ -47,8 +49,10 @@
   }
 
   async function drop(event: DragEvent) {
-    event.preventDefault();
     dragging = false;
+    // Un dossier ne se lit pas comme un fichier : la zone le laisse à la page, qui l'importe.
+    if (droppedFolders(event.dataTransfer).length > 0) return;
+    event.preventDefault();
     const files = [...(event.dataTransfer?.files ?? [])];
     const [file] = files;
     if (file) {

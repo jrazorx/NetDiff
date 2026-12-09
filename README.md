@@ -10,10 +10,10 @@ Le code collé ne quitte pas le navigateur et n'y reste pas : la page est un fic
 
 ## Importer un dossier
 
-Plutôt que de coller chaque état, le bouton « Importer un dossier… », sous la liste des sources, lit un dossier local. Le navigateur le lit sur le poste, sans rien envoyer : Chrome et Edge font confirmer un « téléversement » à la sélection du dossier, mais rien ne quitte la page. Le format est celui de NetDiff ([ADR-0007](docs/adr/0007-import-d-un-dossier-de-sources-numerotees.md)) : un outil d'export, ou une personne à la main, peut le produire.
+Plutôt que de coller chaque état, le bouton « Importer un dossier… », sous la liste des sources, lit un dossier local. Le navigateur le lit sur le poste, sans rien envoyer : Chrome et Edge font confirmer un « téléversement » à la sélection du dossier, mais rien ne quitte la page. Le même dossier, glissé depuis l'Explorateur et déposé n'importe où sur la page, ou sur une zone de collage, donne le même import, sans cette question. Le format est celui de NetDiff ([ADR-0007](docs/adr/0007-import-d-un-dossier-de-sources-numerotees.md)) : un outil d'export, ou une personne à la main, peut le produire.
 
 ```
-<dossier choisi>
+<dossier choisi ou déposé>
 ├── PGMTST1/
 │   ├── 1-avant.cbl
 │   ├── 2-apres.cbl
@@ -28,15 +28,18 @@ Plutôt que de coller chaque état, le bouton « Importer un dossier… », sous
     └── 1-avant.cbl      (source supprimée : Après vide)
 ```
 
-- Chaque sous-dossier direct du dossier choisi est une source, qui prend son nom, en majuscules. Le nom du dossier choisi lui-même ne compte pas.
+- Chaque sous-dossier direct du dossier choisi ou déposé est une source, qui prend son nom, en majuscules. Le nom de ce dossier lui-même ne compte pas.
 - Les états d'une source sont ses fichiers `<n>-avant.<ext>` et `<n>-apres.<ext>`, numérotés dans l'ordre de sa chaîne à partir de 1. Le numéro se lit comme un nombre (`10-avant` vient après `9-apres`), l'extension et la casse sont libres.
 - Un Avant suivi de l'Après du numéro suivant forme un change set. L'Avant d'un change set peut différer de l'Après du précédent : c'est l'écart tiers.
 - Un Après seul, en tête de chaîne, est une source créée par le Work Item : son Avant 1 est vide. Un Avant seul, en fin de chaîne, est une source supprimée : son Après est vide, et le diff net montre toutes les lignes de la base reconstituée comme supprimées.
+- Un trou dans la numérotation, au milieu de la chaîne ou avant le premier fichier (elle commence à 1), est un état manquant : il prend le côté qui suit celui de l'état précédent (un Après après un Avant, un Avant après un Après, un Avant pour le numéro 1), puis forme sa paire comme les autres. La source s'ouvre sur la note de chaîne incomplète, son diff net s'arrête au dernier change set complet, et l'état manquant se colle depuis la frise.
 - Les fichiers se lisent en UTF-8 strict, un BOM en tête accepté. Un fichier qui n'est pas de l'UTF-8 valide n'est pas importé : son état reste à coller, comme un état manquant, et le résumé de l'import le nomme. Un fichier de 0 octet est un état vide, et des fins de ligne CRLF donnent le même diff net que LF.
 
 L'import remplace toute la session : les sources se rangent par ordre alphabétique, sans tenir compte de la casse, la première s'affiche et toutes sont à l'étape « Diff net ». Chaque état affiche le nom de son fichier.
 
-Si du texte est déjà collé, une confirmation précède la lecture du dossier. Une fois la session remplacée, un résumé, sous la liste des sources, donne le nombre de sources et de change sets importés ; son « Annuler » rétablit la session d'avant l'import, tant qu'elle n'a pas été modifiée.
+Si du texte est déjà collé, une confirmation précède la lecture du dossier. Une fois la session remplacée, un résumé, sous la liste des sources, donne le nombre de sources et de change sets importés, et nomme chaque état manquant par source et par numéro ; son « Annuler » rétablit la session d'avant l'import, tant qu'elle n'a pas été modifiée.
+
+Un dossier un peu sale s'importe quand même : les fichiers hors format (autres noms, fichiers dans des dossiers plus profonds ou à la racine du dossier choisi) sont ignorés, et le résumé en donne le nombre. Un sous-dossier sans état est écarté, comme le second, par ordre alphabétique, de deux sous-dossiers dont les noms ne diffèrent que par la casse ; le résumé les nomme. Un dossier qui ne donne aucune source, celui qui contient le dossier des sources par exemple, est refusé sans toucher à la session ni demander de confirmation, avec un message qui rappelle la disposition attendue.
 
 NetDiff ne sait que ce que disent les noms de fichiers : une paire absente du dossier se lit comme un écart tiers, et son travail n'apparaît pas dans le diff net ; un Après que l'outil d'export n'a pas pu lire, en fin de chaîne, se lit comme une suppression de la source ; une suppression suivie d'une recréation se lit comme une seule paire. L'ADR-0007 décrit les limites du format.
 

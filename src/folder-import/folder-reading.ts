@@ -24,6 +24,48 @@ export function chosenFolder(files: Iterable<File>): FolderListing {
   return { paths: [...byPath.keys()], read: (path) => byPath.get(path)!.arrayBuffer() };
 }
 
+/**
+ * Les dossiers lâchés sur la page, parmi ce que porte un dépôt. À demander pendant le gestionnaire de drop,
+ * avant toute attente : le navigateur n'en donne plus rien dès que le gestionnaire lui rend la main.
+ */
+export function droppedFolders(transfer: DataTransfer | null): FileSystemDirectoryEntry[] {
+  return [...(transfer?.items ?? [])].flatMap((item) => {
+    const entry = item.kind === 'file' ? item.webkitGetAsEntry() : null;
+    return entry?.isDirectory ? [entry as FileSystemDirectoryEntry] : [];
+  });
+}
+
+/**
+ * Le dossier lâché sur la page, parcouru en entier : comme pour le bouton, les chemins de ses fichiers
+ * partent de ses sous-dossiers, sans son propre nom.
+ */
+export async function droppedFolder(folder: FileSystemDirectoryEntry): Promise<FolderListing> {
+  const byPath = new Map<string, FileSystemFileEntry>();
+  const visit = async (directory: FileSystemDirectoryEntry, prefix: string): Promise<void> => {
+    const entries = await entriesOf(directory);
+    await Promise.all(
+      entries.map(async (entry) => {
+        if (entry.isDirectory) await visit(entry as FileSystemDirectoryEntry, `${prefix}${entry.name}/`);
+        else if (entry.isFile) byPath.set(`${prefix}${entry.name}`, entry as FileSystemFileEntry);
+      }),
+    );
+  };
+  await visit(folder, '');
+  return {
+    paths: [...byPath.keys()],
+    read: async (path) => (await new Promise<File>((resolve, reject) => byPath.get(path)!.file(resolve, reject))).arrayBuffer(),
+  };
+}
+
+/** Les entrées d'un dossier : le navigateur les rend par lots (environ 100), jusqu'à un lot vide. */
+async function entriesOf(directory: FileSystemDirectoryEntry): Promise<FileSystemEntry[]> {
+  const reader = directory.createReader();
+  const lot = () => new Promise<FileSystemEntry[]>((resolve, reject) => reader.readEntries(resolve, reject));
+  const entries: FileSystemEntry[] = [];
+  for (let next = await lot(); next.length > 0; next = await lot()) entries.push(...next);
+  return entries;
+}
+
 /** Les fichiers d'un plan, lus. */
 export interface FolderRead {
   readonly sources: readonly ImportedSource[];
@@ -37,15 +79,22 @@ export interface FolderRead {
 /** Les sources d'un plan, tous leurs fichiers lus : la session ne reçoit rien tant qu'un seul reste à lire. */
 export async function readSources(plan: ImportPlan, folder: FolderListing): Promise<FolderRead> {
   const unreadable = new Set<string>();
-  // L'état vide d'une source créée ou supprimée n'a pas de fichier à lire.
+  // L'état vide d'une source créée ou supprimée n'a pas de fichier à lire ; un état manquant reste à coller.
   const state = async (planned: PlannedState): Promise<StateText | undefined> => {
-    if (planned.kind === 'empty') return { text: '', origin: { kind: 'empty' } };
-    const text = decode(await folder.read(planned.path));
-    if (text === null) {
-      unreadable.add(planned.path);
-      return undefined;
+    switch (planned.kind) {
+      case 'empty':
+        return { text: '', origin: { kind: 'empty' } };
+      case 'missing':
+        return undefined;
+      case 'file': {
+        const text = decode(await folder.read(planned.path));
+        if (text === null) {
+          unreadable.add(planned.path);
+          return undefined;
+        }
+        return { text, origin: { kind: 'imported', name: planned.name } };
+      }
     }
-    return { text, origin: { kind: 'imported', name: planned.name } };
   };
   const sources = await Promise.all(
     plan.sources.map(async ({ name, changeSets }) => ({
