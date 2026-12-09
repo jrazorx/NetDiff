@@ -202,6 +202,22 @@ test('l’aide décrit la source créée et la source supprimée d’un dossier 
   await expect(help).toContainText("une suppression suivie d'une recréation se lit comme une seule paire");
 });
 
+test('l’aide décrit les garde-fous de l’import : la confirmation, « Import en cours… », un seul import à la fois, le résumé et son « Annuler »', async ({
+  app,
+  page,
+}) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help).toContainText('Si du texte est déjà en place, une confirmation précède la lecture du dossier');
+  await expect(help).toContainText('« Import en cours… »');
+  await expect(help).toContainText('un seul import se fait à la fois');
+  await expect(help).toContainText('un résumé, sous la liste des sources, donne le nombre de sources et de change sets importés');
+  await expect(help).toContainText('Il reste affiché quand tu choisis une source ou une étape');
+  await expect(help).toContainText("son « Annuler » rétablit la session d'avant l'import");
+});
+
 test('l’aide emploie le vocabulaire du glossaire, jamais les mots qu’il écarte', async ({ app, page }) => {
   await app.open();
 
