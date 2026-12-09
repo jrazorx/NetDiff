@@ -4,7 +4,7 @@
 // d'un plan ne sont lus qu'ensuite, tous, avant que la session ne soit remplacée.
 
 import type { ImportedSource, StateText } from '../chain-input/source-input';
-import type { ImportPlan, PlannedState } from './import-plan';
+import { statesOf, type ImportPlan, type PlannedState } from './import-plan';
 
 /** Un dossier choisi ou déposé : les chemins relatifs de ses fichiers, sans le nom du dossier lui-même. */
 export interface FolderListing {
@@ -115,8 +115,7 @@ export async function readSources(plan: ImportPlan, folder: FolderListing): Prom
     })),
   );
   // Les lectures, en parallèle, finissent dans n'importe quel ordre : celui du plan ne change pas.
-  const states = plan.sources.flatMap(({ changeSets }) => changeSets.flatMap(({ before, after }) => [before, after]));
-  const paths = states.flatMap((planned) => (planned.kind === 'file' ? [planned.path] : []));
+  const paths = plan.sources.flatMap(statesOf).flatMap((planned) => (planned.kind === 'file' ? [planned.path] : []));
   return { sources, unreadable: paths.filter((path) => unreadable.has(path)) };
 }
 

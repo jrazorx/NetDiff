@@ -180,9 +180,12 @@ function planned(state: NumberedState): PlannedFile | MissingState {
   return state.kind === 'file' ? { kind: 'file', path: state.path, name: state.name } : { kind: 'missing', number: state.number };
 }
 
+/** Les états d'une source du plan, dans l'ordre de sa chaîne : Avant 1, Après 1, Avant 2… */
+export function statesOf({ changeSets }: PlannedSource): PlannedState[] {
+  return changeSets.flatMap(({ before, after }) => [before, after]);
+}
+
 /** Les états manquants des sources, dans l'ordre de leurs chaînes. */
 function missingStates(sources: readonly PlannedSource[]): MissingNote[] {
-  return sources.flatMap(({ name, changeSets }) =>
-    changeSets.flatMap(({ before, after }) => [before, after]).flatMap((state) => (state.kind === 'missing' ? [{ source: name, number: state.number }] : [])),
-  );
+  return sources.flatMap((source) => statesOf(source).flatMap((state) => (state.kind === 'missing' ? [{ source: source.name, number: state.number }] : [])));
 }
