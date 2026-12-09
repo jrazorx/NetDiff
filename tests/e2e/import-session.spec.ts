@@ -50,6 +50,32 @@ test('quand du texte est collé, une confirmation précède la lecture des texte
   expect(await reading.count(), 'aucun texte lu après le refus').toBe(0);
 });
 
+test('la réponse à la confirmation libère aussitôt l’import : un dossier déposé juste après « Annuler » n’est pas refusé', async ({ app, page }) => {
+  await app.open();
+  await app.pasteChangeSet(program('PGMVIEUX'), program('PGMVIEUX', ADD_2));
+  // Le navigateur prévient de la fermeture d'une fenêtre modale plus tard, jusqu'à quelques centaines de
+  // millisecondes sur un poste chargé : ici, toujours une seconde plus tard.
+  await page.evaluate(() =>
+    window.addEventListener(
+      'close',
+      (event) => {
+        if (!event.isTrusted) return;
+        event.stopImmediatePropagation();
+        setTimeout(() => event.target!.dispatchEvent(new Event('close')), 1000);
+      },
+      true,
+    ),
+  );
+  await app.importFolder(FOLDER);
+  await app.confirmation.getByRole('button', { name: 'Annuler', exact: true }).click();
+  await expect(app.confirmation).toBeHidden();
+
+  await app.dropFolder(app.diff, FOLDER, { confirm: true });
+
+  await expect(app.sources.getByRole('listitem')).toHaveCount(2);
+  await expect(app.summary).toContainText('2 sources et 3 change sets importés.');
+});
+
 test('sur une session vide, l’import se fait sans confirmation', async ({ app }) => {
   await app.open();
 
@@ -82,6 +108,45 @@ test('« Import en cours… » pendant la lecture ; un second import lancé pend
   await expect(app.sourceRow('PGMTST1')).toHaveAccessibleName('PGMTST1, +2 −2, 0 chevauchement');
   await expect(app.status).toHaveText('');
 });
+
+/** L'avis d'un dossier que le navigateur n'a pas pu lire. */
+const UNREADABLE = "Le dossier n'a pas pu être lu : rien n'est importé. Vérifie qu'il est toujours accessible, puis réessaie.";
+
+/** Les façons dont la lecture d'un dossier peut échouer, une fois l'import lancé. */
+const READ_FAILURES: readonly { readonly failure: string; readonly start: (app: NetDiffPage) => Promise<void> }[] = [
+  {
+    failure: 'choisi par le bouton, ses fichiers ne se lisent plus',
+    start: async (app) => {
+      const reading = await app.failReading();
+      await app.importFolder(FOLDER, { confirm: true });
+      await expect(app.status).toHaveText(UNREADABLE);
+      await reading.restore();
+    },
+  },
+  { failure: 'déposé, ses entrées ne se lisent pas', start: (app) => app.dropFolder(app.diff, FOLDER, { failing: 'entries' }) },
+  { failure: 'déposé, ses fichiers ne se lisent plus', start: (app) => app.dropFolder(app.diff, FOLDER, { confirm: true, failing: 'files' }) },
+];
+
+for (const { failure, start } of READ_FAILURES) {
+  test(`un dossier que le navigateur ne lit pas (${failure}) n’est pas importé : la session reste telle quelle, un avis le dit, et l’import suivant se fait`, async ({
+    app,
+  }) => {
+    await app.open();
+    await app.pasteChangeSet(program('PGMVIEUX'), program('PGMVIEUX', ADD_2));
+
+    await start(app);
+
+    await expect(app.status).toHaveText(UNREADABLE);
+    await expect(app.sources.getByRole('listitem')).toHaveCount(1);
+    await expect(app.sourceRow('PGMVIEUX')).toHaveAccessibleName('PGMVIEUX, +1 −1, 0 chevauchement');
+    await expect(app.line('ADD 2 TO WS-CPT')).toBeVisible();
+    await expect(app.summary).toHaveCount(0);
+    // L'import n'est plus en cours : le suivant n'est pas refusé.
+    await app.importFolder(FOLDER, { confirm: true });
+    await expect(app.sources.getByRole('listitem')).toHaveCount(2);
+    await expect(app.summary).toContainText('2 sources et 3 change sets importés.');
+  });
+}
 
 test('le résumé donne le nombre de sources et de change sets importés ; il reste affiché quand on choisit une source, une étape ou un toggle, et sa ✕ le ferme', async ({
   app,
@@ -259,6 +324,38 @@ test('au clavier : la confirmation s’ouvre sur « Annuler » et Échap la refu
   await expect(app.summary).toHaveCount(0);
   await expect(app.sourceRow('CPYTST1')).toBeFocused();
   await expect(app.sources.getByRole('listitem')).toHaveCount(2);
+});
+
+test('le résumé est annoncé : il paraît dans une région déjà là avant l’import, qui reste après sa fermeture pour le suivant', async ({ app }) => {
+  await app.open();
+  // Une région qui arrive déjà remplie est souvent tue par les lecteurs d'écran : elle doit être là avant.
+  await expect(app.summaryRegion).toHaveText('');
+  const region = await app.summaryRegion.elementHandle();
+
+  await app.importFolder(FOLDER);
+
+  await expect(app.summary).toContainText('2 sources et 3 change sets importés.');
+  expect(await region!.evaluate((element) => element.isConnected && element.textContent)).toContain('2 sources et 3 change sets importés.');
+  await app.summary.getByRole('button', { name: 'Fermer le résumé' }).click();
+  await expect(app.summaryRegion).toHaveText('');
+  expect(await region!.evaluate((element) => element.isConnected)).toBe(true);
+});
+
+test('un second import, même d’un dossier identique, est annoncé de nouveau : le contenu de la région change', async ({ app, page }) => {
+  await app.open();
+  await app.importFolder(FOLDER);
+  await expect(app.summary).toContainText('2 sources et 3 change sets importés.');
+  // Les lecteurs d'écran n'annoncent une région que quand son contenu change dans la page.
+  await app.summaryRegion.evaluate((region) => {
+    const changes: MutationRecord[] = [];
+    Object.assign(window, { summaryChanges: changes });
+    new MutationObserver((records) => changes.push(...records)).observe(region, { childList: true, characterData: true, subtree: true });
+  });
+
+  await app.importFolder(FOLDER, { confirm: true });
+
+  await expect(app.summary).toContainText('2 sources et 3 change sets importés.');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { summaryChanges: unknown[] }).summaryChanges.length)).toBeGreaterThan(0);
 });
 
 for (const theme of ['dark', 'light'] as const) {

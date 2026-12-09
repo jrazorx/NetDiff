@@ -256,6 +256,29 @@ describe('un dossier un peu sale s’importe quand même : les fichiers hors for
 
     expect(plan.ignored).toBe(0);
   });
+
+  test('un numéro au-delà de 999, une date par exemple, met le nom hors format : ignoré et compté, le reste de la source s’importe sans état manquant', () => {
+    const plan = planImport(['PGMTST1/1-avant.cbl', 'PGMTST1/2-apres.cbl', 'PGMTST1/20261209-avant.cbl']);
+
+    expect(chains(plan)).toEqual({ PGMTST1: ['1-avant.cbl → 2-apres.cbl'] });
+    expect(plan.ignored).toBe(1);
+    expect(plan.missing).toEqual([]);
+  });
+
+  test('0 et 1000 sont hors de la numérotation, de 1 à 999 : ignorés et comptés', () => {
+    const plan = planImport(['PGMTST1/0-apres.cbl', 'PGMTST1/1-avant.cbl', 'PGMTST1/2-apres.cbl', 'PGMTST1/1000-avant.cbl', 'PGMTST1/0000-avant.cbl']);
+
+    expect(chains(plan)).toEqual({ PGMTST1: ['1-avant.cbl → 2-apres.cbl'] });
+    expect(plan.ignored).toBe(3);
+  });
+
+  test('999 est encore un numéro, et le numéro est lu comme un nombre : 007-avant est l’état 7', () => {
+    const plan = planImport(['PGMTST1/007-avant.cbl', 'PGMTST1/0008-apres.cbl', 'CPYTST1/998-avant.cpy', 'CPYTST1/999-apres.cpy']);
+
+    expect(chains(plan).PGMTST1?.at(-1)).toBe('007-avant.cbl → 0008-apres.cbl');
+    expect(chains(plan).CPYTST1?.at(-1)).toBe('998-avant.cpy → 999-apres.cpy');
+    expect(plan.ignored).toBe(0);
+  });
 });
 
 describe('un sous-dossier sans aucun état est écarté, et nommé', () => {
@@ -270,6 +293,14 @@ describe('un sous-dossier sans aucun état est écarté, et nommé', () => {
     expect(plan.ignored, 'leurs fichiers sont hors format').toBe(2);
   });
 
+  test('un sous-dossier vide, qui n’a aucun fichier, est écarté et nommé de même : la lecture du dossier le donne à part', () => {
+    const plan = planImport(['PGMTST1/1-avant.cbl', 'PGMTST1/2-apres.cbl'], ['Vide']);
+
+    expect(chains(plan)).toEqual({ PGMTST1: ['1-avant.cbl → 2-apres.cbl'] });
+    expect(plan.discarded).toEqual([{ folder: 'Vide', reason: 'no-state' }]);
+    expect(plan.ignored, 'il n’a aucun fichier').toBe(0);
+  });
+
   test('un dossier au format n’écarte aucun sous-dossier', () => {
     const plan = planImport(['PGMTST1/1-avant.cbl', 'PGMTST1/2-apres.cbl', 'CPYTST1/1-apres.cpy']);
 
@@ -278,7 +309,7 @@ describe('un sous-dossier sans aucun état est écarté, et nommé', () => {
 });
 
 describe('deux sous-dossiers dont les noms ne diffèrent que par la casse ne font qu’une source', () => {
-  test('le second par ordre alphabétique est écarté et nommé ; ses états ne sont pas comptés parmi les fichiers ignorés', () => {
+  test('le second par ordre alphabétique est écarté et nommé, avec la source dont il porte le nom ; ses états ne sont pas comptés parmi les fichiers ignorés', () => {
     const plan = planImport([
       'pgmtst1/1-avant.cbl',
       'pgmtst1/2-apres.cbl',
@@ -290,7 +321,7 @@ describe('deux sous-dossiers dont les noms ne diffèrent que par la casse ne fon
 
     expect(chains(plan)).toEqual({ PGMTST1: ['1-avant.cbl → 2-apres.cbl', '3-avant.cbl → 4-apres.cbl'] });
     expect(plan.sources[0]!.changeSets[0]!.before).toMatchObject({ path: 'PGMTST1/1-avant.cbl' });
-    expect(plan.discarded).toEqual([{ folder: 'pgmtst1', reason: 'same-name' }]);
+    expect(plan.discarded).toEqual([{ folder: 'pgmtst1', reason: 'same-name', source: 'PGMTST1' }]);
     expect(plan.ignored).toBe(0);
   });
 
@@ -299,8 +330,8 @@ describe('deux sous-dossiers dont les noms ne diffèrent que par la casse ne fon
 
     expect(chains(plan)).toEqual({ PGMTST1: ['vide → 1-apres.cbl'], PGMTST2: ['1-avant.cbl → vide'] });
     expect(plan.discarded).toEqual([
-      { folder: 'PgmTst1', reason: 'same-name' },
-      { folder: 'pgmtst1', reason: 'same-name' },
+      { folder: 'PgmTst1', reason: 'same-name', source: 'PGMTST1' },
+      { folder: 'pgmtst1', reason: 'same-name', source: 'PGMTST1' },
     ]);
   });
 
@@ -321,8 +352,9 @@ describe('un dossier sans aucune source importable est refusé, avec la disposit
     { folder: 'le dossier d’une source, choisi à la place du dossier qui la contient', paths: ['1-avant.cbl', '2-apres.cbl'] },
     { folder: 'un dossier dont aucun sous-dossier ne contient d’état', paths: ['Doc/lisez-moi.txt', 'PGMTST1/avant.cbl'] },
     { folder: 'un dossier vide', paths: [] },
-  ])('$folder', ({ paths }) => {
-    const plan = planImport(paths);
+    { folder: 'un dossier dont les sous-dossiers sont vides', paths: [], emptyFolders: ['PGMTST1', 'Doc'] },
+  ])('$folder', ({ paths, emptyFolders }) => {
+    const plan = planImport(paths, emptyFolders);
 
     expect(plan.sources).toEqual([]);
     expect(plan.refusal).toBe(REFUSAL);

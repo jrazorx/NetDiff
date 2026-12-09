@@ -127,9 +127,7 @@
   {#if removed}
     <p class="removed-notice" role="status">{removed.message} <button type="button" onclick={undo} bind:this={undoButton}>Annuler</button></p>
   {/if}
-  {#if summary}
-    <Summary {summary} onUndo={() => leaveSummary(onUndoImport)} onClose={() => leaveSummary(onCloseSummary)} />
-  {/if}
+  <Summary {summary} onUndo={() => leaveSummary(onUndoImport)} onClose={() => leaveSummary(onCloseSummary)} />
 </nav>
 
 <style>

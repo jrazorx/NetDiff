@@ -80,11 +80,6 @@ export class StateTextEncoder {
   }
 }
 
-/** L'origine de chaque état d'une chaîne, dans l'ordre de ses textes : collé si rien ne la dit. */
-export function stateOrigins({ changeSets }: Chain): StateOrigin[] {
-  return changeSets.flatMap(({ origins }) => [origins?.before ?? 'pasted', origins?.after ?? 'pasted']);
-}
-
 /** Côté Worker : la chaîne d'une demande, dont les textes sont gardés pour la demande suivante. */
 export class StateTextDecoder {
   #received: readonly (string | undefined)[] = [];

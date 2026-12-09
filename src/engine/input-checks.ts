@@ -3,7 +3,7 @@
 // qu'elle concerne : la page y pose un point orange dans la frise.
 
 import { sideName, stateAt, type ChainStates } from './chain-states';
-import type { ChainNote, ChainState, InputAlert, TextLines } from './index';
+import type { ChainState, IdenticalChangeSetNote, InputAlert, TextLines } from './index';
 
 /** La dernière colonne du format fixe que la comparaison lit : au-delà, la zone d'identification est ignorée. */
 const LAST_COLUMN = 72;
@@ -32,12 +32,12 @@ export const SWAP_GAIN = 2;
 /** Ce que les contrôles de saisie relèvent sur une chaîne : des alertes, et des notes qui n'en sont pas. */
 export interface InputChecks {
   readonly alerts: InputAlert[];
-  readonly notes: ChainNote[];
+  readonly notes: IdenticalChangeSetNote[];
 }
 
 export function inputChecks(states: ChainStates): InputChecks {
   const alerts: InputAlert[] = [];
-  const notes: ChainNote[] = [];
+  const notes: IdenticalChangeSetNote[] = [];
   let scan: TextScan | null = null;
   for (let index = 0; index < 2 * states.changeSets; index++) {
     const text = states.text(index);
@@ -54,14 +54,14 @@ export function inputChecks(states: ChainStates): InputChecks {
     if (states.text(before) === undefined || states.text(before + 1) === undefined) continue;
     if (intended(before) || intended(before + 1) || !states.same(before, before + 1)) continue;
     // Importé, le même texte n'a pas été collé deux fois : le change set n'a rien changé au texte.
-    if (states.imported(before, before + 1)) notes.push(identicalChangeSet(changeSet));
+    if (states.nonePasted(before, before + 1)) notes.push(identicalChangeSet(changeSet));
     else alerts.push(emptyChangeSet(changeSet));
   }
   for (let changeSet = 2; changeSet <= states.changeSets; changeSet++) {
     const before = 2 * changeSet - 2;
     if (states.text(before - 1) === undefined || states.text(before) === undefined) continue;
     const similarity = resemblance(states, before - 1, before);
-    if (similarity < MIN_RESEMBLANCE) alerts.push(lowResemblance(changeSet, similarity, states.imported(before)));
+    if (similarity < MIN_RESEMBLANCE) alerts.push(lowResemblance(changeSet, similarity, states.nonePasted(before)));
   }
   alerts.push(...suggestedSwaps(states).map(swapAlert));
   return { alerts, notes };
@@ -102,7 +102,7 @@ function suggestedSwaps(states: ChainStates): Swap[] {
       swapped.push([before, after + 1]);
     }
     // Les noms de fichiers d'un change set importé disent lequel est l'Avant : il ne peut pas être inversé.
-    const pair = states.imported(before, after) ? null : evaluate(states, [changeSet], current, swapped);
+    const pair = states.nonePasted(before, after) ? null : evaluate(states, [changeSet], current, swapped);
     if (pair) candidates.push(pair);
 
     // Échanger ce change set et le suivant.
@@ -353,7 +353,7 @@ function emptyChangeSet(changeSet: number): InputAlert {
   };
 }
 
-function identicalChangeSet(changeSet: number): ChainNote {
+function identicalChangeSet(changeSet: number): IdenticalChangeSetNote {
   return {
     kind: 'identical-change-set',
     changeSet,

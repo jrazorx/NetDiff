@@ -4,31 +4,36 @@
 // d'un plan ne sont lus qu'ensuite, tous, avant que la session ne soit remplacée.
 
 import type { ImportedSource, StateText } from '../chain-input/source-input';
-import type { ImportPlan, PlannedState } from './import-plan';
+import { statesOf, type ImportPlan, type PlannedState } from './import-plan';
 
 /** Un dossier choisi ou déposé : les chemins relatifs de ses fichiers, sans le nom du dossier lui-même. */
 export interface FolderListing {
   /** `PGMTST1/3-avant.cbl`… */
   readonly paths: readonly string[];
+  /** Ses sous-dossiers directs qui n'ont aucun fichier, même plus bas : aucun chemin ne les montre. */
+  readonly emptyFolders: readonly string[];
   /** Les octets d'un fichier de la liste. */
   read(path: string): Promise<ArrayBuffer>;
 }
 
 /**
  * Le dossier choisi dans le sélecteur de dossier du navigateur (`<input webkitdirectory>`) : le chemin de
- * chaque fichier y commence par le nom du dossier choisi, que le format ignore (ADR-0007).
+ * chaque fichier y commence par le nom du dossier choisi, que le format ignore (ADR-0007). Le sélecteur ne
+ * donne que des fichiers : un sous-dossier vide n'y paraît pas, et l'import ne peut pas le nommer. Le dépôt,
+ * lui, le voit.
  */
 export function chosenFolder(files: Iterable<File>): FolderListing {
   const byPath = new Map<string, File>();
   for (const file of files) byPath.set(file.webkitRelativePath.split('/').slice(1).join('/'), file);
-  return { paths: [...byPath.keys()], read: (path) => byPath.get(path)!.arrayBuffer() };
+  return { paths: [...byPath.keys()], emptyFolders: [], read: (path) => byPath.get(path)!.arrayBuffer() };
 }
 
 /**
- * Les dossiers lâchés sur la page, parmi ce que porte un dépôt. À demander pendant le gestionnaire de drop,
- * avant toute attente : le navigateur n'en donne plus rien dès que le gestionnaire lui rend la main.
+ * Les entrées des dossiers lâchés sur la page, parmi ce que porte un dépôt : `droppedFolder` en parcourt une.
+ * À demander pendant le gestionnaire de drop, avant toute attente : le navigateur n'en donne plus rien dès que
+ * le gestionnaire lui rend la main.
  */
-export function droppedFolders(transfer: DataTransfer | null): FileSystemDirectoryEntry[] {
+export function droppedDirectories(transfer: DataTransfer | null): FileSystemDirectoryEntry[] {
   return [...(transfer?.items ?? [])].flatMap((item) => {
     const entry = item.kind === 'file' ? item.webkitGetAsEntry() : null;
     return entry?.isDirectory ? [entry as FileSystemDirectoryEntry] : [];
@@ -37,22 +42,29 @@ export function droppedFolders(transfer: DataTransfer | null): FileSystemDirecto
 
 /**
  * Le dossier lâché sur la page, parcouru en entier : comme pour le bouton, les chemins de ses fichiers
- * partent de ses sous-dossiers, sans son propre nom.
+ * partent de ses sous-dossiers, sans son propre nom. Ses sous-dossiers directs sans aucun fichier sont
+ * donnés à part.
  */
 export async function droppedFolder(folder: FileSystemDirectoryEntry): Promise<FolderListing> {
   const byPath = new Map<string, FileSystemFileEntry>();
+  const subfolders: string[] = [];
   const visit = async (directory: FileSystemDirectoryEntry, prefix: string): Promise<void> => {
     const entries = await entriesOf(directory);
     await Promise.all(
       entries.map(async (entry) => {
-        if (entry.isDirectory) await visit(entry as FileSystemDirectoryEntry, `${prefix}${entry.name}/`);
-        else if (entry.isFile) byPath.set(`${prefix}${entry.name}`, entry as FileSystemFileEntry);
+        if (entry.isDirectory) {
+          if (prefix === '') subfolders.push(entry.name);
+          await visit(entry as FileSystemDirectoryEntry, `${prefix}${entry.name}/`);
+        } else if (entry.isFile) byPath.set(`${prefix}${entry.name}`, entry as FileSystemFileEntry);
       }),
     );
   };
   await visit(folder, '');
+  const paths = [...byPath.keys()];
+  const filled = new Set(paths.map((path) => path.split('/')[0]));
   return {
-    paths: [...byPath.keys()],
+    paths,
+    emptyFolders: subfolders.filter((name) => !filled.has(name)),
     read: async (path) => (await new Promise<File>((resolve, reject) => byPath.get(path)!.file(resolve, reject))).arrayBuffer(),
   };
 }
@@ -60,9 +72,9 @@ export async function droppedFolder(folder: FileSystemDirectoryEntry): Promise<F
 /** Les entrées d'un dossier : le navigateur les rend par lots (environ 100), jusqu'à un lot vide. */
 async function entriesOf(directory: FileSystemDirectoryEntry): Promise<FileSystemEntry[]> {
   const reader = directory.createReader();
-  const lot = () => new Promise<FileSystemEntry[]>((resolve, reject) => reader.readEntries(resolve, reject));
+  const batch = () => new Promise<FileSystemEntry[]>((resolve, reject) => reader.readEntries(resolve, reject));
   const entries: FileSystemEntry[] = [];
-  for (let next = await lot(); next.length > 0; next = await lot()) entries.push(...next);
+  for (let next = await batch(); next.length > 0; next = await batch()) entries.push(...next);
   return entries;
 }
 
@@ -103,8 +115,7 @@ export async function readSources(plan: ImportPlan, folder: FolderListing): Prom
     })),
   );
   // Les lectures, en parallèle, finissent dans n'importe quel ordre : celui du plan ne change pas.
-  const states = plan.sources.flatMap(({ changeSets }) => changeSets.flatMap(({ before, after }) => [before, after]));
-  const paths = states.flatMap((planned) => (planned.kind === 'file' ? [planned.path] : []));
+  const paths = plan.sources.flatMap(statesOf).flatMap((planned) => (planned.kind === 'file' ? [planned.path] : []));
   return { sources, unreadable: paths.filter((path) => unreadable.has(path)) };
 }
 

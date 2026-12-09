@@ -5,11 +5,11 @@
   page, et toute la saisie serait perdue.
 -->
 <script lang="ts">
-  import { droppedFolder, droppedFolders, type FolderListing } from './folder-reading';
+  import { droppedDirectories, droppedFolder, type FolderListing } from './folder-reading';
 
   interface Props {
-    /** Un dossier est déposé. */
-    onFolder: (folder: FolderListing) => void;
+    /** Un dossier est déposé : son parcours commence, il peut échouer. */
+    onFolder: (folder: Promise<FolderListing>) => void;
     onNotice: (message: string) => void;
   }
 
@@ -26,15 +26,16 @@
   function drop(event: DragEvent) {
     if (event.defaultPrevented) return;
     event.preventDefault();
-    const dropped = event.dataTransfer?.files.length ?? 0;
     // Avant toute attente : le navigateur n'en donne plus rien ensuite.
-    const [folder] = droppedFolders(event.dataTransfer);
+    const folders = droppedDirectories(event.dataTransfer);
+    const [folder] = folders;
     if (!folder) {
-      if (dropped > 0) onNotice("Un fichier se dépose sur une zone de collage ; sur la page, seul un dossier de sources s'importe.");
+      if ((event.dataTransfer?.files.length ?? 0) > 0) onNotice("Un fichier se dépose sur une zone de collage ; sur la page, seul un dossier de sources s'importe.");
       return;
     }
-    if (dropped > 1) onNotice(`Un seul dossier à la fois : ${folder.name} retenu.`);
-    void droppedFolder(folder).then(onFolder);
+    // Des fichiers lâchés en vrac avec le dossier n'en font pas un second.
+    if (folders.length > 1) onNotice(`Un seul dossier à la fois : ${folder.name} retenu.`);
+    onFolder(droppedFolder(folder));
   }
 </script>
 

@@ -52,9 +52,9 @@
     Plutôt que de coller chaque texte, « Importer un dossier… », sous la liste des sources, lit un dossier
     préparé sur ce poste, à la main ou par un outil d'export : un sous-dossier par source, qui donne son nom à la
     source, en majuscules. Chaque sous-dossier contient les états de sa chaîne, numérotés dans l'ordre :
-    1-avant.cbl, 2-apres.cbl, 3-avant.cbl, 4-apres.cbl… L'extension et la casse sont libres, et le numéro se lit
-    comme un nombre : 10 vient après 9. Chaque Avant suivi de l'Après du numéro suivant forme un change set ;
-    l'Avant d'un change set peut différer de l'Après du précédent : c'est l'écart tiers.
+    1-avant.cbl, 2-apres.cbl, 3-avant.cbl, 4-apres.cbl… L'extension et la casse sont libres, et le numéro, de 1 à
+    999, se lit comme un nombre : 10 vient après 9, et 007 est 7. Chaque Avant suivi de l'Après du numéro suivant
+    forme un change set ; l'Avant d'un change set peut différer de l'Après du précédent : c'est l'écart tiers.
   </p>
   <p>
     Un Après seul, en tête de chaîne, est une source créée par le Work Item : son Avant 1 est vide. Un Avant
@@ -89,8 +89,8 @@
   </p>
   <p>
     Un dossier un peu sale s'importe quand même. Ce qui ne suit pas le format est ignoré : un autre nom qu'un
-    état, ce qui est rangé plus profond qu'un sous-dossier de source, ou posé à la racine du dossier ; le résumé
-    en donne le nombre. Un sous-dossier sans état est écarté, comme le second, par ordre alphabétique, de deux
+    état, dont un numéro hors de 1 à 999 (une date par exemple), ce qui est rangé plus profond qu'un sous-dossier
+    de source, ou posé à la racine du dossier ; le résumé en donne le nombre. Un sous-dossier sans état est écarté, comme le second, par ordre alphabétique, de deux
     sous-dossiers dont les noms ne diffèrent que par la casse : le résumé les nomme. Un dossier qui ne donne
     aucune source, celui qui contient le dossier des sources par exemple, est refusé, sans confirmation : la
     ligne de statut rappelle la disposition attendue, et rien ne change, ni la session, ni le résumé du dernier
