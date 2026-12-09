@@ -75,6 +75,11 @@
     3-avant.cbl. Un état de 0 octet est un état vide.
   </p>
   <p>
+    Les états se lisent en UTF-8, un BOM en tête accepté. Un état qui n'est pas de l'UTF-8 valide n'est pas importé,
+    plutôt que d'afficher des caractères remplacés qui feraient des différences fantômes : il reste à coller depuis
+    la frise, et le résumé le nomme. Les autres états de sa source sont importés.
+  </p>
+  <p>
     Si du texte est déjà en place, une confirmation précède la lecture du dossier ; sur une session vide, il n'y en
     a pas. Pendant la lecture, la ligne de statut, en bas du diff, dit « Import en cours… », et un seul import se
     fait à la fois : un second, lancé pendant la lecture, est refusé. Une fois la session remplacée, un résumé, sous
