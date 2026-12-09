@@ -2,10 +2,8 @@
 // stories 23 à 27 et 48) : les fichiers hors format sont ignorés et comptés dans le résumé, un sous-dossier
 // sans état ou de même nom qu'un autre à la casse près est écarté et nommé, et un dossier sans source est
 // refusé sans toucher à la session ni demander de confirmation. COBOL synthétique uniquement (ADR-0002) :
-// programmes et copys fictifs, écrits par le test dans un dossier temporaire.
+// programmes et copys fictifs, écrits par le test dans un dossier temporaire ou déposés sur la page.
 
-import { existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { PGM0_LINES, text } from '../cobol/pgm0.ts';
 import { expect, test, type SourceFolder } from './fixtures.ts';
 
@@ -68,11 +66,11 @@ test('un dossier au format ne compte aucun fichier ignoré et n’écarte aucun 
 });
 
 test('de deux sous-dossiers dont les noms ne diffèrent que par la casse, le second par ordre alphabétique est écarté et nommé', async ({ app }) => {
-  // Un système de fichiers qui ne distingue pas la casse (Windows, macOS) ne peut pas écrire ces deux dossiers.
-  test.skip(existsSync(tmpdir().toUpperCase()) && existsSync(tmpdir().toLowerCase()), 'le système de fichiers ne distingue pas la casse');
   await app.open();
 
-  await app.importFolder({
+  // Par le dépôt : un système de fichiers qui ne distingue pas la casse (Windows) ne peut pas écrire ces deux
+  // dossiers, mais un partage réseau peut les donner.
+  await app.dropFolder(app.diff, {
     'PGMTST1/1-avant.cbl': program('PGMTST1'),
     'PGMTST1/2-apres.cbl': program('PGMTST1', ADD_2),
     'pgmtst1/1-avant.cbl': program('PGMTST1'),
@@ -105,6 +103,18 @@ test('le dossier qui contient le dossier des sources est refusé avec la disposi
   await expect(app.sourceRow('PGMVIEUX')).toHaveAttribute('aria-current', 'true');
   await expect(app.line('ADD 2 TO WS-CPT')).toBeVisible();
   await expect(app.summary).toHaveCount(0);
+});
+
+test('déposé sur la page, le dossier qui contient le dossier des sources est refusé de même', async ({ app }) => {
+  await app.open();
+  await app.pasteChangeSet(program('PGMVIEUX'), program('PGMVIEUX', ADD_2));
+
+  await app.dropFolder(app.diff, PARENT_FOLDER);
+
+  await expect(app.status).toHaveText(REFUSAL);
+  await expect(app.confirmation).toHaveCount(0);
+  await expect(app.sources.getByRole('listitem')).toHaveCount(1);
+  await expect(app.sourceRow('PGMVIEUX')).toHaveAccessibleName('PGMVIEUX, +1 −1, 0 chevauchement');
 });
 
 test('un dossier vide est refusé de même', async ({ app }) => {
