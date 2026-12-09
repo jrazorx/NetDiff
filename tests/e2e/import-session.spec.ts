@@ -50,6 +50,32 @@ test('quand du texte est collé, une confirmation précède la lecture des texte
   expect(await reading.count(), 'aucun texte lu après le refus').toBe(0);
 });
 
+test('la réponse à la confirmation libère aussitôt l’import : un dossier déposé juste après « Annuler » n’est pas refusé', async ({ app, page }) => {
+  await app.open();
+  await app.pasteChangeSet(program('PGMVIEUX'), program('PGMVIEUX', ADD_2));
+  // Le navigateur prévient de la fermeture d'une fenêtre modale plus tard, jusqu'à quelques centaines de
+  // millisecondes sur un poste chargé : ici, toujours une seconde plus tard.
+  await page.evaluate(() =>
+    window.addEventListener(
+      'close',
+      (event) => {
+        if (!event.isTrusted) return;
+        event.stopImmediatePropagation();
+        setTimeout(() => event.target!.dispatchEvent(new Event('close')), 1000);
+      },
+      true,
+    ),
+  );
+  await app.importFolder(FOLDER);
+  await app.confirmation.getByRole('button', { name: 'Annuler', exact: true }).click();
+  await expect(app.confirmation).toBeHidden();
+
+  await app.dropFolder(app.diff, FOLDER, { confirm: true });
+
+  await expect(app.sources.getByRole('listitem')).toHaveCount(2);
+  await expect(app.summary).toContainText('2 sources et 3 change sets importés.');
+});
+
 test('sur une session vide, l’import se fait sans confirmation', async ({ app }) => {
   await app.open();
 
