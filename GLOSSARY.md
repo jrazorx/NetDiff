@@ -7,8 +7,12 @@ Outil de revue de code qui isole le travail net d'un Work Item RTC sur des sourc
 ### Ce qu'on relit
 
 **Work Item** (Work Item, abrégé WI):
-L'évolution RTC dont on relit le travail, identifiée par son numéro (ex. `T0007`). Le sujet du diff net est toujours le Work Item, jamais la personne qui livre.
+L'évolution RTC dont on relit le travail, identifiée par son numéro (ex. `T0007`). Le diff net porte sur le Work Item, ou sur le Sujet quand plusieurs Work Items se complètent, jamais sur la personne qui livre.
 _Avoid_: Personne A, évolution, développeur
+
+**Sujet** (Subject):
+Ce qu'on relit d'un seul tenant : une évolution portée par un ou plusieurs Work Items qui se complètent, par exemple celui créé pour terminer les développements après une livraison anticipée. Dans le cas courant, le Sujet est un seul Work Item. Quand il en réunit plusieurs, leurs change sets forment une seule chaîne par source, et le diff net est celui du Sujet.
+_Avoid_: Demande
 
 **Source** (Source):
 Un programme ou une copy COBOL touché par le Work Item.
