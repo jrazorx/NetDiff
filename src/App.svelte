@@ -474,10 +474,7 @@
         chain={current?.computation?.chain ?? NO_CHAIN}
         {computing}
         {naming}
-        alerts={alerts.zones}
-        allAlerts={alerts.all}
-        notes={alerts.zoneNotes}
-        allNotes={alerts.notes}
+        {alerts}
         emptySession={!pasted}
       />
     {/key}

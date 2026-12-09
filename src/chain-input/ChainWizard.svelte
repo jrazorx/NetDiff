@@ -11,7 +11,7 @@
   import NameField from './NameField.svelte';
   import StepCard from './StepCard.svelte';
   import Timeline from './Timeline.svelte';
-  import type { AlertFix, ShownAlert } from './source-alerts';
+  import type { AlertFix, SourceAlerts } from './source-alerts';
   import { clear, goTo, removeChangeSet, rename, type SourceInput } from './source-input';
   import type { SourceNaming } from './source-naming';
   import { zoneTitle } from './zones';
@@ -26,20 +26,18 @@
     computing: boolean;
     /** Le nom de la source, et celui de chacun de ses textes. */
     naming: SourceNaming;
-    /** Les alertes du texte de chaque zone. */
-    alerts: readonly (readonly ShownAlert[])[];
-    /** Toutes les alertes de la source, une fois chacune : la liste de l'étape « Diff net ». */
-    allAlerts: readonly ShownAlert[];
-    /** Les notes de chaque zone, et toutes celles de la source : à lire sans point orange. */
-    notes: readonly (readonly string[])[];
-    allNotes: readonly string[];
+    /**
+     * Les alertes et les notes du texte de chaque zone, et toutes celles de la source, une fois chacune : la
+     * liste de l'étape « Diff net ».
+     */
+    alerts: SourceAlerts;
     /** Vrai tant qu'aucun texte n'est collé dans la session : sa première zone rappelle qu'un dossier s'y dépose. */
     emptySession: boolean;
   }
 
-  let { source = $bindable(), gaps, chain, computing, naming, alerts, allAlerts, notes, allNotes, emptySession }: Props = $props();
+  let { source = $bindable(), gaps, chain, computing, naming, alerts, emptySession }: Props = $props();
   /** Les alertes de chaque état de la frise, en un texte : un point orange, et ce texte au survol. */
-  const stateAlerts = $derived(alerts.map((shown) => (shown.length > 0 ? shown.map(({ message }) => message).join('\n') : undefined)));
+  const stateAlerts = $derived(alerts.zones.map((shown) => (shown.length > 0 ? shown.map(({ message }) => message).join('\n') : undefined)));
   /** L'écart tiers dont le diff est ouvert, avec la chaîne de son calcul : un calcul suivant n'y change rien. */
   let openGap = $state.raw<{ gap: ThirdPartyGap; chain: Chain } | null>(null);
 
@@ -97,8 +95,8 @@
       bind:source
       zone={source.step}
       {naming}
-      alerts={alerts[source.step] ?? []}
-      notes={notes[source.step] ?? []}
+      alerts={alerts.zones[source.step] ?? []}
+      notes={alerts.zoneNotes[source.step] ?? []}
       {emptySession}
       onNotice={showNotice}
       onFix={fix}
@@ -109,12 +107,12 @@
 {:else}
   <!-- Toutes les alertes de la source, sous les yeux pendant la lecture du diff net, avec leurs corrections. -->
   <div class="alerts">
-    {#each allAlerts as alert, index (index)}
+    {#each alerts.all as alert, index (index)}
       <AlertLine {alert} onFix={fix} />
     {:else}
       <p class="none">Aucune alerte sur la chaîne de cette source.</p>
     {/each}
-    {#each allNotes as note (note)}
+    {#each alerts.notes as note (note)}
       <p class="note">{note}</p>
     {/each}
   </div>
