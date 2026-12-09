@@ -98,7 +98,8 @@
   </p>
   <p>
     À la sélection du dossier, Chrome et Edge font confirmer un « téléversement » : ce n'en est pas un, rien ne
-    quitte le navigateur, qui lit le dossier sur ce poste.
+    quitte le navigateur, qui lit le dossier sur ce poste. Pour l'éviter, glisse le dossier depuis l'Explorateur et
+    dépose-le n'importe où sur la page, même sur une zone de collage : c'est le même import.
   </p>
   <p>
     Sur une chaîne importée, les noms disent lequel est l'Avant : « Avant et Après inversés ? » ne s'affiche pas, et
