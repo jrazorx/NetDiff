@@ -10,6 +10,8 @@
     readonly sources: number;
     /** Le nombre de change sets importés, toutes sources confondues. */
     readonly changeSets: number;
+    /** Les fichiers qui ne sont pas de l'UTF-8 valide (`PGMTST1/3-avant.cbl`), dont l'état reste à coller. */
+    readonly unreadable: readonly string[];
   }
 </script>
 
@@ -28,6 +30,9 @@
 <div class="summary" role="status" aria-label="Résumé de l'import">
   <p>
     {count(summary.sources, 'source', 'sources')} et {count(summary.changeSets, 'change set', 'change sets')} importés.
+    {#if summary.unreadable.length > 0}
+      {summary.unreadable.length > 1 ? 'Illisibles' : 'Illisible'} (pas en UTF-8) : {summary.unreadable.join(', ')}.
+    {/if}
     <button type="button" class="undo" onclick={onUndo}>Annuler</button>
   </p>
   <button type="button" class="close" aria-label="Fermer le résumé" title="Fermer le résumé" onclick={onClose}>✕</button>
@@ -50,6 +55,8 @@
     flex: 1;
     margin: 0;
     line-height: 1.6;
+    /* Un chemin long, sans espace, se coupe plutôt que de pousser la ✕ hors du résumé. */
+    overflow-wrap: anywhere;
   }
 
   button {

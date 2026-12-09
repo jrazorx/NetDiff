@@ -32,7 +32,7 @@ Plutôt que de coller chaque état, le bouton « Importer un dossier… », sous
 - Les états d'une source sont ses fichiers `<n>-avant.<ext>` et `<n>-apres.<ext>`, numérotés dans l'ordre de sa chaîne à partir de 1. Le numéro se lit comme un nombre (`10-avant` vient après `9-apres`), l'extension et la casse sont libres.
 - Un Avant suivi de l'Après du numéro suivant forme un change set. L'Avant d'un change set peut différer de l'Après du précédent : c'est l'écart tiers.
 - Un Après seul, en tête de chaîne, est une source créée par le Work Item : son Avant 1 est vide. Un Avant seul, en fin de chaîne, est une source supprimée : son Après est vide, et le diff net montre toutes les lignes de la base reconstituée comme supprimées.
-- Les fichiers se lisent en UTF-8. Un fichier de 0 octet est un état vide, et des fins de ligne CRLF donnent le même diff net que LF.
+- Les fichiers se lisent en UTF-8 strict, un BOM en tête accepté. Un fichier qui n'est pas de l'UTF-8 valide n'est pas importé : son état reste à coller, comme un état manquant, et le résumé de l'import le nomme. Un fichier de 0 octet est un état vide, et des fins de ligne CRLF donnent le même diff net que LF.
 
 L'import remplace toute la session : les sources se rangent par ordre alphabétique, sans tenir compte de la casse, la première s'affiche et toutes sont à l'étape « Diff net ». Chaque état affiche le nom de son fichier.
 

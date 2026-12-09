@@ -202,6 +202,19 @@ test('l’aide décrit la source créée et la source supprimée d’un dossier 
   await expect(help).toContainText("une suppression suivie d'une recréation se lit comme une seule paire");
 });
 
+test('l’aide décrit le décodage d’un dossier importé : de l’UTF-8, un BOM accepté, et un état illisible laissé à coller, que le résumé nomme', async ({
+  app,
+  page,
+}) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help).toContainText('Les états se lisent en UTF-8, un BOM en tête accepté.');
+  await expect(help).toContainText("Un état qui n'est pas de l'UTF-8 valide n'est pas importé");
+  await expect(help).toContainText('il reste à coller depuis la frise, et le résumé le nomme');
+});
+
 test('l’aide décrit les garde-fous de l’import : la confirmation, « Import en cours… », un seul import à la fois, le résumé et son « Annuler »', async ({
   app,
   page,

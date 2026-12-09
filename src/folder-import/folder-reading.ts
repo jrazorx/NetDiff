@@ -66,22 +66,50 @@ async function entriesOf(directory: FileSystemDirectoryEntry): Promise<FileSyste
   return entries;
 }
 
+/** Les fichiers d'un plan, lus. */
+export interface FolderRead {
+  readonly sources: readonly ImportedSource[];
+  /**
+   * Les fichiers qui ne sont pas de l'UTF-8 valide, dans l'ordre des sources et de leur chaîne :
+   * `PGMTST1/3-avant.cbl`. Leur état n'est pas importé : il reste à coller.
+   */
+  readonly unreadable: readonly string[];
+}
+
 /** Les sources d'un plan, tous leurs fichiers lus : la session ne reçoit rien tant qu'un seul reste à lire. */
-export async function readSources(plan: ImportPlan, folder: FolderListing): Promise<ImportedSource[]> {
+export async function readSources(plan: ImportPlan, folder: FolderListing): Promise<FolderRead> {
+  const unreadable = new Set<string>();
   // L'état vide d'une source créée ou supprimée n'a pas de fichier à lire.
-  const state = async (planned: PlannedState): Promise<StateText> =>
-    planned.kind === 'empty'
-      ? { text: '', origin: { kind: 'empty' } }
-      : { text: decode(await folder.read(planned.path)), origin: { kind: 'imported', name: planned.name } };
-  return Promise.all(
+  const state = async (planned: PlannedState): Promise<StateText | undefined> => {
+    if (planned.kind === 'empty') return { text: '', origin: { kind: 'empty' } };
+    const text = decode(await folder.read(planned.path));
+    if (text === null) {
+      unreadable.add(planned.path);
+      return undefined;
+    }
+    return { text, origin: { kind: 'imported', name: planned.name } };
+  };
+  const sources = await Promise.all(
     plan.sources.map(async ({ name, changeSets }) => ({
       name,
       changeSets: await Promise.all(changeSets.map(async ({ before, after }) => ({ before: await state(before), after: await state(after) }))),
     })),
   );
+  // Les lectures, en parallèle, finissent dans n'importe quel ordre : celui du plan ne change pas.
+  const states = plan.sources.flatMap(({ changeSets }) => changeSets.flatMap(({ before, after }) => [before, after]));
+  const paths = states.flatMap((planned) => (planned.kind === 'file' ? [planned.path] : []));
+  return { sources, unreadable: paths.filter((path) => unreadable.has(path)) };
 }
 
-/** Le texte d'un fichier, en UTF-8 ; un BOM en tête n'en fait pas partie. */
-function decode(bytes: ArrayBuffer): string {
-  return new TextDecoder().decode(bytes);
+/**
+ * Le texte d'un fichier, en UTF-8 strict ; un BOM en tête n'en fait pas partie. Null s'il n'est pas de
+ * l'UTF-8 valide : un décodage tolérant remplacerait des octets par « � » sans rien dire, et le diff net
+ * montrerait des différences fantômes.
+ */
+function decode(bytes: ArrayBuffer): string | null {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
 }
