@@ -8,6 +8,31 @@ Quand les change sets d'un Work Item se sont intercalés avec ceux d'autres Work
 
 Le code collé ne quitte pas le navigateur et n'y reste pas : la page est un fichier HTML unique, sans aucune requête réseau (une CSP stricte l'interdit) et sans aucun stockage ([ADR-0002](docs/adr/0002-confidentialite-aucun-flux-reseau-aucune-persistance.md)).
 
+## Importer un dossier
+
+Plutôt que de coller chaque état, le bouton « Importer un dossier… », sous la liste des sources, lit un dossier local. Le navigateur le lit sur le poste, sans rien envoyer : Chrome et Edge font confirmer un « téléversement » à la sélection du dossier, mais rien ne quitte la page. Le format est celui de NetDiff ([ADR-0007](docs/adr/0007-import-d-un-dossier-de-sources-numerotees.md)) : un outil d'export, ou une personne à la main, peut le produire.
+
+```
+<dossier choisi>
+├── PGMTST1/
+│   ├── 1-avant.cbl
+│   ├── 2-apres.cbl
+│   ├── 3-avant.cbl      (un écart tiers sépare le change set 1 du change set 2)
+│   └── 4-apres.cbl
+└── CPYTST1/
+    ├── 1-avant.cpy
+    └── 2-apres.cpy
+```
+
+- Chaque sous-dossier direct du dossier choisi est une source, qui prend son nom, en majuscules. Le nom du dossier choisi lui-même ne compte pas.
+- Les états d'une source sont ses fichiers `<n>-avant.<ext>` et `<n>-apres.<ext>`, numérotés dans l'ordre de sa chaîne à partir de 1. Le numéro se lit comme un nombre (`10-avant` vient après `9-apres`), l'extension et la casse sont libres.
+- Un Avant suivi de l'Après du numéro suivant forme un change set. L'Avant d'un change set peut différer de l'Après du précédent : c'est l'écart tiers.
+- Les fichiers se lisent en UTF-8. Un fichier de 0 octet est un état vide, et des fins de ligne CRLF donnent le même diff net que LF.
+
+L'import remplace toute la session : les sources se rangent par ordre alphabétique, sans tenir compte de la casse, la première s'affiche et toutes sont à l'étape « Diff net ». Chaque état affiche le nom de son fichier.
+
+NetDiff ne sait que ce que disent les noms de fichiers : une paire absente du dossier se lit comme un écart tiers, et son travail n'apparaît pas dans le diff net. L'ADR-0007 décrit les limites du format.
+
 ## Version hors-ligne
 
 Le lien « Version hors-ligne » de l'application télécharge `netdiff.html`, le fichier même que sert GitHub Pages, jamais une copie de la page affichée. Ouvert par un double-clic, il fonctionne à l'identique, réseau coupé.
@@ -79,7 +104,7 @@ Node.js 24 ou ultérieur.
 npm ci
 npm run dev          # serveur de développement
 npm run check        # types et Svelte, bloquant sur les avertissements
-npm test             # le moteur du diff net et son analyseur lexical COBOL
+npm test             # le moteur du diff net, son analyseur lexical COBOL et la lecture des noms d'un dossier importé
 npm run build        # dist/ : index.html, netdiff.html, netdiff.html.sha256
 npm run test:build   # le fichier construit (fichier unique, CSP, aucune API d'envoi) et les workflows
 npm run test:e2e     # parcours Playwright dans Edge et Chrome

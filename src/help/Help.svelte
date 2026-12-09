@@ -47,6 +47,30 @@
     </li>
   </ol>
 
+  <h3>Importer un dossier</h3>
+  <p>
+    Plutôt que de coller chaque texte, « Importer un dossier… », sous la liste des sources, lit un dossier
+    préparé sur ce poste, à la main ou par un outil d'export : un sous-dossier par source, qui donne son nom à la
+    source, en majuscules. Chaque sous-dossier contient les états de sa chaîne, numérotés dans l'ordre :
+    1-avant.cbl, 2-apres.cbl, 3-avant.cbl, 4-apres.cbl… L'extension et la casse sont libres, et le numéro se lit
+    comme un nombre : 10 vient après 9. Chaque Avant suivi de l'Après du numéro suivant forme un change set ;
+    l'Avant d'un change set peut différer de l'Après du précédent : c'est l'écart tiers.
+  </p>
+  <p>
+    L'import remplace toute la session. Les sources se rangent par ordre alphabétique, la première s'affiche, et
+    toutes sont à l'étape « Diff net ». Chaque état de la frise affiche son nom dans le dossier, par exemple
+    3-avant.cbl. Un état de 0 octet est un état vide.
+  </p>
+  <p>
+    À la sélection du dossier, Chrome et Edge font confirmer un « téléversement » : ce n'en est pas un, rien ne
+    quitte le navigateur, qui lit le dossier sur ce poste.
+  </p>
+  <p>
+    NetDiff ne sait que ce que disent ces noms : une paire absente du dossier, par exemple une modification que
+    l'outil d'export n'a pas pu écrire, se lit comme un écart tiers, et son travail n'apparaît pas dans le diff
+    net.
+  </p>
+
   <h3>Le panneau et le diff net</h3>
   <p>
     Le panneau de gauche gère les sources : en haut, la liste des sources du Work Item ; dessous, la frise de

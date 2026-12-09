@@ -8,6 +8,9 @@
 // À la fin du test, tout doit être vide. Un test qui provoque exprès un signal le relève avec `drain()`.
 
 import { test as base, expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 /** Le fichier construit, ouvert comme par un double-clic. */
@@ -111,6 +114,12 @@ export class Guard {
     page.on('download', (download) => this.#signals.downloads.push(download.url()));
   }
 }
+
+/**
+ * Un dossier de sources à importer, au format de NetDiff (ADR-0007) : le contenu de chaque fichier, par son
+ * chemin dans le dossier, `PGMTST1/1-avant.cbl`. Un texte s'écrit en UTF-8, des octets tels quels.
+ */
+export type SourceFolder = Readonly<Record<string, string | Uint8Array>>;
 
 export interface Frame {
   readonly style: string;
@@ -262,6 +271,46 @@ export class NetDiffPage {
   /** « + Source » : une nouvelle source, que l'assistant affiche aussitôt. */
   async addSource(): Promise<void> {
     await this.sources.getByRole('button', { name: 'Ajouter une source' }).click();
+  }
+
+  /** « Importer un dossier… », sous la liste des sources, à côté de « + Source » : il ouvre le sélecteur de dossier. */
+  get importButton(): Locator {
+    return this.sources.getByRole('button', { name: 'Importer un dossier…', exact: true });
+  }
+
+  /** Les dossiers temporaires écrits pendant le test, effacés à sa fin. */
+  readonly #temporaryFolders: string[] = [];
+
+  /**
+   * Écrit un dossier de sources dans un dossier temporaire, sous le nom `revue`, et rend son chemin. Le
+   * navigateur ne lit les fichiers qu'à l'import : ils restent jusqu'à la fin du test.
+   */
+  async writeFolder(folder: SourceFolder): Promise<string> {
+    const temporary = await mkdtemp(join(tmpdir(), 'netdiff-'));
+    this.#temporaryFolders.push(temporary);
+    const root = join(temporary, 'revue');
+    await mkdir(root);
+    for (const [path, content] of Object.entries(folder)) {
+      await mkdir(dirname(join(root, path)), { recursive: true });
+      await writeFile(join(root, path), content);
+    }
+    return root;
+  }
+
+  /**
+   * Importe un dossier de sources par le bouton : le dossier est écrit dans un dossier temporaire, puis choisi
+   * dans le sélecteur de dossier que le bouton ouvre, comme le ferait le relecteur.
+   */
+  async importFolder(folder: SourceFolder): Promise<void> {
+    const root = await this.writeFolder(folder);
+    const chooser = this.page.waitForEvent('filechooser');
+    await this.importButton.click();
+    await (await chooser).setFiles(root);
+  }
+
+  /** Efface les dossiers temporaires du test. */
+  async removeTemporaryFolders(): Promise<void> {
+    for (const folder of this.#temporaryFolders.splice(0)) await rm(folder, { recursive: true, force: true });
   }
 
   /** La ✕ de la ligne d'une source, qui n'apparaît qu'au survol de la ligne : la retire de la session. */
@@ -507,7 +556,9 @@ export const test = base.extend<{ guard: Guard; app: NetDiffPage }>({
     { auto: true },
   ],
   app: async ({ page }, use) => {
-    await use(new NetDiffPage(page));
+    const app = new NetDiffPage(page);
+    await use(app);
+    await app.removeTemporaryFolders();
   },
 });
 
