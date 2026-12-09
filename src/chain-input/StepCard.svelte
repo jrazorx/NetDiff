@@ -35,6 +35,8 @@
     alerts: readonly ShownAlert[];
     /** Les notes sur le texte de la zone, sans point orange : « Change set 2 : Avant et Après identiques. » */
     notes: readonly string[];
+    /** Vrai tant qu'aucun texte n'est collé dans la session : sa première zone rappelle qu'un dossier s'y dépose. */
+    emptySession: boolean;
     onNotice: (message: string) => void;
     /** Le bouton qui corrige une alerte : « Échanger Avant et Après »… */
     onFix: (fix: AlertFix) => void;
@@ -43,7 +45,7 @@
     onRemoveChangeSet: (changeSet: number) => void;
   }
 
-  let { source = $bindable(), zone, naming, alerts, notes, onNotice, onFix, onClear, onRemoveChangeSet }: Props = $props();
+  let { source = $bindable(), zone, naming, alerts, notes, emptySession, onNotice, onFix, onClear, onRemoveChangeSet }: Props = $props();
   let viewing = $state(false);
 
   const title = $derived(zoneTitle(zone));
@@ -52,8 +54,10 @@
   const zones = $derived(zoneCount(source));
   const lastAfter = $derived(zone === zones - 1);
   const replacing = $derived(source.replacing === zone);
+  // La première zone d'une session vide rappelle qu'un dossier de sources se dépose aussi.
   const placeholder = $derived(
-    `Colle ici l'${sideName(side)} du change set ${changeSet + 1} (Ctrl+V), ou dépose un fichier`,
+    `Colle ici l'${sideName(side)} du change set ${changeSet + 1} (Ctrl+V), ou dépose un fichier` +
+      (zone === 0 && emptySession ? ', ou dépose un dossier de sources' : ''),
   );
 
   function received(pasted: string, origin: Origin) {

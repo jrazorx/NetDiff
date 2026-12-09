@@ -121,6 +121,12 @@ export class Guard {
  */
 export type SourceFolder = Readonly<Record<string, string | Uint8Array>>;
 
+/** Ce qu'on glisse depuis l'Explorateur : des fichiers en vrac, par leur nom, et des dossiers, par leur nom. */
+export interface Dragged {
+  readonly files?: Readonly<Record<string, string>>;
+  readonly folders?: Readonly<Record<string, SourceFolder>>;
+}
+
 export interface Frame {
   readonly style: string;
   readonly width: string;
@@ -308,6 +314,115 @@ export class NetDiffPage {
     const chooser = this.page.waitForEvent('filechooser');
     await this.importButton.click();
     await (await chooser).setFiles(root);
+    if (confirm) await this.confirmation.getByRole('button', { name: 'Remplacer', exact: true }).click();
+  }
+
+  /**
+   * Glisse depuis l'Explorateur, puis lâche sur `target`, des fichiers en vrac et des dossiers, comme le ferait
+   * le navigateur. Playwright ne sait pas déposer un vrai dossier : la page reçoit dragenter, dragover puis
+   * drop avec un faux DataTransfer, qui porte les entrées de ce qu'on glisse (`webkitGetAsEntry`) et rend
+   * celles d'un dossier par lots de `batch` (100 dans Chrome et Edge). Comme celui du navigateur, il ne donne
+   * fichiers et entrées que pendant drop, et un dossier y est aussi un fichier qu'on ne peut pas lire.
+   * Comme le navigateur, il n'envoie drop que si dragover l'a accepté : `opened` dit s'il aurait ouvert ce
+   * qu'on a lâché à la place de la page (dragover laissé au navigateur, ou drop non annulé).
+   */
+  async dragFromExplorer(target: Locator, dragged: Dragged, { batch = 100 }: { readonly batch?: number } = {}): Promise<{ opened: boolean }> {
+    type Content = string | number[];
+    type Node = { readonly name: string; readonly content?: Content; readonly children?: readonly Node[] };
+    const tree = (folder: SourceFolder): Node[] => {
+      const root: Node[] = [];
+      for (const [path, content] of Object.entries(folder)) {
+        const names = path.split('/');
+        let level = root;
+        for (const name of names.slice(0, -1)) {
+          let child = level.find((node) => node.name === name && node.children);
+          if (!child) level.push((child = { name, children: [] }));
+          level = child.children as Node[];
+        }
+        level.push({ name: names.at(-1)!, content: typeof content === 'string' ? content : [...content] });
+      }
+      return root;
+    };
+    const nodes: Node[] = [
+      ...Object.entries(dragged.files ?? {}).map(([name, content]) => ({ name, content })),
+      ...Object.entries(dragged.folders ?? {}).map(([name, folder]) => ({ name, children: tree(folder) })),
+    ];
+    return target.evaluate(
+      (element, { nodes, batch }) => {
+        // Le navigateur ne donne fichiers et entrées que pendant drop : ni pendant dragover, ni après.
+        let readable = false;
+        const later = (callback: () => void) => setTimeout(callback);
+        const file = (node: Node) => new File([typeof node.content === 'string' ? node.content : new Uint8Array(node.content!)], node.name);
+        const unreadable = (node: Node) => {
+          const fail = () => Promise.reject(new DOMException('Un dossier ne se lit pas comme un fichier.', 'NotReadableError'));
+          return Object.assign(new File([], node.name), { text: fail, arrayBuffer: fail });
+        };
+        const entry = (node: Node, parent: string): object => {
+          const fullPath = `${parent}/${node.name}`;
+          if (!node.children) return { name: node.name, fullPath, isFile: true, isDirectory: false, file: (done: (file: File) => void) => later(() => done(file(node))) };
+          return {
+            name: node.name,
+            fullPath,
+            isFile: false,
+            isDirectory: true,
+            createReader: () => {
+              const entries = node.children!.map((child) => entry(child, fullPath));
+              let next = 0;
+              return {
+                readEntries: (done: (entries: object[]) => void) => {
+                  const lot = entries.slice(next, next + batch);
+                  next += lot.length;
+                  later(() => done(lot));
+                },
+              };
+            },
+          };
+        };
+        const items = nodes.map((node) => ({
+          kind: 'file',
+          type: '',
+          getAsFile: () => (readable ? (node.children ? unreadable(node) : file(node)) : null),
+          webkitGetAsEntry: () => (readable ? entry(node, '') : null),
+        }));
+        const transfer = {
+          types: ['Files'],
+          items,
+          get files() {
+            return readable ? items.map((item) => item.getAsFile()!) : [];
+          },
+          dropEffect: 'none',
+          effectAllowed: 'all',
+          getData: () => '',
+        };
+        const send = (type: string) => {
+          const event = new DragEvent(type, { bubbles: true, cancelable: true, composed: true });
+          Object.defineProperty(event, 'dataTransfer', { value: transfer });
+          element.dispatchEvent(event);
+          return event;
+        };
+        transfer.dropEffect = 'copy';
+        send('dragenter');
+        transfer.dropEffect = 'copy';
+        const over = send('dragover');
+        if (!over.defaultPrevented) return { opened: true };
+        if (transfer.dropEffect === 'none') return { opened: false };
+        readable = true;
+        const drop = send('drop');
+        readable = false;
+        return { opened: !drop.defaultPrevented };
+      },
+      { nodes, batch },
+    );
+  }
+
+  /**
+   * Dépose un dossier de sources sur `target`, une zone de collage ou n'importe où sur la page, comme depuis
+   * l'Explorateur (voir `dragFromExplorer`). Quand du texte est déjà collé, `{ confirm: true }` répond
+   * « Remplacer » à la confirmation, comme pour `importFolder`.
+   */
+  async dropFolder(target: Locator, folder: SourceFolder, { confirm = false, batch }: { readonly confirm?: boolean; readonly batch?: number } = {}): Promise<void> {
+    const { opened } = await this.dragFromExplorer(target, { folders: { revue: folder } }, { batch });
+    expect(opened, 'le navigateur n’ouvre pas le dossier à la place de la page').toBe(false);
     if (confirm) await this.confirmation.getByRole('button', { name: 'Remplacer', exact: true }).click();
   }
 
