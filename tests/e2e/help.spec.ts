@@ -218,6 +218,14 @@ test('l’aide décrit les garde-fous de l’import : la confirmation, « Import
   await expect(help).toContainText("son « Annuler » rétablit la session d'avant l'import");
 });
 
+test('l’aide décrit le dépôt d’un dossier depuis l’Explorateur, n’importe où sur la page, qui évite le « téléversement »', async ({ app, page }) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help).toContainText("Pour l'éviter, glisse le dossier depuis l'Explorateur et dépose-le n'importe où sur la page, même sur une zone de collage : c'est le même import.");
+});
+
 test('l’aide emploie le vocabulaire du glossaire, jamais les mots qu’il écarte', async ({ app, page }) => {
   await app.open();
 
