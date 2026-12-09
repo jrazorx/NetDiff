@@ -261,6 +261,38 @@ test('au clavier : la confirmation s’ouvre sur « Annuler » et Échap la refu
   await expect(app.sources.getByRole('listitem')).toHaveCount(2);
 });
 
+test('le résumé est annoncé : il paraît dans une région déjà là avant l’import, qui reste après sa fermeture pour le suivant', async ({ app }) => {
+  await app.open();
+  // Une région qui arrive déjà remplie est souvent tue par les lecteurs d'écran : elle doit être là avant.
+  await expect(app.summaryRegion).toHaveText('');
+  const region = await app.summaryRegion.elementHandle();
+
+  await app.importFolder(FOLDER);
+
+  await expect(app.summary).toContainText('2 sources et 3 change sets importés.');
+  expect(await region!.evaluate((element) => element.isConnected && element.textContent)).toContain('2 sources et 3 change sets importés.');
+  await app.summary.getByRole('button', { name: 'Fermer le résumé' }).click();
+  await expect(app.summaryRegion).toHaveText('');
+  expect(await region!.evaluate((element) => element.isConnected)).toBe(true);
+});
+
+test('un second import, même d’un dossier identique, est annoncé de nouveau : le contenu de la région change', async ({ app, page }) => {
+  await app.open();
+  await app.importFolder(FOLDER);
+  await expect(app.summary).toContainText('2 sources et 3 change sets importés.');
+  // Les lecteurs d'écran n'annoncent une région que quand son contenu change dans la page.
+  await app.summaryRegion.evaluate((region) => {
+    const changes: MutationRecord[] = [];
+    Object.assign(window, { summaryChanges: changes });
+    new MutationObserver((records) => changes.push(...records)).observe(region, { childList: true, characterData: true, subtree: true });
+  });
+
+  await app.importFolder(FOLDER, { confirm: true });
+
+  await expect(app.summary).toContainText('2 sources et 3 change sets importés.');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { summaryChanges: unknown[] }).summaryChanges.length)).toBeGreaterThan(0);
+});
+
 for (const theme of ['dark', 'light'] as const) {
   test(`la confirmation et le résumé se lisent en thème ${theme === 'dark' ? 'sombre' : 'clair'}`, async ({ app, page }) => {
     await app.open();

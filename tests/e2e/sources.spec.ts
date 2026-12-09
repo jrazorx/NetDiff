@@ -202,11 +202,13 @@ test('on supprime une source par la ✕ de sa ligne, et « Annuler » la rétabl
   await expect(app.sourceRow('?BCDEFG')).toHaveCount(0);
   await expect(app.sourceRow('PGMTST1')).toHaveAttribute('aria-current', 'true');
   await expect(app.difference(1)).toContainText('ADD 2 TO WS-CPT');
-  await expect(app.sources.getByRole('status')).toContainText('?BCDEFG supprimée.');
+  // L'avis de la suppression, à côté de la région du résumé de l'import, toujours là.
+  const removed = app.sources.getByRole('status').filter({ hasText: 'supprimée.' });
+  await expect(removed).toContainText('?BCDEFG supprimée.');
   await app.sources.getByRole('button', { name: 'Annuler' }).click();
   await expect(app.sourceRow('?BCDEFG')).toContainText('+1 −0');
   await expect(app.sourceRow('?BCDEFG')).toHaveAttribute('aria-current', 'true');
-  await expect(app.sources.getByRole('status')).toHaveCount(0);
+  await expect(removed).toHaveCount(0);
 
   // La dernière source retirée laisse une source neuve.
   await app.removeSource('?BCDEFG');

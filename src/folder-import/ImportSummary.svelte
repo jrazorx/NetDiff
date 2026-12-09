@@ -2,7 +2,8 @@
   Le résumé du dernier import, sous la liste des sources : ce qui a été importé, et ce qui manque.
   Il reste affiché tant que la session n'est modifiée que par la navigation (choisir une source ou une
   étape), et « Annuler » rétablit la session d'avant l'import ; sa ✕ le ferme. Une région annoncée aux
-  lecteurs d'écran dès qu'il paraît.
+  lecteurs d'écran dès qu'il paraît : elle est toujours dans la page, vide sans résumé, parce qu'une région
+  qui arrive déjà remplie est souvent tue. Chaque import y remplace le résumé, même par le même texte.
 -->
 <script lang="ts" module>
   import type { DiscardedFolder, MissingNote } from './import-plan';
@@ -33,7 +34,8 @@
   }
 
   interface Props {
-    summary: ImportSummary;
+    /** Le résumé du dernier import, null tant qu'il n'y a rien à dire. */
+    summary: ImportSummary | null;
     onUndo: () => void;
     onClose: () => void;
   }
@@ -53,28 +55,38 @@
   }
 </script>
 
-<div class="summary" role="status" aria-label="Résumé de l'import">
-  <p>
-    {count(summary.sources, 'source', 'sources')} et {count(summary.changeSets, 'change set', 'change sets')} importés.
-    {#if summary.missing.length > 0}
-      {count(summary.missing.length, 'état manquant', 'états manquants')}, à coller depuis la frise : {missingStates(summary.missing)}.
-    {/if}
-    {#if summary.unreadable.length > 0}
-      {summary.unreadable.length > 1 ? 'Illisibles' : 'Illisible'} (pas en UTF-8) : {summary.unreadable.join(', ')}.
-    {/if}
-    {#if summary.ignored > 0}
-      {count(summary.ignored, 'fichier hors format ignoré', 'fichiers hors format ignorés')}.
-    {/if}
-    {#if summary.discarded.length > 0}
-      {summary.discarded.length > 1 ? 'Sous-dossiers écartés' : 'Sous-dossier écarté'} : {summary.discarded.map(discarded).join(', ')}.
-    {/if}
-    <button type="button" class="undo" onclick={onUndo}>Annuler</button>
-  </p>
-  <button type="button" class="close" aria-label="Fermer le résumé" title="Fermer le résumé" onclick={onClose}>✕</button>
+<div class="summary" class:shown={summary} role="status" aria-label="Résumé de l'import">
+  {#if summary}
+    {#key summary}
+      <p>
+        {count(summary.sources, 'source', 'sources')} et {count(summary.changeSets, 'change set', 'change sets')} importés.
+        {#if summary.missing.length > 0}
+          {count(summary.missing.length, 'état manquant', 'états manquants')}, à coller depuis la frise : {missingStates(summary.missing)}.
+        {/if}
+        {#if summary.unreadable.length > 0}
+          {summary.unreadable.length > 1 ? 'Illisibles' : 'Illisible'} (pas en UTF-8) : {summary.unreadable.join(', ')}.
+        {/if}
+        {#if summary.ignored > 0}
+          {count(summary.ignored, 'fichier hors format ignoré', 'fichiers hors format ignorés')}.
+        {/if}
+        {#if summary.discarded.length > 0}
+          {summary.discarded.length > 1 ? 'Sous-dossiers écartés' : 'Sous-dossier écarté'} : {summary.discarded.map(discarded).join(', ')}.
+        {/if}
+        <button type="button" class="undo" onclick={onUndo}>Annuler</button>
+      </p>
+      <button type="button" class="close" aria-label="Fermer le résumé" title="Fermer le résumé" onclick={onClose}>✕</button>
+    {/key}
+  {/if}
 </div>
 
 <style>
+  /* Vide, la région ne prend aucune place, pas même l'écart qui la sépare des boutons du dessus. */
   .summary {
+    position: absolute;
+  }
+
+  .summary.shown {
+    position: static;
     display: flex;
     gap: 0.4rem;
     align-items: flex-start;

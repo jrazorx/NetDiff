@@ -460,9 +460,17 @@ export class NetDiffPage {
     };
   }
 
-  /** Le résumé du dernier import, sous la liste des sources : ce qui a été importé, « Annuler » et sa ✕. */
-  get summary(): Locator {
+  /**
+   * La région du résumé, sous la liste des sources : toujours dans la page, vide tant qu'aucun import n'a rien à
+   * dire, pour que les lecteurs d'écran annoncent le résumé qui y paraît.
+   */
+  get summaryRegion(): Locator {
     return this.sources.getByRole('status', { name: "Résumé de l'import" });
+  }
+
+  /** Le résumé du dernier import, dans sa région : ce qui a été importé, « Annuler » et sa ✕. */
+  get summary(): Locator {
+    return this.summaryRegion.filter({ hasText: /\S/ });
   }
 
   /** Efface les dossiers temporaires du test. */
