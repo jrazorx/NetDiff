@@ -10,10 +10,10 @@ Le code collé ne quitte pas le navigateur et n'y reste pas : la page est un fic
 
 ## Importer un dossier
 
-Plutôt que de coller chaque état, le bouton « Importer un dossier… », sous la liste des sources, lit un dossier local. Le navigateur le lit sur le poste, sans rien envoyer : Chrome et Edge font confirmer un « téléversement » à la sélection du dossier, mais rien ne quitte la page. Le format est celui de NetDiff ([ADR-0007](docs/adr/0007-import-d-un-dossier-de-sources-numerotees.md)) : un outil d'export, ou une personne à la main, peut le produire.
+Plutôt que de coller chaque état, le bouton « Importer un dossier… », sous la liste des sources, lit un dossier local. Le navigateur le lit sur le poste, sans rien envoyer : Chrome et Edge font confirmer un « téléversement » à la sélection du dossier, mais rien ne quitte la page. Le même dossier, glissé depuis l'Explorateur et déposé n'importe où sur la page, ou sur une zone de collage, donne le même import, sans cette question. Le format est celui de NetDiff ([ADR-0007](docs/adr/0007-import-d-un-dossier-de-sources-numerotees.md)) : un outil d'export, ou une personne à la main, peut le produire.
 
 ```
-<dossier choisi>
+<dossier choisi ou déposé>
 ├── PGMTST1/
 │   ├── 1-avant.cbl
 │   ├── 2-apres.cbl
@@ -28,7 +28,7 @@ Plutôt que de coller chaque état, le bouton « Importer un dossier… », sous
     └── 1-avant.cbl      (source supprimée : Après vide)
 ```
 
-- Chaque sous-dossier direct du dossier choisi est une source, qui prend son nom, en majuscules. Le nom du dossier choisi lui-même ne compte pas.
+- Chaque sous-dossier direct du dossier choisi ou déposé est une source, qui prend son nom, en majuscules. Le nom de ce dossier lui-même ne compte pas.
 - Les états d'une source sont ses fichiers `<n>-avant.<ext>` et `<n>-apres.<ext>`, numérotés dans l'ordre de sa chaîne à partir de 1. Le numéro se lit comme un nombre (`10-avant` vient après `9-apres`), l'extension et la casse sont libres.
 - Un Avant suivi de l'Après du numéro suivant forme un change set. L'Avant d'un change set peut différer de l'Après du précédent : c'est l'écart tiers.
 - Un Après seul, en tête de chaîne, est une source créée par le Work Item : son Avant 1 est vide. Un Avant seul, en fin de chaîne, est une source supprimée : son Après est vide, et le diff net montre toutes les lignes de la base reconstituée comme supprimées.

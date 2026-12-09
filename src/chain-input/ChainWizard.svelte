@@ -33,9 +33,11 @@
     /** Les notes de chaque zone, et toutes celles de la source : à lire sans point orange. */
     notes: readonly (readonly string[])[];
     allNotes: readonly string[];
+    /** Vrai tant qu'aucun texte n'est collé dans la session : sa première zone rappelle qu'un dossier s'y dépose. */
+    emptySession: boolean;
   }
 
-  let { source = $bindable(), gaps, chain, computing, naming, alerts, allAlerts, notes, allNotes }: Props = $props();
+  let { source = $bindable(), gaps, chain, computing, naming, alerts, allAlerts, notes, allNotes, emptySession }: Props = $props();
   /** Les alertes de chaque état de la frise, en un texte : un point orange, et ce texte au survol. */
   const stateAlerts = $derived(alerts.map((shown) => (shown.length > 0 ? shown.map(({ message }) => message).join('\n') : undefined)));
   /** L'écart tiers dont le diff est ouvert, avec la chaîne de son calcul : un calcul suivant n'y change rien. */
@@ -75,17 +77,7 @@
   function fix({ done, apply }: AlertFix) {
     change(done, apply(source));
   }
-
-  // Un fichier lâché à côté d'une zone de collage : le navigateur l'ouvrirait à la place de la page, et
-  // toute la saisie serait perdue.
-  function refuseDrop(event: DragEvent) {
-    if (event.defaultPrevented) return;
-    event.preventDefault();
-    if (event.dataTransfer) event.dataTransfer.dropEffect = 'none';
-  }
 </script>
-
-<svelte:window ondragover={refuseDrop} ondrop={refuseDrop} />
 
 <!-- Le nom de la source, à toutes les étapes : détecté sur le premier texte collé, modifiable. -->
 <p class="source-name">
@@ -107,6 +99,7 @@
       {naming}
       alerts={alerts[source.step] ?? []}
       notes={notes[source.step] ?? []}
+      {emptySession}
       onNotice={showNotice}
       onFix={fix}
       onClear={(zone) => change(`${zoneTitle(zone)} : zone vidée.`, clear(source, zone))}

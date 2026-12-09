@@ -22,6 +22,7 @@
   import { unifiedDiff } from './diff-view/unified-diff';
   import type { Chain, ComparisonOptions, NetDiff } from './engine';
   import { readSources, type FolderListing } from './folder-import/folder-reading';
+  import FolderDrop from './folder-import/FolderDrop.svelte';
   import { planImport } from './folder-import/import-plan';
   import ImportConfirmation from './folder-import/ImportConfirmation.svelte';
   import type { ImportSummary } from './folder-import/ImportSummary.svelte';
@@ -400,6 +401,10 @@
   >
 {/snippet}
 
+<!-- Un dossier lâché sur la page s'importe comme par le bouton ; tout autre objet lâché hors d'une zone de
+     collage est refusé. -->
+<FolderDrop onFolder={importFolder} onNotice={showNotice} />
+
 <!-- Le panneau de gauche (ADR-0006) : tout ce qui gère les sources, de haut en bas. Le diff net garde la
      hauteur de la fenêtre, dans la colonne de droite. Replié, le panneau reste dans la page, caché : il se
      rouvre tel qu'il était. -->
@@ -456,6 +461,7 @@
         allAlerts={alerts.all}
         notes={alerts.zoneNotes}
         allNotes={alerts.notes}
+        emptySession={!pasted}
       />
     {/key}
   </section>
