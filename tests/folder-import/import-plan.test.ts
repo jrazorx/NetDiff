@@ -110,3 +110,20 @@ describe('l’ordre dans lequel le navigateur énumère les fichiers ne change r
 function paths(folder: readonly { readonly folder: string; readonly files: readonly string[] }[]): string[] {
   return folder.flatMap(({ folder: name, files }) => files.map((file) => `${name}/${file}`));
 }
+
+describe('un dossier quelconque', () => {
+  /** Un chemin de dossier un peu sale : états complets ou seuls, autres noms, fichiers à la racine, dossiers plus profonds. */
+  const anyPath = fc
+    .tuple(
+      fc.array(fc.constantFrom('PGMTST1', 'pgmtst1', 'CPYTST1', 'DOC', 'sous'), { maxLength: 3 }),
+      fc.oneof(
+        fc.tuple(fc.integer({ min: 0, max: 12 }), fc.constantFrom('avant', 'apres', 'AVANT', 'Apres'), fc.constantFrom('cbl', 'cpy', 'txt')).map(([n, side, ext]) => `${n}-${side}.${ext}`),
+        fc.constantFrom('lisez-moi.txt', 'avant.cbl', '1-avant', '1-milieu.cbl', '.cache'),
+      ),
+    )
+    .map(([folders, file]) => [...folders, file].join('/'));
+
+  propertyTest.prop([fc.array(anyPath, { maxLength: 30 })])('chaque source du plan a au moins un change set', (paths) => {
+    for (const source of planImport(paths).sources) expect(source.changeSets.length, source.name).toBeGreaterThan(0);
+  });
+});

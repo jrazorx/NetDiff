@@ -50,9 +50,10 @@ export function planImport(paths: readonly string[]): ImportPlan {
     folders.set(folder, [...(folders.get(folder) ?? []), state]);
   }
   // L'ordre alphabétique des noms en majuscules, caractère par caractère : le même sur tous les postes,
-  // quelle que soit la langue du navigateur.
+  // quelle que soit la langue du navigateur. Une source a toujours au moins un change set.
   const sources = [...folders]
     .map(([folder, states]) => ({ folder, name: folder.toUpperCase(), changeSets: pairs(states) }))
+    .filter(({ changeSets }) => changeSets.length > 0)
     .toSorted((a, b) => compare(a.name, b.name) || compare(a.folder, b.folder))
     .map(({ name, changeSets }) => ({ name, changeSets }));
   return { sources };
