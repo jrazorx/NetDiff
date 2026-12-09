@@ -33,7 +33,7 @@ function folder(): SourceFolder {
 test('un dossier de 10 sources de 30 000 lignes s’importe sans figer la page : la première se lit pendant que les autres se calculent', {
   tag: '@perf',
 }, async ({ app, page }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(180_000);
   const sources = folder();
   await app.open();
   await page.evaluate(watchImport);
@@ -60,9 +60,10 @@ test('un dossier de 10 sources de 30 000 lignes s’importe sans figer la page :
 });
 
 /**
- * Les budgets, fixés à la mesure sur un poste non saturé (8 cœurs, Edge et Chrome) : de 1 200 à 1 270 ms
- * jusqu'au premier diff net, de 48 à 55 ms pour le clic et de 77 à 95 ms pour la plus longue tâche, celle
- * qui remplace la session. La marge couvre la CI, plus lente, aux polices plus larges.
+ * Les budgets, fixés à la mesure sur un poste non saturé (8 cœurs, Edge et Chrome, 12 mesures) : de 1 180 à
+ * 1 210 ms jusqu'au premier diff net (2,1 s au plus, deux fois, quand la lecture ou le Worker a tardé), de 47 à
+ * 51 ms pour le clic et de 71 à 90 ms pour la plus longue tâche, celle qui remplace la session. La marge couvre
+ * la CI, plus lente, aux polices plus larges.
  */
 const DISPLAY_BUDGET = 3000;
 const CLICK_BUDGET = 300;
@@ -147,8 +148,10 @@ async function measureImport() {
   watch.stop();
 
   // La construction d'un diff net affiché et la peinture qui la suit sont mesurées à part (display, et
-  // performance.spec.ts) : les autres tâches longues sont celles de l'import et des autres calculs.
-  const tasks = watch.tasks.map(({ start: at, duration }) => ({ at, end: at + duration, duration }));
+  // performance.spec.ts) : les autres tâches longues sont celles de l'import et des autres calculs. D'une tâche
+  // commencée avant le choix du dossier, celle où le navigateur prépare la liste de ses fichiers, ne compte que
+  // ce qui suit ce choix.
+  const tasks = watch.tasks.map(({ start: at, duration }) => ({ at, end: at + duration, duration: at + duration - Math.max(at, start) }));
   const builds = tasks.filter(({ at, end }) => watch.builds.some((instant) => at <= instant && instant <= end));
   const frames = tasks.filter(({ at }) => builds.some(({ end }) => at >= end && at - end < 5));
   const others = tasks.filter((task) => !builds.includes(task) && !frames.includes(task));

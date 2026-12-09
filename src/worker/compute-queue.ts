@@ -26,7 +26,10 @@ export function createComputeQueue(limit: number): ComputeQueue {
   const waiting: Turn[] = [];
   const running = new Set<Turn>();
 
-  /** Le prochain calcul à lancer : celui de la source affichée, sinon le plus ancien, s'il a une place. */
+  /**
+   * Le prochain calcul à lancer : celui de la source affichée ; sinon, quand elle ne calcule pas, le plus ancien,
+   * s'il reste une place.
+   */
   const nextTurn = (): Turn | undefined =>
     waiting.find((turn) => turn.displayed()) ??
     ([...running].some((turn) => turn.displayed()) || running.size >= limit ? undefined : waiting[0]);
