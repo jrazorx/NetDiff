@@ -85,8 +85,12 @@
   /** Ce que la ligne d'état dit de la mise en évidence : « WS-CPT : 12 occurrences, dont 3 repliées ». */
   let highlightText = $state('');
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
-  /** Le refus d'un dossier sans source décrit la disposition attendue : il reste le temps de se lire. */
+  /**
+   * Le refus d'un dossier sans source décrit la disposition attendue, l'échec de la lecture d'un dossier ce
+   * qu'il faut vérifier : ils restent le temps de se lire.
+   */
   const REFUSAL_DURATION = 9000;
+  const UNREADABLE_FOLDER = "Le dossier n'a pas pu être lu : rien n'est importé. Vérifie qu'il est toujours accessible, puis réessaie.";
   let view: DiffView | undefined;
   let columns = $state<HTMLElement>();
   // Les réglages d'affichage : les guides d'indentation et le thème, sombre par défaut comme RDz. À
@@ -295,12 +299,16 @@
   }
 
   /**
-   * Importe un dossier de sources (ADR-0007) : le plan d'après les seuls chemins ; si du texte est déjà
-   * collé, la confirmation, avant toute lecture ; puis la lecture de tous ses fichiers, et seulement alors la
-   * session remplacée. Les calculs et les sélections de l'ancienne session sont abandonnés : un résultat
-   * tardif ne retrouve aucune de ses sources.
+   * Importe un dossier de sources (ADR-0007), choisi ou déposé (dont le parcours peut être encore en cours) :
+   * le plan d'après les seuls chemins ; si du texte est déjà collé, la confirmation, avant toute lecture ; puis
+   * la lecture de tous ses fichiers, et seulement alors la session remplacée. Les calculs et les sélections de
+   * l'ancienne session sont abandonnés : un résultat tardif ne retrouve aucune de ses sources. Un dossier que
+   * le navigateur ne parvient pas à lire ne change rien à la session.
    */
-  async function importFolder(folder: FolderListing) {
+  async function importFolder(listing: FolderListing | Promise<FolderListing>) {
+    // Un dossier que le navigateur ne parvient pas à parcourir, ou à lire : rien ne change.
+    const folder = await Promise.resolve(listing).catch(() => null);
+    if (!folder) return showNotice(UNREADABLE_FOLDER, REFUSAL_DURATION);
     if (importing) return showNotice("Un seul import à la fois : ce dossier n'est pas importé.");
     const plan = planImport(folder.paths, folder.emptyFolders);
     // Un dossier sans source, celui qui contient le dossier des sources par exemple : refusé, sans
@@ -310,7 +318,9 @@
     try {
       if (pasted && !(await confirmReplacement(plan.sources.length))) return;
       importing = 'reading';
-      const { sources, unreadable } = await readSources(plan, folder);
+      const read = await readSources(plan, folder).catch(() => null);
+      if (!read) return showNotice(UNREADABLE_FOLDER, REFUSAL_DURATION);
+      const { sources, unreadable } = read;
       const before = { session, computed, selections };
       session = importSources(session, sources);
       computed = new Map();

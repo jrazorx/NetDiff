@@ -329,9 +329,14 @@ export class NetDiffPage {
    * celles d'un dossier par lots de `batch` (100 dans Chrome et Edge). Comme celui du navigateur, il ne donne
    * fichiers et entrées que pendant drop, et un dossier y est aussi un fichier qu'on ne peut pas lire.
    * Comme le navigateur, il n'envoie drop que si dragover l'a accepté : `opened` dit s'il aurait ouvert ce
-   * qu'on a lâché à la place de la page (dragover laissé au navigateur, ou drop non annulé).
+   * qu'on a lâché à la place de la page (dragover laissé au navigateur, ou drop non annulé). `failing` fait
+   * échouer la lecture des entrées des dossiers, ou celle des fichiers, comme un partage réseau perdu.
    */
-  async dragFromExplorer(target: Locator, dragged: Dragged, { batch = 100 }: { readonly batch?: number } = {}): Promise<{ opened: boolean }> {
+  async dragFromExplorer(
+    target: Locator,
+    dragged: Dragged,
+    { batch = 100, failing }: { readonly batch?: number; readonly failing?: 'entries' | 'files' } = {},
+  ): Promise<{ opened: boolean }> {
     type Content = string | number[];
     type Node = { readonly name: string; readonly content?: Content; readonly children?: readonly Node[] };
     const tree = (folder: SourceFolder): Node[] => {
@@ -355,10 +360,11 @@ export class NetDiffPage {
       ...Object.entries(dragged.folders ?? {}).map(([name, folder]) => ({ name, children: tree(folder) })),
     ];
     return target.evaluate(
-      (element, { nodes, batch }) => {
+      (element, { nodes, batch, failing }) => {
         // Le navigateur ne donne fichiers et entrées que pendant drop : ni pendant dragover, ni après.
         let readable = false;
         const later = (callback: () => void) => setTimeout(callback);
+        const lost = () => new DOMException('Le dossier n’est plus accessible.', 'NotReadableError');
         const file = (node: Node) => new File([typeof node.content === 'string' ? node.content : new Uint8Array(node.content!)], node.name);
         const unreadable = (node: Node) => {
           const fail = () => Promise.reject(new DOMException('Un dossier ne se lit pas comme un fichier.', 'NotReadableError'));
@@ -366,7 +372,10 @@ export class NetDiffPage {
         };
         const entry = (node: Node, parent: string): object => {
           const fullPath = `${parent}/${node.name}`;
-          if (!node.children) return { name: node.name, fullPath, isFile: true, isDirectory: false, file: (done: (file: File) => void) => later(() => done(file(node))) };
+          if (!node.children) {
+            const read = (done: (file: File) => void, fail: (error: DOMException) => void) => later(() => (failing === 'files' ? fail(lost()) : done(file(node))));
+            return { name: node.name, fullPath, isFile: true, isDirectory: false, file: read };
+          }
           return {
             name: node.name,
             fullPath,
@@ -376,7 +385,8 @@ export class NetDiffPage {
               const entries = node.children!.map((child) => entry(child, fullPath));
               let next = 0;
               return {
-                readEntries: (done: (entries: object[]) => void) => {
+                readEntries: (done: (entries: object[]) => void, fail: (error: DOMException) => void) => {
+                  if (failing === 'entries') return later(() => fail(lost()));
                   const lot = entries.slice(next, next + batch);
                   next += lot.length;
                   later(() => done(lot));
@@ -418,7 +428,7 @@ export class NetDiffPage {
         readable = false;
         return { opened: !drop.defaultPrevented };
       },
-      { nodes, batch },
+      { nodes, batch, failing },
     );
   }
 
@@ -427,8 +437,12 @@ export class NetDiffPage {
    * l'Explorateur (voir `dragFromExplorer`). Quand du texte est déjà collé, `{ confirm: true }` répond
    * « Remplacer » à la confirmation, comme pour `importFolder`.
    */
-  async dropFolder(target: Locator, folder: SourceFolder, { confirm = false, batch }: { readonly confirm?: boolean; readonly batch?: number } = {}): Promise<void> {
-    const { opened } = await this.dragFromExplorer(target, { folders: { revue: folder } }, { batch });
+  async dropFolder(
+    target: Locator,
+    folder: SourceFolder,
+    { confirm = false, batch, failing }: { readonly confirm?: boolean; readonly batch?: number; readonly failing?: 'entries' | 'files' } = {},
+  ): Promise<void> {
+    const { opened } = await this.dragFromExplorer(target, { folders: { revue: folder } }, { batch, failing });
     expect(opened, 'le navigateur n’ouvre pas le dossier à la place de la page').toBe(false);
     if (confirm) await this.confirmation.getByRole('button', { name: 'Remplacer', exact: true }).click();
   }
@@ -458,6 +472,19 @@ export class NetDiffPage {
       count: () => this.page.evaluate(() => (window as unknown as Held).__heldReading.count),
       release: () => this.page.evaluate(() => (window as unknown as Held).__heldReading.release()),
     };
+  }
+
+  /**
+   * Fait échouer, à partir de maintenant et jusqu'à `restore()`, les lectures de fichiers de la page, comme un
+   * dossier qui n'est plus accessible au moment de sa lecture.
+   */
+  async failReading(): Promise<{ readonly restore: () => Promise<void> }> {
+    await this.page.evaluate(() => {
+      const read = Blob.prototype.arrayBuffer;
+      Object.assign(window, { __restoreReading: () => (Blob.prototype.arrayBuffer = read) });
+      Blob.prototype.arrayBuffer = () => Promise.reject(new DOMException('Le dossier n’est plus accessible.', 'NotReadableError'));
+    });
+    return { restore: () => this.page.evaluate(() => void (window as unknown as { __restoreReading: () => void }).__restoreReading()) };
   }
 
   /**

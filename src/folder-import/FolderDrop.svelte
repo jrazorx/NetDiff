@@ -8,8 +8,8 @@
   import { droppedFolder, droppedFolders, type FolderListing } from './folder-reading';
 
   interface Props {
-    /** Un dossier est déposé. */
-    onFolder: (folder: FolderListing) => void;
+    /** Un dossier est déposé : son parcours commence, il peut échouer. */
+    onFolder: (folder: Promise<FolderListing>) => void;
     onNotice: (message: string) => void;
   }
 
@@ -35,7 +35,7 @@
     }
     // Des fichiers lâchés en vrac avec le dossier n'en font pas un second.
     if (folders.length > 1) onNotice(`Un seul dossier à la fois : ${folder.name} retenu.`);
-    void droppedFolder(folder).then(onFolder);
+    onFolder(droppedFolder(folder));
   }
 </script>
 

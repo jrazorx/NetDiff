@@ -83,6 +83,45 @@ test('« Import en cours… » pendant la lecture ; un second import lancé pend
   await expect(app.status).toHaveText('');
 });
 
+/** L'avis d'un dossier que le navigateur n'a pas pu lire. */
+const UNREADABLE = "Le dossier n'a pas pu être lu : rien n'est importé. Vérifie qu'il est toujours accessible, puis réessaie.";
+
+/** Les façons dont la lecture d'un dossier peut échouer, une fois l'import lancé. */
+const READ_FAILURES: readonly { readonly failure: string; readonly start: (app: NetDiffPage) => Promise<void> }[] = [
+  {
+    failure: 'choisi par le bouton, ses fichiers ne se lisent plus',
+    start: async (app) => {
+      const reading = await app.failReading();
+      await app.importFolder(FOLDER, { confirm: true });
+      await expect(app.status).toHaveText(UNREADABLE);
+      await reading.restore();
+    },
+  },
+  { failure: 'déposé, ses entrées ne se lisent pas', start: (app) => app.dropFolder(app.diff, FOLDER, { failing: 'entries' }) },
+  { failure: 'déposé, ses fichiers ne se lisent plus', start: (app) => app.dropFolder(app.diff, FOLDER, { confirm: true, failing: 'files' }) },
+];
+
+for (const { failure, start } of READ_FAILURES) {
+  test(`un dossier que le navigateur ne lit pas (${failure}) n’est pas importé : la session reste telle quelle, un avis le dit, et l’import suivant se fait`, async ({
+    app,
+  }) => {
+    await app.open();
+    await app.pasteChangeSet(program('PGMVIEUX'), program('PGMVIEUX', ADD_2));
+
+    await start(app);
+
+    await expect(app.status).toHaveText(UNREADABLE);
+    await expect(app.sources.getByRole('listitem')).toHaveCount(1);
+    await expect(app.sourceRow('PGMVIEUX')).toHaveAccessibleName('PGMVIEUX, +1 −1, 0 chevauchement');
+    await expect(app.line('ADD 2 TO WS-CPT')).toBeVisible();
+    await expect(app.summary).toHaveCount(0);
+    // L'import n'est plus en cours : le suivant n'est pas refusé.
+    await app.importFolder(FOLDER, { confirm: true });
+    await expect(app.sources.getByRole('listitem')).toHaveCount(2);
+    await expect(app.summary).toContainText('2 sources et 3 change sets importés.');
+  });
+}
+
 test('le résumé donne le nombre de sources et de change sets importés ; il reste affiché quand on choisit une source, une étape ou un toggle, et sa ✕ le ferme', async ({
   app,
   page,
