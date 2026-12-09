@@ -285,3 +285,48 @@ for (const theme of ['dark', 'light'] as const) {
     expect(failures).toEqual([]);
   });
 }
+
+test('l’alerte avant la fermeture de l’onglet joue après un import', async ({ app, page }) => {
+  await app.open();
+  await app.importFolder(FOLDER);
+  await expect(app.sourceRow('CPYTST1')).toHaveAccessibleName('CPYTST1, +1 −0, 0 chevauchement');
+
+  const dialog = page.waitForEvent('dialog');
+  await page.close({ runBeforeUnload: true });
+
+  const alert = await dialog;
+  expect(alert.type()).toBe('beforeunload');
+  await alert.accept();
+  await expect.poll(() => page.isClosed()).toBe(true);
+});
+
+test('au-delà de 100 Mo importés, l’alerte de volume se pose sur le texte qui les dépasse, sans parler de collage ni bloquer l’import', async ({ app }) => {
+  // Deux sources de 60 Mo chacune, dont l'Après est l'Avant : 1 935 483 lignes de 31 caractères, fin de ligne
+  // comprise, après PROCEDURE DIVISION. Un texte identique au précédent ne compte qu'une fois.
+  test.slow();
+  const big = (name: string) =>
+    text([
+      '       IDENTIFICATION DIVISION.',
+      `       PROGRAM-ID. ${name}.`,
+      '       PROCEDURE DIVISION.',
+      ...Array<string>(1_935_483).fill('           MOVE ZERO TO WS-CPT'),
+    ]);
+  const volume = 'Volume total au-delà de 100 Mo (120 Mo avec ce texte) : le calcul peut ralentir.';
+  await app.open();
+
+  await app.importFolder({
+    'CPYTST1/1-avant.cpy': COPY,
+    'CPYTST1/2-apres.cpy': COPY_WITH_DATE,
+    'PGMVOL1/1-avant.cbl': big('PGMVOL1'),
+    'PGMVOL1/2-apres.cbl': big('PGMVOL1'),
+    'PGMVOL2/1-avant.cbl': big('PGMVOL2'),
+    'PGMVOL2/2-apres.cbl': big('PGMVOL2'),
+  });
+
+  // L'import n'est pas bloqué : la première source s'affiche, avec son diff net.
+  await expect(app.sourceRow('CPYTST1')).toHaveAttribute('aria-current', 'true');
+  await expect(app.line('05 CPYTST1-DATE PIC X(8).')).toBeVisible();
+  // L'alerte est dans l'infobulle de la ligne de la source, avec ses autres alertes.
+  await expect.poll(() => app.sourceRow('PGMVOL2').getAttribute('title')).toContain(volume);
+  await expect(app.sourceRow('PGMVOL1')).not.toHaveAttribute('title', /Volume/);
+});
