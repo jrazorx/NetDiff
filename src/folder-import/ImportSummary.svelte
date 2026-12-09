@@ -29,8 +29,8 @@
   import { count } from '../diff-view/texts';
 
   /** Un sous-dossier écarté, et pourquoi : « pgmtst1 (même nom que PGMTST1) ». */
-  function discarded(folder: DiscardedFolder): string {
-    return `${folder.folder} (${folder.reason === 'no-state' ? 'sans état' : `même nom que ${folder.source}`})`;
+  function discarded(discard: DiscardedFolder): string {
+    return `${discard.folder} (${discard.reason === 'no-state' ? 'sans état' : `même nom que ${discard.source}`})`;
   }
 
   interface Props {
