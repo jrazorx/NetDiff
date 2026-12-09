@@ -371,6 +371,8 @@
         {naming}
         alerts={alerts.zones}
         allAlerts={alerts.all}
+        notes={alerts.zoneNotes}
+        allNotes={alerts.notes}
       />
     {/key}
   </section>

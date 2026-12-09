@@ -53,12 +53,13 @@ test('10 change sets sur 50 000 lignes : le diff net se calcule en moins de 2 s 
     for (let k = 0; k < states.length; k += 2) chain.changeSets.push({ before: text(states[k]!), after: text(states[k + 1]!) });
 
     const onMessage = self.onmessage as (event: { data: unknown }) => void;
-    // La demande telle que la page l'envoie : chaque texte de la chaîne, Avant 1, Après 1, Avant 2…
+    // La demande telle que la page l'envoie : chaque texte de la chaîne, Avant 1, Après 1, Avant 2…, et son origine.
     const texts = chain.changeSets.flatMap(({ before, after }) => [before, after]);
+    const origins = texts.map(() => 'pasted');
     const options = { ignoreWhitespace: false, ignoreCase: false };
     const start = performance.now();
     // Un identifiant qu'aucune demande de la page ne porte : la page ignore la réponse.
-    onMessage({ data: { kind: 'net-diff', id: -1, states: texts, options } });
+    onMessage({ data: { kind: 'net-diff', id: -1, states: texts, origins, options } });
     return { ms: performance.now() - start, changeSets: chain.changeSets.length };
   });
 

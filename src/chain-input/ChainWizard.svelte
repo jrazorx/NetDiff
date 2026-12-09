@@ -30,9 +30,12 @@
     alerts: readonly (readonly ShownAlert[])[];
     /** Toutes les alertes de la source, une fois chacune : la liste de l'étape « Diff net ». */
     allAlerts: readonly ShownAlert[];
+    /** Les notes de chaque zone, et toutes celles de la source : à lire sans point orange. */
+    notes: readonly (readonly string[])[];
+    allNotes: readonly string[];
   }
 
-  let { source = $bindable(), gaps, chain, computing, naming, alerts, allAlerts }: Props = $props();
+  let { source = $bindable(), gaps, chain, computing, naming, alerts, allAlerts, notes, allNotes }: Props = $props();
   /** Les alertes de chaque état de la frise, en un texte : un point orange, et ce texte au survol. */
   const stateAlerts = $derived(alerts.map((shown) => (shown.length > 0 ? shown.map(({ message }) => message).join('\n') : undefined)));
   /** L'écart tiers dont le diff est ouvert, avec la chaîne de son calcul : un calcul suivant n'y change rien. */
@@ -103,6 +106,7 @@
       zone={source.step}
       {naming}
       alerts={alerts[source.step] ?? []}
+      notes={notes[source.step] ?? []}
       onNotice={showNotice}
       onFix={fix}
       onClear={(zone) => change(`${zoneTitle(zone)} : zone vidée.`, clear(source, zone))}
@@ -116,6 +120,9 @@
       <AlertLine {alert} onFix={fix} />
     {:else}
       <p class="none">Aucune alerte sur la chaîne de cette source.</p>
+    {/each}
+    {#each allNotes as note (note)}
+      <p class="note">{note}</p>
     {/each}
   </div>
 {/if}
@@ -143,7 +150,8 @@
     padding: 4px 0 0;
   }
 
-  .none {
+  .none,
+  .note {
     margin: 0.5rem 0 0;
     color: var(--muted);
   }

@@ -28,12 +28,17 @@ export function sourceNaming(source: SourceInput, computation: Computation | nul
   const detected = zones.find((name) => typeof name === 'string') ?? null;
   const typed = source.name === null ? null : source.name.trim().toUpperCase();
   const name = typed ?? detected ?? '';
-  const warnings = zones.map((zoneName) =>
-    zoneName && name && !sameName(zoneName, name)
-      ? `Ce texte porte le nom ${zoneName}, pas ${name} : est-il collé dans la bonne source ?`
-      : undefined,
-  );
+  const warnings = zones.map((zoneName, zone) => (zoneName && name && !sameName(zoneName, name) ? misnamed(source, zone, zoneName, name) : undefined));
   return { name, state: stateOf(source, name, typed !== null, zones), zones, warnings };
+}
+
+/**
+ * L'avertissement d'un texte qui porte un autre nom que la source : collé dans la mauvaise source, ou, importé,
+ * rangé dans le mauvais dossier, celui de la source.
+ */
+function misnamed(source: SourceInput, zone: number, zoneName: string, name: string): string {
+  const where = textOf(source, zone)?.origin.kind === 'imported' ? 'rangé dans le bon dossier' : 'collé dans la bonne source';
+  return `Ce texte porte le nom ${zoneName}, pas ${name} : est-il ${where} ?`;
 }
 
 /** Le nom détecté du texte d'une zone, s'il a été calculé sur ce texte-là. */
