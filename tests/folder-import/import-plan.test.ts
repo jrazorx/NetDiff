@@ -25,8 +25,9 @@ const folderOfCompleteChains = fc
     }),
   );
 
-/** Un état du plan, en clair : le nom de son fichier, ou « vide ». */
+/** Un état du plan, en clair : le nom de son fichier, « vide », ou son numéro suivi de « manquant ». */
 function shown(state: PlannedState): string {
+  if (state.kind === 'missing') return `${state.number} manquant`;
   return state.kind === 'empty' ? 'vide' : state.name;
 }
 
@@ -105,6 +106,100 @@ describe('un état seul : une source créée ou supprimée par le Work Item', ()
 
     expect(chains(plan)).toEqual({ PGMTST1: ['1-avant.cbl → 2-apres.cbl', '3-avant.cbl → 4-apres.cbl'] });
   });
+});
+
+describe('un trou dans la numérotation : un état manquant', () => {
+  test('un trou au milieu de la chaîne, après un Après : l’état manquant est un Avant, et la note le nomme', () => {
+    const plan = planImport(['PGMTST1/1-avant.cbl', 'PGMTST1/2-apres.cbl', 'PGMTST1/4-apres.cbl']);
+
+    expect(chains(plan)).toEqual({ PGMTST1: ['1-avant.cbl → 2-apres.cbl', '3 manquant → 4-apres.cbl'] });
+    expect(plan.missing).toEqual([{ source: 'PGMTST1', number: 3 }]);
+  });
+
+  test('un trou au milieu de la chaîne, après un Avant : l’état manquant est un Après, et l’Avant qui le précède n’est pas lu comme une suppression', () => {
+    const plan = planImport(['PGMTST1/1-avant.cbl', 'PGMTST1/3-avant.cbl', 'PGMTST1/4-apres.cbl']);
+
+    expect(chains(plan)).toEqual({ PGMTST1: ['1-avant.cbl → 2 manquant', '3-avant.cbl → 4-apres.cbl'] });
+    expect(plan.missing).toEqual([{ source: 'PGMTST1', number: 2 }]);
+  });
+
+  test('un trou avant le premier fichier : la numérotation commence à 1, et l’état manquant 1 est un Avant', () => {
+    const plan = planImport(['PGMTST1/2-apres.cbl', 'PGMTST1/3-avant.cbl', 'PGMTST1/4-apres.cbl']);
+
+    expect(chains(plan)).toEqual({ PGMTST1: ['1 manquant → 2-apres.cbl', '3-avant.cbl → 4-apres.cbl'] });
+    expect(plan.missing).toEqual([{ source: 'PGMTST1', number: 1 }]);
+  });
+
+  test('un trou de deux numéros de suite : un Avant et un Après manquants, qui forment un change set', () => {
+    const plan = planImport(['PGMTST1/1-avant.cbl', 'PGMTST1/2-apres.cbl', 'PGMTST1/5-avant.cbl', 'PGMTST1/6-apres.cbl']);
+
+    expect(chains(plan)).toEqual({ PGMTST1: ['1-avant.cbl → 2-apres.cbl', '3 manquant → 4 manquant', '5-avant.cbl → 6-apres.cbl'] });
+    expect(plan.missing).toEqual([
+      { source: 'PGMTST1', number: 3 },
+      { source: 'PGMTST1', number: 4 },
+    ]);
+  });
+
+  test('un trou de deux numéros avant le premier fichier : le change set 1 manque tout entier', () => {
+    const plan = planImport(['CPYTST1/3-avant.cpy', 'CPYTST1/4-apres.cpy']);
+
+    expect(chains(plan)).toEqual({ CPYTST1: ['1 manquant → 2 manquant', '3-avant.cpy → 4-apres.cpy'] });
+  });
+
+  test('un trou après un Après seul, en tête de chaîne : l’état manquant est un Avant', () => {
+    const plan = planImport(['CPYTST1/1-apres.cpy', 'CPYTST1/3-apres.cpy']);
+
+    expect(chains(plan)).toEqual({ CPYTST1: ['vide → 1-apres.cpy', '2 manquant → 3-apres.cpy'] });
+  });
+
+  test('la note nomme les états manquants source après source, dans l’ordre du plan, et chacun dans l’ordre de ses numéros', () => {
+    const plan = planImport(['PGMTST2/6-apres.cbl', 'PGMTST2/3-avant.cbl', 'PGMTST1/1-avant.cbl', 'PGMTST1/2-apres.cbl', 'CPYTST1/2-apres.cpy']);
+
+    expect(plan.missing).toEqual([
+      { source: 'CPYTST1', number: 1 },
+      { source: 'PGMTST2', number: 1 },
+      { source: 'PGMTST2', number: 2 },
+      { source: 'PGMTST2', number: 4 },
+      { source: 'PGMTST2', number: 5 },
+    ]);
+  });
+
+  test('un dossier sans trou n’a aucun état manquant', () => {
+    expect(planImport(['PGMTST1/1-avant.cbl', 'PGMTST1/2-apres.cbl', 'CPYTST1/1-apres.cpy']).missing).toEqual([]);
+  });
+
+  test('cas exotique : un état manquant suivi d’un état du même côté reste seul, et se lit comme un fichier seul', () => {
+    // Le numéro 1 manque, et le premier fichier est un Avant : l'Avant 1 prêté n'a pas d'Après 2. Comme un
+    // fichier 1-avant.cbl seul, il forme un change set à Après vide ; le relecteur le complète ou le corrige.
+    const plan = planImport(['PGMTST1/2-avant.cbl', 'PGMTST1/3-apres.cbl']);
+
+    expect(chains(plan)).toEqual({ PGMTST1: ['1 manquant → vide', '2-avant.cbl → 3-apres.cbl'] });
+    expect(plan.missing).toEqual([{ source: 'PGMTST1', number: 1 }]);
+  });
+
+  /** Le chemin d'un état d'un dossier troué : numéros de 1 à 9, dans l'un de deux sous-dossiers, numéros en double possibles. */
+  const stateWithHoles = fc
+    .tuple(fc.constantFrom('PGMTST1', 'CPYTST1'), fc.integer({ min: 1, max: 9 }), fc.constantFrom('avant', 'apres'))
+    .map(([folder, n, side]) => `${folder}/${n}-${side}.cbl`);
+
+  propertyTest.prop([fc.array(stateWithHoles, { minLength: 1, maxLength: 12 })])(
+    'chaque numéro, de 1 au plus grand du sous-dossier, est à sa place dans la chaîne : un fichier, ou un état manquant que la note nomme',
+    (paths) => {
+      const plan = planImport(paths);
+
+      for (const { name, changeSets } of plan.sources) {
+        const files = paths.filter((path) => path.startsWith(`${name}/`)).map((path) => Number(/\/(\d+)-/.exec(path)![1]));
+        const absent = Array.from({ length: Math.max(...files) }, (_, index) => index + 1).filter((n) => !files.includes(n));
+        const states = changeSets.flatMap(({ before, after }) => [before, after]).filter((state) => state.kind !== 'empty');
+        const numbers = states.map((state) => (state.kind === 'missing' ? state.number : Number(/^(\d+)-/.exec(state.name)![1])));
+
+        expect(numbers, 'dans l’ordre des numéros').toEqual(numbers.toSorted((a, b) => a - b));
+        expect(numbers.toSorted((a, b) => a - b), 'chaque fichier une fois, chaque numéro absent une fois').toEqual([...files, ...absent].toSorted((a, b) => a - b));
+        expect(states.flatMap((state) => (state.kind === 'missing' ? [state.number] : [])), 'les états manquants').toEqual(absent);
+        expect(plan.missing.filter(({ source }) => source === name).map(({ number }) => number), 'la note').toEqual(absent);
+      }
+    },
+  );
 });
 
 describe('chaque sous-dossier est une source', () => {

@@ -317,7 +317,7 @@
       removal = null;
       const changeSets = plan.sources.reduce((total, { changeSets }) => total + changeSets.length, 0);
       lastImport = {
-        summary: { sources: plan.sources.length, changeSets, ignored: plan.ignored, discarded: plan.discarded, unreadable },
+        summary: { sources: plan.sources.length, changeSets, missing: plan.missing, unreadable, ignored: plan.ignored, discarded: plan.discarded },
         before,
       };
     } finally {
