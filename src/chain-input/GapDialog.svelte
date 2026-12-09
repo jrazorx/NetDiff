@@ -52,6 +52,7 @@
       differences: gap.differences,
       thirdPartyGaps: [],
       alerts: [],
+      notes: [],
       incomplete: null,
       tokens: { reconstructedBase: lines.tokens.base, after: lines.tokens.after },
       // Les lignes d'un écart tiers ne sont pas appariées : une modification y est montrée entière.

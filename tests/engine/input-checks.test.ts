@@ -9,10 +9,22 @@ import { computeNetDiff, type Alert } from '../../src/engine/index.ts';
 import { PGM0_LINES, text } from '../cobol/pgm0.ts';
 import { IN_ORDER, INVERTED_PAIR, OUT_OF_ORDER, S1, S2, S3 } from '../cobol/input-errors.ts';
 import { editProgram, seededRandom, syntheticProgram } from '../cobol/synthetic.ts';
-import { chainOf, replaced, zoneB } from './chain-notation.ts';
+import { chainOf, imported, replaced, withOrigin, zoneB } from './chain-notation.ts';
 
 /** PGM0 dont `ADD 1 TO WS-CPT` devient `ADD 2 TO WS-CPT`. */
 const ADD_2 = replaced(PGM0_LINES, 17, zoneB('ADD 2 TO WS-CPT'));
+
+/** Un autre programme fictif, qui ne partage avec PGM0 que PROCEDURE DIVISION, GOBACK et un point. */
+const OTHER = [
+  '       PROCEDURE DIVISION.',
+  '       0000-AUTRE.',
+  '           OPEN INPUT F-ENTREE',
+  '           READ F-ENTREE',
+  '           CALL "SOUSPGM" USING WS-ZONE',
+  '           CLOSE F-ENTREE',
+  '           GOBACK',
+  '           .',
+];
 
 /** Les alertes de saisie d'un diff net, sans l'alerte de code déplacé. */
 function inputAlerts(alerts: readonly Alert[]): Alert[] {
@@ -202,18 +214,6 @@ describe('change sets dans le désordre', () => {
 });
 
 describe('un Avant qui ressemble trop peu à l’Après précédent', () => {
-  /** Un autre programme fictif, qui ne partage avec PGM0 que PROCEDURE DIVISION, GOBACK et un point. */
-  const OTHER = [
-    '       PROCEDURE DIVISION.',
-    '       0000-AUTRE.',
-    '           OPEN INPUT F-ENTREE',
-    '           READ F-ENTREE',
-    '           CALL "SOUSPGM" USING WS-ZONE',
-    '           CLOSE F-ENTREE',
-    '           GOBACK',
-    '           .',
-  ];
-
   test('L3 : un Avant 2 collé depuis un autre programme, avec une alerte sur l’Avant 2', () => {
     const result = computeNetDiff(chainOf(PGM0_LINES, ADD_2, OTHER, OTHER.with(6, zoneB('STOP RUN'))));
 
@@ -361,4 +361,143 @@ describe('texte au-delà de la colonne 72', () => {
     ]);
     expect(result.alerts[0]!.message).toBe('Avant 1 : 2 lignes ont du texte au-delà de la colonne 72, ignoré par la comparaison (ligne 4, …).');
   });
+});
+
+describe('selon l’origine des états : une chaîne importée d’un dossier (ADR-0007)', () => {
+  test('« Avant et Après inversés ? » n’est pas émise quand les deux états du change set sont importés : leurs noms disent lequel est l’Avant', () => {
+    const result = computeNetDiff(imported(chainOf(...INVERTED_PAIR)));
+
+    expect(inputAlerts(result.alerts)).toEqual([]);
+  });
+
+  test('un change set importé dont le relecteur a remplacé un état par collage garde l’alerte d’une paire inversée', () => {
+    const pasted = computeNetDiff(chainOf(...INVERTED_PAIR));
+
+    const result = computeNetDiff(withOrigin(imported(chainOf(...INVERTED_PAIR)), { changeSet: 2, side: 'before' }, 'pasted'));
+
+    expect(inputAlerts(result.alerts)).toEqual(inputAlerts(pasted.alerts));
+    expect(result.alerts).toEqual([expect.objectContaining({ kind: 'inverted-pair', changeSet: 2 })]);
+  });
+
+  test('« ressemble trop peu » dit qu’un change set manque peut-être, quand l’Avant qu’elle juge est importé', () => {
+    const chain = chainOf(PGM0_LINES, ADD_2, OTHER, OTHER.with(6, zoneB('STOP RUN')));
+
+    const result = computeNetDiff(withOrigin(chain, { changeSet: 2, side: 'before' }, 'imported'));
+
+    expect(inputAlerts(result.alerts)).toEqual([
+      {
+        kind: 'low-resemblance',
+        changeSet: 2,
+        resemblance: 6 / 31,
+        states: [{ changeSet: 2, side: 'before' }],
+        message: "L'Avant 2 ressemble trop peu à l'Après 1 (19 % de lignes en commun) : un change set manque peut-être.",
+      },
+    ]);
+  });
+
+  test('« ressemble trop peu » garde son texte d’un texte collé quand l’Avant qu’elle juge est collé, même après un Après importé', () => {
+    const chain = imported(chainOf(PGM0_LINES, ADD_2, OTHER, OTHER.with(6, zoneB('STOP RUN'))));
+
+    const result = computeNetDiff(withOrigin(chain, { changeSet: 2, side: 'before' }, 'pasted'));
+
+    expect(inputAlerts(result.alerts).map((alert) => alert.message)).toEqual([
+      "L'Avant 2 ressemble trop peu à l'Après 1 (19 % de lignes en commun) : collé dans la mauvaise source, ou un change set oublié ?",
+    ]);
+  });
+
+  test('un change set importé aux états identiques reste dans la chaîne, avec la note « Avant et Après identiques » à la place de l’alerte', () => {
+    const result = computeNetDiff(imported(chainOf(PGM0_LINES, ADD_2, ADD_2, ADD_2)));
+
+    expect(inputAlerts(result.alerts)).toEqual([]);
+    expect(result.notes).toEqual([
+      {
+        kind: 'identical-change-set',
+        changeSet: 2,
+        states: [
+          { changeSet: 2, side: 'before' },
+          { changeSet: 2, side: 'after' },
+        ],
+        message: 'Change set 2 : Avant et Après identiques.',
+      },
+    ]);
+    // Gardé dans la chaîne : son écart tiers est connu, et il ne change rien au diff net.
+    expect(result.thirdPartyGaps).toEqual([expect.objectContaining({ afterChangeSet: 1, connected: true })]);
+    expect(result.differences).toEqual(computeNetDiff(chainOf(PGM0_LINES, ADD_2)).differences);
+  });
+
+  test('une source créée vide, importée d’un Après seul de 0 octet, n’a ni alerte ni note : son Avant 1 vide est voulu', () => {
+    const result = computeNetDiff(withOrigin(imported(chainOf([], [])), { changeSet: 1, side: 'before' }, 'empty'));
+
+    expect(inputAlerts(result.alerts)).toEqual([]);
+    expect(result.notes).toEqual([]);
+  });
+
+  test('le même change set collé garde son alerte « collé deux fois ? », sans note ; un seul de ses états collé aussi', () => {
+    const pasted = computeNetDiff(chainOf(PGM0_LINES, ADD_2, ADD_2, ADD_2));
+    const replaced = computeNetDiff(withOrigin(imported(chainOf(PGM0_LINES, ADD_2, ADD_2, ADD_2)), { changeSet: 2, side: 'after' }, 'pasted'));
+
+    for (const result of [pasted, replaced]) {
+      expect(inputAlerts(result.alerts).map((alert) => alert.message)).toEqual([
+        'Change set 2 vide : son Avant et son Après sont identiques. Le même texte a-t-il été collé deux fois ?',
+      ]);
+      expect(result.notes).toEqual([]);
+    }
+  });
+
+  describe('les alertes de contenu et celle des change sets dans le désordre restent, avec leur texte', () => {
+    const shifted = (lines: readonly string[]) => lines.map((line) => line.slice(6));
+    const cases = {
+      'change sets dans le désordre': chainOf(...OUT_OF_ORDER),
+      'tabulation et espace insécable': chainOf(PGM0_LINES, replaced(replaced(ADD_2, 9, '           MOVE ZERO	TO WS-CPT'), 21, '           DISPLAY WS-ERR')),
+      'texte au-delà de la colonne 72': chainOf(PGM0_LINES, replaced(ADD_2, 9, `${zoneB('MOVE ZERO TO WS-CPT')}${' '.repeat(42)}WS-TOTAL`)),
+      'copie décalée': chainOf(shifted(PGM0_LINES), shifted(ADD_2)),
+    };
+
+    for (const [what, chain] of Object.entries(cases)) {
+      test(what, () => {
+        const pasted = computeNetDiff(chain);
+
+        const result = computeNetDiff(imported(chain));
+
+        expect(inputAlerts(pasted.alerts)).not.toEqual([]);
+        expect(result.alerts).toEqual(pasted.alerts);
+      });
+    }
+  });
+});
+
+describe('relation métamorphique : la même chaîne importée plutôt que collée', () => {
+  const ERRORS = ['états identiques', 'Avant d’un autre programme', 'Avant et Après inversés', 'tabulation', 'copie décalée'] as const;
+  const CONTENT: readonly Alert['kind'][] = ['shifted-copy', 'beyond-column-72', 'unexpected-characters'];
+
+  // Des change sets séparés par des écarts tiers, sur un programme d'environ 120 lignes, et des erreurs de saisie au hasard.
+  test.prop([fc.integer(), fc.integer({ min: 1, max: 4 }), fc.array(fc.tuple(fc.constantFrom(...ERRORS), fc.nat()), { maxLength: 3 })])(
+    'aucun texte d’alerte ne parle de collage, « inversés » n’est jamais émise, et chaque change set vide devient une note',
+    (seed, n, errors) => {
+      const random = seededRandom(seed);
+      const states = [syntheticProgram(random, 120)];
+      while (states.length < 2 * n) states.push(editProgram(random, states.at(-1)!, 1 + Math.floor(random() * 4)));
+      for (const [error, at] of errors) {
+        const before = 2 * (at % n);
+        const after = before + 1;
+        if (error === 'états identiques') states[after] = states[before]!;
+        else if (error === 'Avant d’un autre programme') states[before] = syntheticProgram(random, 60);
+        else if (error === 'Avant et Après inversés') [states[before], states[after]] = [states[after]!, states[before]!];
+        else if (error === 'tabulation') states[before] = states[before]!.map((line, i) => (i === 3 ? `	${line.trimStart()}` : line));
+        else states[after] = states[after]!.map((line) => line.slice(6));
+      }
+      const pasted = computeNetDiff(chainOf(...states));
+
+      const result = computeNetDiff(imported(chainOf(...states)));
+
+      for (const { message } of [...result.alerts, ...result.notes]) expect(message).not.toMatch(/coll(é|age)/i);
+      expect(result.alerts.map((alert) => alert.kind)).not.toContain('inverted-pair');
+      const changeSetsOf = (alerts: readonly Alert[], kind: Alert['kind']) => alerts.flatMap((alert) => (alert.kind === kind && 'changeSet' in alert ? [alert.changeSet] : []));
+      expect(result.notes.map((note) => note.changeSet)).toEqual(changeSetsOf(pasted.alerts, 'empty-change-set'));
+      expect(changeSetsOf(result.alerts, 'empty-change-set')).toEqual([]);
+      expect(changeSetsOf(result.alerts, 'low-resemblance')).toEqual(changeSetsOf(pasted.alerts, 'low-resemblance'));
+      const content = (alerts: readonly Alert[]) => alerts.filter((alert) => CONTENT.includes(alert.kind));
+      expect(content(result.alerts)).toEqual(content(pasted.alerts));
+    },
+  );
 });
