@@ -26,14 +26,15 @@
   function drop(event: DragEvent) {
     if (event.defaultPrevented) return;
     event.preventDefault();
-    const dropped = event.dataTransfer?.files.length ?? 0;
     // Avant toute attente : le navigateur n'en donne plus rien ensuite.
-    const [folder] = droppedFolders(event.dataTransfer);
+    const folders = droppedFolders(event.dataTransfer);
+    const [folder] = folders;
     if (!folder) {
-      if (dropped > 0) onNotice("Un fichier se dépose sur une zone de collage ; sur la page, seul un dossier de sources s'importe.");
+      if ((event.dataTransfer?.files.length ?? 0) > 0) onNotice("Un fichier se dépose sur une zone de collage ; sur la page, seul un dossier de sources s'importe.");
       return;
     }
-    if (dropped > 1) onNotice(`Un seul dossier à la fois : ${folder.name} retenu.`);
+    // Des fichiers lâchés en vrac avec le dossier n'en font pas un second.
+    if (folders.length > 1) onNotice(`Un seul dossier à la fois : ${folder.name} retenu.`);
     void droppedFolder(folder).then(onFolder);
   }
 </script>

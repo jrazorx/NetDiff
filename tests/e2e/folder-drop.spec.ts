@@ -163,6 +163,25 @@ test('plusieurs dossiers lâchés à la fois : seul le premier est importé, un 
   await expect(app.sourceRow('PGMAUTRE')).toHaveCount(0);
 });
 
+test('un seul dossier lâché avec des fichiers en vrac : le dossier est importé, sans l’avis de plusieurs dossiers', async ({ app, page }) => {
+  await app.open();
+  // Tout ce que dit la ligne d'état, à chacune de ses modifications : « Calcul en cours… » cache vite un avis.
+  await app.status.evaluate((status) => {
+    const said: string[] = [];
+    Object.assign(window, { saidStatus: said });
+    new MutationObserver(() => said.push(status.textContent ?? '')).observe(status, { childList: true, characterData: true, subtree: true });
+  });
+
+  const dragged = { files: { 'fiche.txt': 'Fiche de revue fictive.' }, folders: { revue: FOLDER } };
+  expect(await app.dragFromExplorer(app.diff, dragged)).toEqual({ opened: false });
+
+  await expect(app.sources.getByRole('listitem')).toHaveCount(2);
+  await expect(app.summary).toContainText('2 sources et 3 change sets importés.');
+  const said = await page.evaluate(() => (window as unknown as { saidStatus: string[] }).saidStatus);
+  expect(said).toContain('Calcul en cours…');
+  expect(said.filter((text) => text.includes('Un seul dossier'))).toEqual([]);
+});
+
 for (const theme of ['dark', 'light'] as const) {
   test(`la première zone d’une session vide dit « ou dépose un dossier de sources », lisible en thème ${theme === 'dark' ? 'sombre' : 'clair'}`, async ({
     app,
