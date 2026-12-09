@@ -11,7 +11,10 @@ import { zoneAt, zoneOf } from './zones';
 /** D'où vient le texte d'une zone. */
 export type Origin =
   | { readonly kind: 'pasted' }
+  /** Un fichier déposé dans la zone. */
   | { readonly kind: 'file'; readonly name: string }
+  /** Un fichier d'un dossier importé (ADR-0007) : le nom de son fichier, `3-avant.cbl`. */
+  | { readonly kind: 'imported'; readonly name: string }
   /** L'Avant 1 vide d'une source créée par le Work Item. */
   | { readonly kind: 'empty' };
 
@@ -47,6 +50,42 @@ export interface SourceInput {
 
 export function newSource(id: number): SourceInput {
   return { id, name: null, changeSets: [{}], step: 0, replacing: null };
+}
+
+/** Le texte d'un état lu hors d'une zone de collage, et son origine. */
+export interface StateText {
+  readonly text: string;
+  readonly origin: Origin;
+}
+
+/** Une source d'un dossier importé, ses fichiers lus : son nom et les textes de sa chaîne. */
+export interface ImportedSource {
+  /** Le nom de la source, traité comme un nom saisi. */
+  readonly name: string;
+  /** Toujours au moins un change set. Un côté absent reste à coller. */
+  readonly changeSets: readonly { readonly before?: StateText | undefined; readonly after?: StateText | undefined }[];
+}
+
+/**
+ * La saisie d'une source importée : sa chaîne remplie d'un coup, sans relancer le calcul à chaque texte, et
+ * l'étape « Diff net ». Comme au collage, un état identique au précédent (aux fins de ligne près) n'est gardé
+ * qu'une fois en mémoire.
+ */
+export function importedSource(id: number, { name, changeSets }: ImportedSource): SourceInput {
+  let previous: ZoneText | undefined;
+  const zoneText = (state: StateText | undefined): ZoneText | undefined => {
+    if (state === undefined) return (previous = undefined);
+    const lines = lineCount(state.text);
+    const same = previous !== undefined && previous.lines === lines && sameLines(previous.text, state.text);
+    return (previous = { text: same ? previous!.text : state.text, lines, origin: state.origin });
+  };
+  return {
+    id,
+    name,
+    changeSets: changeSets.map(({ before, after }) => ({ before: zoneText(before), after: zoneText(after) })),
+    step: 'net',
+    replacing: null,
+  };
 }
 
 export function zoneCount(source: SourceInput): number {

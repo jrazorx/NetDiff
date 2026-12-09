@@ -23,21 +23,24 @@
   let { source, gaps, alerts = [], computing, onStep, onGap }: Props = $props();
 </script>
 
+<!-- Le point d'un état : son côté, et le nom de son fichier s'il vient d'un dossier importé. -->
 {#snippet state(zone: number)}
   {@const text = textOf(source, zone)}
   {@const alert = alerts[zone]}
+  {@const file = text?.origin.kind === 'imported' ? text.origin.name : undefined}
   <button
     type="button"
     class="state"
     class:filled={text !== undefined}
     class:alert={alert !== undefined}
     aria-current={source.step === zone ? 'step' : undefined}
-    aria-label="{zoneTitle(zone)}, {text === undefined ? 'à coller' : text.origin.kind === 'empty' ? 'vide' : 'collé'}"
-    title={alert ?? zoneTitle(zone)}
+    aria-label="{zoneTitle(zone)}, {text === undefined ? 'à coller' : text.origin.kind === 'empty' ? 'vide' : (file ?? 'collé')}"
+    title={alert ?? (file ? `${zoneTitle(zone)} : ${file}` : zoneTitle(zone))}
     onclick={() => onStep(zone)}
   >
     <span class="dot"></span>
     <span class="side">{sideName(zoneOf(zone).side)}</span>
+    {#if file}<span class="file">{file}</span>{/if}
   </button>
 {/snippet}
 
@@ -126,12 +129,14 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
+    min-width: 0;
   }
 
   .state {
     display: flex;
     gap: 8px;
     align-items: center;
+    max-width: 100%;
     padding: 2px 10px 2px 6px;
     background: none;
     border: 0;
@@ -178,8 +183,19 @@
   }
 
   .side {
+    flex: none;
     font-size: 12.5px;
     color: var(--muted);
+  }
+
+  /* Le nom du fichier d'un état importé, abrégé s'il est trop long : l'infobulle le donne en entier. */
+  .file {
+    min-width: 0;
+    overflow: hidden;
+    font-size: 11.5px;
+    color: var(--muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   [aria-current='step'] .dot {

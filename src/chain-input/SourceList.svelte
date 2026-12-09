@@ -1,8 +1,9 @@
 <!--
   La liste des sources de la session, en haut du panneau : une ligne par source, dans l'ordre où le relecteur
-  les a ajoutées. Chacune donne le nom de la source, le `+x −y` de son diff net, son nombre de chevauchements et
+  les a ajoutées, ou dans celui de l'import. Chacune donne le nom de la source, le `+x −y` de son diff net, son nombre de chevauchements et
   un point orange s'il reste une alerte sur sa chaîne. Un clic affiche la source ; « + Source », sous la
-  dernière ligne, en ajoute une ; la ✕ d'une ligne la retire (« Annuler » la rétablit).
+  dernière ligne, en ajoute une, et « Importer un dossier… », à côté, remplace la session par les sources
+  d'un dossier ; la ✕ d'une ligne retire sa source (« Annuler » la rétablit).
 -->
 <script lang="ts" module>
   export interface SourceItem {
@@ -21,6 +22,8 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { count } from '../diff-view/texts';
+  import FolderButton from '../folder-import/FolderButton.svelte';
+  import type { FolderListing } from '../folder-import/folder-reading';
 
   interface Props {
     items: readonly SourceItem[];
@@ -32,9 +35,11 @@
     onAdd: () => void;
     onRemove: (id: number) => void;
     onUndo: () => void;
+    /** Un dossier de sources est choisi. */
+    onImport: (folder: FolderListing) => void;
   }
 
-  let { items, current, removed, onSelect, onAdd, onRemove, onUndo }: Props = $props();
+  let { items, current, removed, onSelect, onAdd, onRemove, onUndo, onImport }: Props = $props();
 
   /** Le bouton de chaque ligne, par source, pour lui rendre le focus. */
   const rows: Record<number, HTMLButtonElement> = {};
@@ -99,7 +104,10 @@
       </li>
     {/each}
   </ul>
-  <button type="button" class="add" aria-label="Ajouter une source" title="Ajouter une source" onclick={onAdd}>+ Source</button>
+  <div class="actions">
+    <button type="button" class="add" aria-label="Ajouter une source" title="Ajouter une source" onclick={onAdd}>+ Source</button>
+    <FolderButton onFolder={onImport} />
+  </div>
   {#if removed}
     <p class="removed-notice" role="status">{removed.message} <button type="button" onclick={undo} bind:this={undoButton}>Annuler</button></p>
   {/if}
@@ -240,6 +248,13 @@
 
   .remove:hover {
     color: var(--text);
+  }
+
+  /* « + Source » et « Importer un dossier… », côte à côte sous la dernière ligne. */
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
   }
 
   .add {

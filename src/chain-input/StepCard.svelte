@@ -72,7 +72,14 @@
   function describe({ lines, origin }: ZoneText): string {
     if (origin.kind === 'empty') return 'Vide — source créée par le Work Item ✓';
     const name = naming.zones[zone] || naming.name;
-    return `${name ? `${name} — ` : ''}${count(lines)} — ${origin.kind === 'file' ? `fichier ${origin.name}` : 'collé'} ✓`;
+    return `${name ? `${name} — ` : ''}${count(lines)} — ${provenance(origin)} ✓`;
+  }
+
+  /** D'où vient le texte : « collé », « fichier PGMFACT1.cbl », « importé de 3-avant.cbl ». */
+  function provenance(origin: Origin): string {
+    if (origin.kind === 'file') return `fichier ${origin.name}`;
+    if (origin.kind === 'imported') return `importé de ${origin.name}`;
+    return 'collé';
   }
 </script>
 

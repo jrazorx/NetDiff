@@ -2,7 +2,7 @@
   import { tick, untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import ChainWizard from './chain-input/ChainWizard.svelte';
-  import { addSource, currentSource, newSession, removeSource, selectSource, updateSource, type Session } from './chain-input/session';
+  import { addSource, currentSource, importSources, newSession, removeSource, selectSource, updateSource, type Session } from './chain-input/session';
   import { sourceAlerts, volumeAlert, type SourceAlerts, type VolumeAlert } from './chain-input/source-alerts';
   import { hasText, netDiffTexts, type Computation, type SourceInput } from './chain-input/source-input';
   import { sourceNaming, type SourceNaming } from './chain-input/source-naming';
@@ -11,6 +11,8 @@
   import { describeHighlight, describeSelection, differenceCount, overlapCount } from './diff-view/texts';
   import { unifiedDiff } from './diff-view/unified-diff';
   import type { Chain, ComparisonOptions, NetDiff } from './engine';
+  import { readSources, type FolderListing } from './folder-import/folder-reading';
+  import { planImport } from './folder-import/import-plan';
   import Help from './help/Help.svelte';
   import { provideIndentGuides } from './settings/guides-context';
   import { readSettings, rememberSettings, type PageSettings } from './settings/page-settings';
@@ -225,6 +227,20 @@
     removal = null;
   }
 
+  /**
+   * Importe un dossier de sources (ADR-0007) : le plan d'après les seuls chemins, puis la lecture de tous ses
+   * fichiers, et seulement alors la session remplacée. Les calculs et les sélections de l'ancienne session
+   * sont abandonnés : un résultat tardif ne retrouve aucune de ses sources.
+   */
+  async function importFolder(folder: FolderListing) {
+    const plan = planImport(folder.paths);
+    if (plan.sources.length === 0) return;
+    const sources = await readSources(plan, folder);
+    session = importSources(session, sources);
+    computed = new Map();
+    selections = new Map();
+  }
+
   // Rien n'est conservé : prévenir avant de fermer l'onglet dès qu'un texte est collé.
   $effect(() => {
     if (!pasted) return;
@@ -340,6 +356,7 @@
     onAdd={() => (session = addSource(session))}
     onRemove={remove}
     onUndo={undo}
+    onImport={importFolder}
   />
 
   <!-- La source affichée : son nom, la frise de sa chaîne, puis la carte de l'étape en cours, ou ses alertes
