@@ -313,7 +313,7 @@
       selections = new Map();
       removal = null;
       const changeSets = plan.sources.reduce((total, { changeSets }) => total + changeSets.length, 0);
-      lastImport = { summary: { sources: plan.sources.length, changeSets, unreadable }, before };
+      lastImport = { summary: { sources: plan.sources.length, changeSets, missing: plan.missing, unreadable }, before };
     } finally {
       importing = null;
     }

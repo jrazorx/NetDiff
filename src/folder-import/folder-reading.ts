@@ -79,15 +79,22 @@ export interface FolderRead {
 /** Les sources d'un plan, tous leurs fichiers lus : la session ne reçoit rien tant qu'un seul reste à lire. */
 export async function readSources(plan: ImportPlan, folder: FolderListing): Promise<FolderRead> {
   const unreadable = new Set<string>();
-  // L'état vide d'une source créée ou supprimée n'a pas de fichier à lire.
+  // L'état vide d'une source créée ou supprimée n'a pas de fichier à lire ; un état manquant reste à coller.
   const state = async (planned: PlannedState): Promise<StateText | undefined> => {
-    if (planned.kind === 'empty') return { text: '', origin: { kind: 'empty' } };
-    const text = decode(await folder.read(planned.path));
-    if (text === null) {
-      unreadable.add(planned.path);
-      return undefined;
+    switch (planned.kind) {
+      case 'empty':
+        return { text: '', origin: { kind: 'empty' } };
+      case 'missing':
+        return undefined;
+      case 'file': {
+        const text = decode(await folder.read(planned.path));
+        if (text === null) {
+          unreadable.add(planned.path);
+          return undefined;
+        }
+        return { text, origin: { kind: 'imported', name: planned.name } };
+      }
     }
-    return { text, origin: { kind: 'imported', name: planned.name } };
   };
   const sources = await Promise.all(
     plan.sources.map(async ({ name, changeSets }) => ({

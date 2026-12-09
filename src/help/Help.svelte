@@ -62,6 +62,14 @@
     lignes de la base reconstituée comme supprimées.
   </p>
   <p>
+    Un trou dans la numérotation, au milieu de la chaîne ou avant le premier numéro, est un état manquant, car la
+    numérotation commence à 1 : il prend le côté qui suit celui de l'état précédent (un Après après un Avant, un Avant
+    après un Après, un Avant pour le numéro 1), et forme sa paire comme les autres. La source s'ouvre alors sur la note
+    de chaîne incomplète : le diff net s'arrête au dernier change set complet. Colle l'état manquant par un clic sur son
+    point « à coller », dans la frise, et le diff net se complète. Le résumé nomme chaque état manquant, par source et
+    par numéro.
+  </p>
+  <p>
     L'import remplace toute la session. Les sources se rangent par ordre alphabétique, la première s'affiche, et
     toutes sont à l'étape « Diff net ». Chaque état de la frise affiche son nom dans le dossier, par exemple
     3-avant.cbl. Un état de 0 octet est un état vide.
