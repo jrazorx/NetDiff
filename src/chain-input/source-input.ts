@@ -15,7 +15,7 @@ export type Origin =
   | { readonly kind: 'file'; readonly name: string }
   /** Un fichier d'un dossier importé (ADR-0007) : le nom de son fichier, `3-avant.cbl`. */
   | { readonly kind: 'imported'; readonly name: string }
-  /** L'Avant 1 vide d'une source créée par le Work Item. */
+  /** L'Avant 1 vide d'une source créée par le Work Item, ou l'Après vide d'une source supprimée. */
   | { readonly kind: 'empty' };
 
 /** Le texte d'une zone remplie. */

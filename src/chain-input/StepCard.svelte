@@ -72,7 +72,7 @@
    * défaut celui de la source.
    */
   function describe({ lines, origin }: ZoneText): string {
-    if (origin.kind === 'empty') return 'Vide — source créée par le Work Item ✓';
+    if (origin.kind === 'empty') return `Vide — source ${side === 'before' ? 'créée' : 'supprimée'} par le Work Item ✓`;
     const name = naming.zones[zone] || naming.name;
     return `${name ? `${name} — ` : ''}${count(lines)} — ${provenance(origin)} ✓`;
   }

@@ -46,10 +46,13 @@ export function inputChecks(states: ChainStates): InputChecks {
     if (!states.sameAsPrevious(index) || !scan) scan = scanText(text);
     alerts.push(...textAlerts(stateAt(index), scan));
   }
+  // Un texte vide à l'Avant 1 (une source créée) ou au dernier Après (une source supprimée) est un état
+  // voulu : son change set n'est pas vide par erreur, ni à noter comme identique.
+  const intended = (state: number) => (state === 0 || state === 2 * states.changeSets - 1) && states.text(state) === '';
   for (let changeSet = 1; changeSet <= states.changeSets; changeSet++) {
     const before = 2 * changeSet - 2;
     if (states.text(before) === undefined || states.text(before + 1) === undefined) continue;
-    if (!states.same(before, before + 1)) continue;
+    if (intended(before) || intended(before + 1) || !states.same(before, before + 1)) continue;
     // Importé, le même texte n'a pas été collé deux fois : le change set n'a rien changé au texte.
     if (states.imported(before, before + 1)) notes.push(identicalChangeSet(changeSet));
     else alerts.push(emptyChangeSet(changeSet));
