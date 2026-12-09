@@ -3,7 +3,8 @@
 // `<n>-apres.<ext>` sont les états de sa chaîne, rangés par leur numéro. Les autres fichiers sont ignorés et
 // comptés ; un sous-dossier sans état, ou de même nom qu'un autre à la casse près, est écarté et nommé ; un
 // dossier qui ne donne aucune source est refusé. Un module pur : il ne reçoit que les chemins relatifs des
-// fichiers, sans le nom du dossier déposé, ne lit aucun texte et ne dépend d'aucun navigateur.
+// fichiers, sans le nom du dossier déposé, et ses sous-dossiers vides, ne lit aucun texte et ne dépend
+// d'aucun navigateur.
 
 /** Un côté d'un change set du plan : le fichier de son état, un état vide, ou un état manquant. */
 export type PlannedState = PlannedFile | EmptyState | MissingState;
@@ -87,10 +88,13 @@ const STATE_NAME = /^(\d+)-(avant|apres)\.[^.]+$/i;
 /** Le refus d'un dossier sans source : par exemple celui qui contient le dossier des sources, déposé par erreur. */
 const REFUSAL = "Aucune source dans ce dossier : il n'est pas importé. NetDiff attend un sous-dossier par source, avec ses états 1-avant.ext, 2-apres.ext…";
 
-/** Le plan d'import d'un dossier, d'après les chemins relatifs de ses fichiers. */
-export function planImport(paths: readonly string[]): ImportPlan {
-  // Chaque sous-dossier direct, avec ses états : aucun s'il ne contient que des fichiers hors format.
-  const folders = new Map<string, FileState[]>();
+/**
+ * Le plan d'import d'un dossier, d'après les chemins relatifs de ses fichiers et ses sous-dossiers directs
+ * vides (`emptyFolders`), qu'aucun chemin de fichier ne montre.
+ */
+export function planImport(paths: readonly string[], emptyFolders: readonly string[] = []): ImportPlan {
+  // Chaque sous-dossier direct, avec ses états : aucun s'il ne contient que des fichiers hors format, ou rien.
+  const folders = new Map<string, FileState[]>(emptyFolders.map((folder) => [folder, []]));
   let ignored = 0;
   for (const path of paths) {
     const [folder = '', name, ...deeper] = path.split('/');

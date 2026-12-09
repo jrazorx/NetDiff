@@ -270,6 +270,14 @@ describe('un sous-dossier sans aucun état est écarté, et nommé', () => {
     expect(plan.ignored, 'leurs fichiers sont hors format').toBe(2);
   });
 
+  test('un sous-dossier vide, qui n’a aucun fichier, est écarté et nommé de même : la lecture du dossier le donne à part', () => {
+    const plan = planImport(['PGMTST1/1-avant.cbl', 'PGMTST1/2-apres.cbl'], ['Vide']);
+
+    expect(chains(plan)).toEqual({ PGMTST1: ['1-avant.cbl → 2-apres.cbl'] });
+    expect(plan.discarded).toEqual([{ folder: 'Vide', reason: 'no-state' }]);
+    expect(plan.ignored, 'il n’a aucun fichier').toBe(0);
+  });
+
   test('un dossier au format n’écarte aucun sous-dossier', () => {
     const plan = planImport(['PGMTST1/1-avant.cbl', 'PGMTST1/2-apres.cbl', 'CPYTST1/1-apres.cpy']);
 
@@ -321,8 +329,9 @@ describe('un dossier sans aucune source importable est refusé, avec la disposit
     { folder: 'le dossier d’une source, choisi à la place du dossier qui la contient', paths: ['1-avant.cbl', '2-apres.cbl'] },
     { folder: 'un dossier dont aucun sous-dossier ne contient d’état', paths: ['Doc/lisez-moi.txt', 'PGMTST1/avant.cbl'] },
     { folder: 'un dossier vide', paths: [] },
-  ])('$folder', ({ paths }) => {
-    const plan = planImport(paths);
+    { folder: 'un dossier dont les sous-dossiers sont vides', paths: [], emptyFolders: ['PGMTST1', 'Doc'] },
+  ])('$folder', ({ paths, emptyFolders }) => {
+    const plan = planImport(paths, emptyFolders);
 
     expect(plan.sources).toEqual([]);
     expect(plan.refusal).toBe(REFUSAL);

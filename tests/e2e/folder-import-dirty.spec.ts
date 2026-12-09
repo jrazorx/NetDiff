@@ -55,6 +55,23 @@ test('un dossier un peu sale s’importe quand même : le résumé compte les fi
   await expect(app.summary).toContainText('Sous-dossier écarté : Doc (sans état).');
 });
 
+test('déposé sur la page, un sous-dossier vide, sans aucun fichier, est écarté et nommé lui aussi', async ({ app }) => {
+  await app.open();
+
+  // Par le dépôt seulement : le sélecteur de dossier du navigateur ne donne que des fichiers.
+  await app.dropFolder(app.diff, {
+    'PGMTST1/1-avant.cbl': program('PGMTST1'),
+    'PGMTST1/2-apres.cbl': program('PGMTST1', ADD_2),
+    'Vide/': '',
+    'Doc/ancien/': '',
+  });
+
+  await expect(app.sources.getByRole('listitem')).toHaveCount(1);
+  await expect(app.summary).toContainText('1 source et 1 change set importés.');
+  await expect(app.summary).toContainText('Sous-dossiers écartés : Doc (sans état), Vide (sans état).');
+  await expect(app.summary).not.toContainText('ignoré');
+});
+
 test('un dossier au format ne compte aucun fichier ignoré et n’écarte aucun sous-dossier', async ({ app }) => {
   await app.open();
 

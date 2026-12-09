@@ -10,18 +10,22 @@ import type { ImportPlan, PlannedState } from './import-plan';
 export interface FolderListing {
   /** `PGMTST1/3-avant.cbl`… */
   readonly paths: readonly string[];
+  /** Ses sous-dossiers directs qui n'ont aucun fichier, même plus bas : aucun chemin ne les montre. */
+  readonly emptyFolders: readonly string[];
   /** Les octets d'un fichier de la liste. */
   read(path: string): Promise<ArrayBuffer>;
 }
 
 /**
  * Le dossier choisi dans le sélecteur de dossier du navigateur (`<input webkitdirectory>`) : le chemin de
- * chaque fichier y commence par le nom du dossier choisi, que le format ignore (ADR-0007).
+ * chaque fichier y commence par le nom du dossier choisi, que le format ignore (ADR-0007). Le sélecteur ne
+ * donne que des fichiers : un sous-dossier vide n'y paraît pas, et l'import ne peut pas le nommer. Le dépôt,
+ * lui, le voit.
  */
 export function chosenFolder(files: Iterable<File>): FolderListing {
   const byPath = new Map<string, File>();
   for (const file of files) byPath.set(file.webkitRelativePath.split('/').slice(1).join('/'), file);
-  return { paths: [...byPath.keys()], read: (path) => byPath.get(path)!.arrayBuffer() };
+  return { paths: [...byPath.keys()], emptyFolders: [], read: (path) => byPath.get(path)!.arrayBuffer() };
 }
 
 /**
@@ -37,22 +41,29 @@ export function droppedFolders(transfer: DataTransfer | null): FileSystemDirecto
 
 /**
  * Le dossier lâché sur la page, parcouru en entier : comme pour le bouton, les chemins de ses fichiers
- * partent de ses sous-dossiers, sans son propre nom.
+ * partent de ses sous-dossiers, sans son propre nom. Ses sous-dossiers directs sans aucun fichier sont
+ * donnés à part.
  */
 export async function droppedFolder(folder: FileSystemDirectoryEntry): Promise<FolderListing> {
   const byPath = new Map<string, FileSystemFileEntry>();
+  const subfolders: string[] = [];
   const visit = async (directory: FileSystemDirectoryEntry, prefix: string): Promise<void> => {
     const entries = await entriesOf(directory);
     await Promise.all(
       entries.map(async (entry) => {
-        if (entry.isDirectory) await visit(entry as FileSystemDirectoryEntry, `${prefix}${entry.name}/`);
-        else if (entry.isFile) byPath.set(`${prefix}${entry.name}`, entry as FileSystemFileEntry);
+        if (entry.isDirectory) {
+          if (prefix === '') subfolders.push(entry.name);
+          await visit(entry as FileSystemDirectoryEntry, `${prefix}${entry.name}/`);
+        } else if (entry.isFile) byPath.set(`${prefix}${entry.name}`, entry as FileSystemFileEntry);
       }),
     );
   };
   await visit(folder, '');
+  const paths = [...byPath.keys()];
+  const filled = new Set(paths.map((path) => path.split('/')[0]));
   return {
-    paths: [...byPath.keys()],
+    paths,
+    emptyFolders: subfolders.filter((name) => !filled.has(name)),
     read: async (path) => (await new Promise<File>((resolve, reject) => byPath.get(path)!.file(resolve, reject))).arrayBuffer(),
   };
 }

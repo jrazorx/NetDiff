@@ -302,7 +302,7 @@
    */
   async function importFolder(folder: FolderListing) {
     if (importing) return showNotice("Un seul import à la fois : ce dossier n'est pas importé.");
-    const plan = planImport(folder.paths);
+    const plan = planImport(folder.paths, folder.emptyFolders);
     // Un dossier sans source, celui qui contient le dossier des sources par exemple : refusé, sans
     // confirmation, et sans rien changer, ni à la session, ni au résumé du dernier import.
     if (plan.refusal !== null) return showNotice(plan.refusal, REFUSAL_DURATION);

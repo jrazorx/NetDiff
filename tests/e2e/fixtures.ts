@@ -117,7 +117,8 @@ export class Guard {
 
 /**
  * Un dossier de sources à importer, au format de NetDiff (ADR-0007) : le contenu de chaque fichier, par son
- * chemin dans le dossier, `PGMTST1/1-avant.cbl`. Un texte s'écrit en UTF-8, des octets tels quels.
+ * chemin dans le dossier, `PGMTST1/1-avant.cbl`. Un texte s'écrit en UTF-8, des octets tels quels. Un chemin
+ * qui finit par `/`, `Vide/`, est un dossier vide (son contenu, `''`, n'est pas lu).
  */
 export type SourceFolder = Readonly<Record<string, string | Uint8Array>>;
 
@@ -297,6 +298,10 @@ export class NetDiffPage {
     const root = join(temporary, 'revue');
     await mkdir(root);
     for (const [path, content] of Object.entries(folder)) {
+      if (path.endsWith('/')) {
+        await mkdir(join(root, path), { recursive: true });
+        continue;
+      }
       await mkdir(dirname(join(root, path)), { recursive: true });
       await writeFile(join(root, path), content);
     }
@@ -339,6 +344,8 @@ export class NetDiffPage {
           if (!child) level.push((child = { name, children: [] }));
           level = child.children as Node[];
         }
+        // `Vide/` : le dossier seul, sans fichier.
+        if (names.at(-1) === '') continue;
         level.push({ name: names.at(-1)!, content: typeof content === 'string' ? content : [...content] });
       }
       return root;
