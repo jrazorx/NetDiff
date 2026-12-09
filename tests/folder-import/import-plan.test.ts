@@ -4,7 +4,7 @@
 
 import { fc, test as propertyTest } from '@fast-check/vitest';
 import { describe, expect, test } from 'vitest';
-import { planImport, type ImportPlan, type PlannedState } from '../../src/folder-import/import-plan.ts';
+import { planImport, type ImportPlan, type PlannedSource, type PlannedState } from '../../src/folder-import/import-plan.ts';
 
 /** Un dossier de sources aux chaînes complètes : pour chaque source, son nom et ses fichiers, dans l'ordre de sa chaîne. */
 const folderOfCompleteChains = fc
@@ -136,6 +136,158 @@ describe('l’ordre dans lequel le navigateur énumère les fichiers ne change r
         const pairs = files.flatMap((file, index) => (index % 2 === 0 ? [`${file} → ${files[index + 1]}`] : []));
         expect(chains(plan)[name.toUpperCase()]).toEqual(pairs);
       }
+    },
+  );
+});
+
+describe('un dossier un peu sale s’importe quand même : les fichiers hors format sont ignorés et comptés', () => {
+  test('un autre nom, un fichier dans un dossier plus profond, un fichier à la racine du dossier : ignorés, et comptés', () => {
+    const plan = planImport([
+      'PGMTST1/1-avant.cbl',
+      'PGMTST1/2-apres.cbl',
+      'PGMTST1/lisez-moi.txt',
+      'PGMTST1/1-avant',
+      'PGMTST1/2-apres.cbl.bak',
+      'PGMTST1/ancien/3-avant.cbl',
+      '1-avant.cbl',
+    ]);
+
+    expect(chains(plan)).toEqual({ PGMTST1: ['1-avant.cbl → 2-apres.cbl'] });
+    expect(plan.ignored).toBe(5);
+  });
+
+  test('un dossier au format n’a aucun fichier ignoré', () => {
+    const plan = planImport(['PGMTST1/1-avant.cbl', 'PGMTST1/2-apres.cbl', 'CPYTST1/1-apres.cpy']);
+
+    expect(plan.ignored).toBe(0);
+  });
+});
+
+describe('un sous-dossier sans aucun état est écarté, et nommé', () => {
+  test('un sous-dossier sans état, ou dont les états sont plus profonds, est écarté sous son nom tel qu’il est écrit', () => {
+    const plan = planImport(['PGMTST1/1-avant.cbl', 'PGMTST1/2-apres.cbl', 'Doc/lisez-moi.txt', 'ARCHIVE/PGMTST1/1-avant.cbl']);
+
+    expect(chains(plan)).toEqual({ PGMTST1: ['1-avant.cbl → 2-apres.cbl'] });
+    expect(plan.discarded).toEqual([
+      { folder: 'ARCHIVE', reason: 'no-state' },
+      { folder: 'Doc', reason: 'no-state' },
+    ]);
+    expect(plan.ignored, 'leurs fichiers sont hors format').toBe(2);
+  });
+
+  test('un dossier au format n’écarte aucun sous-dossier', () => {
+    const plan = planImport(['PGMTST1/1-avant.cbl', 'PGMTST1/2-apres.cbl', 'CPYTST1/1-apres.cpy']);
+
+    expect(plan.discarded).toEqual([]);
+  });
+});
+
+describe('deux sous-dossiers dont les noms ne diffèrent que par la casse ne font qu’une source', () => {
+  test('le second par ordre alphabétique est écarté et nommé ; ses états ne sont pas comptés parmi les fichiers ignorés', () => {
+    const plan = planImport([
+      'pgmtst1/1-avant.cbl',
+      'pgmtst1/2-apres.cbl',
+      'PGMTST1/1-avant.cbl',
+      'PGMTST1/2-apres.cbl',
+      'PGMTST1/3-avant.cbl',
+      'PGMTST1/4-apres.cbl',
+    ]);
+
+    expect(chains(plan)).toEqual({ PGMTST1: ['1-avant.cbl → 2-apres.cbl', '3-avant.cbl → 4-apres.cbl'] });
+    expect(plan.sources[0]!.changeSets[0]!.before).toMatchObject({ path: 'PGMTST1/1-avant.cbl' });
+    expect(plan.discarded).toEqual([{ folder: 'pgmtst1', reason: 'same-name' }]);
+    expect(plan.ignored).toBe(0);
+  });
+
+  test('de trois, seul le premier par ordre alphabétique, caractère par caractère, donne la source', () => {
+    const plan = planImport(['PgmTst1/1-avant.cbl', 'pgmtst1/1-avant.cbl', 'PGMTST1/1-apres.cbl', 'PGMTST2/1-avant.cbl']);
+
+    expect(chains(plan)).toEqual({ PGMTST1: ['vide → 1-apres.cbl'], PGMTST2: ['1-avant.cbl → vide'] });
+    expect(plan.discarded).toEqual([
+      { folder: 'PgmTst1', reason: 'same-name' },
+      { folder: 'pgmtst1', reason: 'same-name' },
+    ]);
+  });
+
+  test('un sous-dossier sans état ne prend pas la place de celui qui en a : il est écarté pour ce motif', () => {
+    const plan = planImport(['PGMTST1/lisez-moi.txt', 'pgmtst1/1-avant.cbl', 'pgmtst1/2-apres.cbl']);
+
+    expect(chains(plan)).toEqual({ PGMTST1: ['1-avant.cbl → 2-apres.cbl'] });
+    expect(plan.sources[0]!.changeSets[0]!.before).toMatchObject({ path: 'pgmtst1/1-avant.cbl' });
+    expect(plan.discarded).toEqual([{ folder: 'PGMTST1', reason: 'no-state' }]);
+  });
+});
+
+describe('un dossier sans aucune source importable est refusé, avec la disposition attendue', () => {
+  const REFUSAL = "Aucune source dans ce dossier : il n'est pas importé. NetDiff attend un sous-dossier par source, avec ses états 1-avant.ext, 2-apres.ext…";
+
+  test.each([
+    { folder: 'le dossier qui contient le dossier des sources', paths: ['revue/PGMTST1/1-avant.cbl', 'revue/PGMTST1/2-apres.cbl', 'fiche.txt'] },
+    { folder: 'le dossier d’une source, choisi à la place du dossier qui la contient', paths: ['1-avant.cbl', '2-apres.cbl'] },
+    { folder: 'un dossier dont aucun sous-dossier ne contient d’état', paths: ['Doc/lisez-moi.txt', 'PGMTST1/avant.cbl'] },
+    { folder: 'un dossier vide', paths: [] },
+  ])('$folder', ({ paths }) => {
+    const plan = planImport(paths);
+
+    expect(plan.sources).toEqual([]);
+    expect(plan.refusal).toBe(REFUSAL);
+  });
+
+  test('un dossier qui donne au moins une source n’est pas refusé, même un peu sale', () => {
+    const plan = planImport(['revue/PGMTST1/1-avant.cbl', 'fiche.txt', 'CPYTST1/1-apres.cpy']);
+
+    expect(chains(plan)).toEqual({ CPYTST1: ['vide → 1-apres.cpy'] });
+    expect(plan.refusal).toBeNull();
+  });
+});
+
+describe('un dossier sale quelconque : rien ne se perd en silence', () => {
+  /**
+   * Un fichier d'un dossier sale : un état ou un autre nom, à la racine, dans un sous-dossier (à la casse près
+   * d'un autre) ou plus profond. `state` : c'est un état, directement dans un sous-dossier.
+   */
+  const dirtyFile = fc
+    .tuple(
+      fc.array(fc.constantFrom('PGMTST1', 'pgmtst1', 'PgmTst1', 'CPYTST1', 'Doc'), { maxLength: 3 }),
+      fc.oneof(
+        fc.tuple(fc.integer({ min: 1, max: 6 }), fc.constantFrom('avant', 'apres', 'APRES'), fc.constantFrom('cbl', 'cpy')).map(([n, side, ext]) => ({ name: `${n}-${side}.${ext}`, named: true })),
+        fc.constantFrom('lisez-moi.txt', '1-avant', '2-apres.cbl.bak', 'Thumbs.db').map((name) => ({ name, named: false })),
+      ),
+    )
+    .map(([folders, { name, named }]) => ({ path: [...folders, name].join('/'), state: named && folders.length === 1 }));
+  /** Les fichiers d'un dossier : chaque chemin une seule fois, comme le navigateur les donne. */
+  const dirtyFolder = fc.uniqueArray(dirtyFile, { maxLength: 30, selector: ({ path }) => path });
+
+  /** Les chemins des fichiers d'une source du plan. */
+  function filesOf({ changeSets }: PlannedSource): string[] {
+    return changeSets.flatMap(({ before, after }) => [before, after]).flatMap((state) => (state.kind === 'file' ? [state.path] : []));
+  }
+
+  propertyTest.prop([dirtyFolder])(
+    'chaque fichier hors format est compté parmi les ignorés ; chaque état est dans le plan, ou emporté par un sous-dossier écarté pour son nom',
+    (files) => {
+      const plan = planImport(files.map(({ path }) => path));
+
+      const states = files.filter(({ state }) => state).map(({ path }) => path);
+      const sameName = new Set(plan.discarded.filter(({ reason }) => reason === 'same-name').map(({ folder }) => folder));
+      expect(plan.ignored).toBe(files.length - states.length);
+      expect(plan.sources.flatMap(filesOf).toSorted()).toEqual(states.filter((path) => !sameName.has(path.split('/')[0]!)).toSorted());
+    },
+  );
+
+  propertyTest.prop([dirtyFolder])('chaque sous-dossier donne une source, ou il est écarté : jamais les deux', (files) => {
+    const paths = files.map(({ path }) => path);
+    const plan = planImport(paths);
+
+    const folders = new Set(paths.filter((path) => path.includes('/')).map((path) => path.split('/')[0]!));
+    const sourceFolders = plan.sources.map((source) => filesOf(source)[0]!.split('/')[0]!);
+    expect([...sourceFolders, ...plan.discarded.map(({ folder }) => folder)].toSorted()).toEqual([...folders].toSorted());
+  });
+
+  propertyTest.prop([dirtyFolder.map((files) => files.map(({ path }) => path)).chain((paths) => fc.tuple(fc.constant(paths), fc.shuffledSubarray(paths, { minLength: paths.length })))])(
+    'mélanger la liste des chemins ne change pas le plan, fichiers ignorés, sous-dossiers écartés et refus compris',
+    ([paths, shuffled]) => {
+      expect(planImport(shuffled)).toEqual(planImport(paths));
     },
   );
 });

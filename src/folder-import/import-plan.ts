@@ -1,8 +1,9 @@
 // La lecture des noms d'un dossier de sources numérotées, au format de NetDiff (ADR-0007) : chaque
 // sous-dossier direct est une source, qui lui donne son nom, et ses fichiers `<n>-avant.<ext>` et
-// `<n>-apres.<ext>` sont les états de sa chaîne, rangés par leur numéro. Un module pur : il ne reçoit que
-// les chemins relatifs des fichiers, sans le nom du dossier déposé, ne lit aucun texte et ne dépend
-// d'aucun navigateur.
+// `<n>-apres.<ext>` sont les états de sa chaîne, rangés par leur numéro. Les autres fichiers sont ignorés et
+// comptés ; un sous-dossier sans état, ou de même nom qu'un autre à la casse près, est écarté et nommé ; un
+// dossier qui ne donne aucune source est refusé. Un module pur : il ne reçoit que les chemins relatifs des
+// fichiers, sans le nom du dossier déposé, ne lit aucun texte et ne dépend d'aucun navigateur.
 
 /** Un côté d'un change set du plan : le fichier de son état, ou un état vide. */
 export type PlannedState = PlannedFile | EmptyState;
@@ -36,6 +37,28 @@ export interface PlannedSource {
 /** Ce que le dossier donne à importer. */
 export interface ImportPlan {
   readonly sources: readonly PlannedSource[];
+  /**
+   * Le nombre de fichiers hors format, que l'import ignore : un autre nom qu'un état, un fichier dans un
+   * dossier plus profond, ou à la racine du dossier.
+   */
+  readonly ignored: number;
+  /** Les sous-dossiers qui ne donnent pas de source, dans l'ordre alphabétique. */
+  readonly discarded: readonly DiscardedFolder[];
+  /**
+   * Le message du refus d'un dossier qui ne donne aucune source, avec la disposition attendue ; null si le
+   * dossier s'importe. Un refus ne touche pas à la session.
+   */
+  readonly refusal: string | null;
+}
+
+/** Un sous-dossier écarté, sous son nom tel qu'il est écrit dans le dossier, et pourquoi. */
+export interface DiscardedFolder {
+  readonly folder: string;
+  /**
+   * `no-state` : il ne contient aucun état. `same-name` : son nom ne diffère que par la casse de celui d'un
+   * sous-dossier qui le précède dans l'ordre alphabétique, et qui donne la source.
+   */
+  readonly reason: 'no-state' | 'same-name';
 }
 
 /** Un état lu dans un nom de fichier : son numéro et son côté. */
@@ -46,25 +69,43 @@ interface NumberedState extends PlannedFile {
 
 const STATE_NAME = /^(\d+)-(avant|apres)\.[^.]+$/i;
 
+/** Le refus d'un dossier sans source : par exemple celui qui contient le dossier des sources, déposé par erreur. */
+const REFUSAL = "Aucune source dans ce dossier : il n'est pas importé. NetDiff attend un sous-dossier par source, avec ses états 1-avant.ext, 2-apres.ext…";
+
 /** Le plan d'import d'un dossier, d'après les chemins relatifs de ses fichiers. */
 export function planImport(paths: readonly string[]): ImportPlan {
+  // Chaque sous-dossier direct, avec ses états : aucun s'il ne contient que des fichiers hors format.
   const folders = new Map<string, NumberedState[]>();
+  let ignored = 0;
   for (const path of paths) {
-    const [folder, name, ...deeper] = path.split('/');
-    if (folder === undefined || name === undefined || deeper.length > 0) continue;
-    const match = STATE_NAME.exec(name);
-    if (!match) continue;
-    const state: NumberedState = { kind: 'file', path, name, number: Number(match[1]), side: match[2]!.toLowerCase() === 'avant' ? 'before' : 'after' };
-    folders.set(folder, [...(folders.get(folder) ?? []), state]);
+    const [folder = '', name, ...deeper] = path.split('/');
+    if (name === undefined) {
+      ignored++;
+      continue;
+    }
+    const states = folders.get(folder) ?? [];
+    folders.set(folder, states);
+    const match = deeper.length === 0 ? STATE_NAME.exec(name) : null;
+    if (!match) {
+      ignored++;
+      continue;
+    }
+    states.push({ kind: 'file', path, name, number: Number(match[1]), side: match[2]!.toLowerCase() === 'avant' ? 'before' : 'after' });
   }
   // L'ordre alphabétique des noms en majuscules, caractère par caractère : le même sur tous les postes,
-  // quelle que soit la langue du navigateur. Une source a toujours au moins un change set.
-  const sources = [...folders]
-    .map(([folder, states]) => ({ folder, name: folder.toUpperCase(), changeSets: pairs(states) }))
-    .filter(({ changeSets }) => changeSets.length > 0)
-    .toSorted((a, b) => compare(a.name, b.name) || compare(a.folder, b.folder))
-    .map(({ name, changeSets }) => ({ name, changeSets }));
-  return { sources };
+  // quelle que soit la langue du navigateur. Une source a toujours au moins un change set. De deux
+  // sous-dossiers de même nom à la casse près, le premier donne la source : ils se suivent dans cet ordre.
+  const sources: PlannedSource[] = [];
+  const discarded: DiscardedFolder[] = [];
+  const ordered = [...folders]
+    .map(([folder, states]) => ({ folder, name: folder.toUpperCase(), states }))
+    .toSorted((a, b) => compare(a.name, b.name) || compare(a.folder, b.folder));
+  for (const { folder, name, states } of ordered) {
+    if (states.length === 0) discarded.push({ folder, reason: 'no-state' });
+    else if (sources.at(-1)?.name === name) discarded.push({ folder, reason: 'same-name' });
+    else sources.push({ name, changeSets: pairs(states) });
+  }
+  return { sources, ignored, discarded, refusal: sources.length === 0 ? REFUSAL : null };
 }
 
 function compare(a: string, b: string): number {
