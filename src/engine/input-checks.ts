@@ -39,9 +39,13 @@ export function inputAlerts(states: ChainStates): InputAlert[] {
     if (!states.sameAsPrevious(index) || !scan) scan = scanText(text);
     alerts.push(...textAlerts(stateAt(index), scan));
   }
+  // Un texte vide à l'Avant 1 (une source créée) ou au dernier Après (une source supprimée) est un état
+  // voulu : son change set n'est pas vide par erreur.
+  const intended = (state: number) => (state === 0 || state === 2 * states.changeSets - 1) && states.text(state) === '';
   for (let changeSet = 1; changeSet <= states.changeSets; changeSet++) {
     const before = 2 * changeSet - 2;
     if (states.text(before) === undefined || states.text(before + 1) === undefined) continue;
+    if (intended(before) || intended(before + 1)) continue;
     if (states.same(before, before + 1)) alerts.push(emptyChangeSet(changeSet));
   }
   for (let changeSet = 2; changeSet <= states.changeSets; changeSet++) {

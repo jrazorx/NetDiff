@@ -8,7 +8,7 @@
 import { describe, expect, test } from 'vitest';
 import { computeNetDiff } from '../../src/engine/index.ts';
 import { PGM0_LINES, text } from '../cobol/pgm0.ts';
-import { chainOf, changes, inserted, nested, replaced, zoneB } from './chain-notation.ts';
+import { chainOf, changes, inserted, nested, overlapsOf, replaced, zoneB } from './chain-notation.ts';
 
 /** Un paragraphe qu'un tiers ajoute en fin de source. */
 const TRACER = ['      *', '       8000-TRACER.', "           DISPLAY 'TRACE' WS-CPT", '           .'];
@@ -91,6 +91,45 @@ describe('A. cas de base', () => {
 
     expect(result.reconstructedBase).toEqual(before2);
     expect(result.differences).toEqual([]);
+  });
+});
+
+describe('source supprimée par le Work Item : un dernier Après vide', () => {
+  test('un seul change set à Après vide : toute la base est une suppression', () => {
+    const result = computeNetDiff(chainOf(PGM0_LINES, []));
+
+    expect(result.reconstructedBase).toEqual(PGM0_LINES);
+    expect(result.after).toEqual([]);
+    expect(result.differences).toEqual([{ kind: 'deletion', base: { start: 0, end: PGM0_LINES.length }, after: { start: 0, end: 0 } }]);
+  });
+
+  test('une suppression après un écart tiers : toute la base reconstituée est supprimée, avec la ligne d’avant le Work Item et le paragraphe du tiers', () => {
+    const before2 = [...ADD_2, ...TRACER];
+
+    const result = computeNetDiff(chainOf(PGM0_LINES, ADD_2, before2, []));
+
+    expect(result.reconstructedBase).toEqual([...PGM0_LINES, ...TRACER]);
+    expect(result.after).toEqual([]);
+    expect(result.differences).toEqual([{ kind: 'deletion', base: { start: 0, end: PGM0_LINES.length + TRACER.length }, after: { start: 0, end: 0 } }]);
+    expect(changes(result)).toContain('-ADD 1 TO WS-CPT');
+    expect(changes(result)).not.toContain('-ADD 2 TO WS-CPT');
+    // Le Work Item supprime le paragraphe du tiers avec le reste : un chevauchement.
+    expect(overlapsOf(result)).toEqual([
+      { nature: '!', at: "-* / 8000-TRACER. / DISPLAY 'TRACE' WS-CPT / .", events: ["(iii) change set 2 : * / 8000-TRACER. / DISPLAY 'TRACE' WS-CPT / ."] },
+    ]);
+  });
+
+  test('limite (ADR-0007) : une suppression suivie d’une recréation, lue comme une seule paire, donne le même diff net', () => {
+    // Le change set 2 supprime la source, le change set 3 la recrée : entre les deux, l'écart tiers est
+    // vide (la source n'existe pas), et les deux change sets connectés valent leur seule paire.
+    const recreated = stopRun(PGM0_LINES);
+
+    const chain = computeNetDiff(chainOf(PGM0_LINES, ADD_2, ADD_2, [], [], recreated));
+    const read = computeNetDiff(chainOf(PGM0_LINES, ADD_2, ADD_2, recreated));
+
+    expect(chain.reconstructedBase).toEqual(read.reconstructedBase);
+    expect(chain.differences).toEqual(read.differences);
+    expect(changes(read)).toEqual(['-GOBACK', '+STOP RUN']);
   });
 });
 
