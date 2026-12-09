@@ -21,11 +21,9 @@
   import { describeHighlight, describeSelection, differenceCount, overlapCount } from './diff-view/texts';
   import { unifiedDiff } from './diff-view/unified-diff';
   import type { Chain, ComparisonOptions, NetDiff } from './engine';
-  import { readSources, type FolderListing } from './folder-import/folder-reading';
+  import { FolderImport } from './folder-import/folder-import.svelte';
   import FolderDrop from './folder-import/FolderDrop.svelte';
-  import { planImport } from './folder-import/import-plan';
   import ImportConfirmation from './folder-import/ImportConfirmation.svelte';
-  import type { ImportSummary } from './folder-import/ImportSummary.svelte';
   import Help from './help/Help.svelte';
   import { provideIndentGuides } from './settings/guides-context';
   import { readSettings, rememberSettings, type PageSettings } from './settings/page-settings';
@@ -85,12 +83,6 @@
   /** Ce que la ligne d'état dit de la mise en évidence : « WS-CPT : 12 occurrences, dont 3 repliées ». */
   let highlightText = $state('');
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
-  /**
-   * Le refus d'un dossier sans source décrit la disposition attendue, l'échec de la lecture d'un dossier ce
-   * qu'il faut vérifier : ils restent le temps de se lire.
-   */
-  const REFUSAL_DURATION = 9000;
-  const UNREADABLE_FOLDER = "Le dossier n'a pas pu être lu : rien n'est importé. Vérifie qu'il est toujours accessible, puis réessaie.";
   let view: DiffView | undefined;
   let columns = $state<HTMLElement>();
   // Les réglages d'affichage : les guides d'indentation et le thème, sombre par défaut comme RDz. À
@@ -231,12 +223,35 @@
   let removal = $state.raw<{ id: number; message: string; before: Session; after: Session } | null>(null);
   const undoable = $derived(removal?.after === session ? removal : null);
 
+  /**
+   * L'import d'un dossier de sources (ADR-0007) : il remplace la session par les sources lues, d'un coup.
+   * Les calculs et les sélections de l'ancienne session sont abandonnés : un résultat tardif ne retrouve
+   * aucune de ses sources. « Annuler » du résumé rétablit la session d'avant, avec ses calculs et ses
+   * sélections ; les identifiants des sources importées ne resserviront pas.
+   */
+  const folderImport = new FolderImport({
+    pasted: () => pasted,
+    replace: (sources) => {
+      const before = { session, computed, selections };
+      session = importSources(session, sources);
+      computed = new Map();
+      selections = new Map();
+      removal = null;
+      return () => {
+        session = restoreSession(session, before.session);
+        computed = before.computed;
+        selections = before.selections;
+      };
+    },
+    notice: showNotice,
+  });
+
   function remove(id: number) {
     const label = sourceItems.find((item) => item.id === id)?.label ?? 'Source';
     const after = removeSource(session, id);
     removal = { id, message: `${label} supprimée.`, before: session, after };
     session = after;
-    lastImport = null;
+    folderImport.close();
     const next = new Map(computed);
     next.delete(id);
     computed = next;
@@ -247,94 +262,16 @@
     removal = null;
   }
 
-  /**
-   * Le dernier import : son résumé, et la session d'avant, avec ses calculs et ses sélections, qu'« Annuler »
-   * rétablit. Il tient tant que la session n'est modifiée que par la navigation (choisir une source ou une
-   * étape), et jusqu'à ce que le relecteur ferme le résumé.
-   */
-  let lastImport = $state.raw<{
-    summary: ImportSummary;
-    before: { session: Session; computed: ReadonlyMap<number, ComputeState>; selections: ReadonlyMap<number, Selection> };
-  } | null>(null);
-
   /** Un geste de l'assistant sur la source affichée : s'il modifie sa chaîne ou son nom, le résumé de l'import se ferme. */
   function changeSource(next: SourceInput) {
-    if (edited(source, next)) lastImport = null;
+    if (edited(source, next)) folderImport.close();
     session = updateSource(session, next);
   }
 
-  /**
-   * « Annuler » du résumé : la session d'avant l'import, source affichée comprise. Les identifiants des
-   * sources importées ne resserviront pas : un calcul tardif de l'une d'elles ne trouve aucune source.
-   */
-  function undoImport() {
-    if (!lastImport) return;
-    const { before } = lastImport;
-    session = restoreSession(session, before.session);
-    computed = before.computed;
-    selections = before.selections;
-    lastImport = null;
-  }
-
-  /** L'import en cours, de sa confirmation à la fin de la lecture de ses fichiers : un seul à la fois. */
-  let importing = $state<'confirming' | 'reading' | null>(null);
   /** Ce que dit la ligne de statut. Pendant la lecture d'un import, un avis passe devant, le temps de se lire. */
   const status = $derived(
-    importing === 'reading' ? notice || 'Import en cours…' : computing ? 'Calcul en cours…' : failed ? COMPUTE_FAILED : notice,
+    folderImport.reading ? notice || 'Import en cours…' : computing ? 'Calcul en cours…' : failed ? COMPUTE_FAILED : notice,
   );
-  /** La confirmation en attente d'une réponse, avant un import sur une session où du texte est collé. */
-  let confirmation = $state.raw<{ sources: number; answer: (replace: boolean) => void } | null>(null);
-
-  /** Demande s'il faut remplacer la session par les sources d'un dossier. */
-  function confirmReplacement(sources: number): Promise<boolean> {
-    return new Promise((resolve) => {
-      confirmation = {
-        sources,
-        answer: (replace) => {
-          confirmation = null;
-          resolve(replace);
-        },
-      };
-    });
-  }
-
-  /**
-   * Importe un dossier de sources (ADR-0007), choisi ou déposé (dont le parcours peut être encore en cours) :
-   * le plan d'après les seuls chemins ; si du texte est déjà collé, la confirmation, avant toute lecture ; puis
-   * la lecture de tous ses fichiers, et seulement alors la session remplacée. Les calculs et les sélections de
-   * l'ancienne session sont abandonnés : un résultat tardif ne retrouve aucune de ses sources. Un dossier que
-   * le navigateur ne parvient pas à lire ne change rien à la session.
-   */
-  async function importFolder(listing: FolderListing | Promise<FolderListing>) {
-    // Un dossier que le navigateur ne parvient pas à parcourir, ou à lire : rien ne change.
-    const folder = await Promise.resolve(listing).catch(() => null);
-    if (!folder) return showNotice(UNREADABLE_FOLDER, REFUSAL_DURATION);
-    if (importing) return showNotice("Un seul import à la fois : ce dossier n'est pas importé.");
-    const plan = planImport(folder.paths, folder.emptyFolders);
-    // Un dossier sans source, celui qui contient le dossier des sources par exemple : refusé, sans
-    // confirmation, et sans rien changer, ni à la session, ni au résumé du dernier import.
-    if (plan.refusal !== null) return showNotice(plan.refusal, REFUSAL_DURATION);
-    importing = 'confirming';
-    try {
-      if (pasted && !(await confirmReplacement(plan.sources.length))) return;
-      importing = 'reading';
-      const read = await readSources(plan, folder).catch(() => null);
-      if (!read) return showNotice(UNREADABLE_FOLDER, REFUSAL_DURATION);
-      const { sources, unreadable } = read;
-      const before = { session, computed, selections };
-      session = importSources(session, sources);
-      computed = new Map();
-      selections = new Map();
-      removal = null;
-      const changeSets = plan.sources.reduce((total, { changeSets }) => total + changeSets.length, 0);
-      lastImport = {
-        summary: { sources: plan.sources.length, changeSets, missing: plan.missing, unreadable, ignored: plan.ignored, discarded: plan.discarded },
-        before,
-      };
-    } finally {
-      importing = null;
-    }
-  }
 
   // Rien n'est conservé : prévenir avant de fermer l'onglet dès qu'un texte est collé.
   $effect(() => {
@@ -420,7 +357,7 @@
 
 <!-- Un dossier lâché sur la page s'importe comme par le bouton ; tout autre objet lâché hors d'une zone de
      collage est refusé. -->
-<FolderDrop onFolder={importFolder} onNotice={showNotice} />
+<FolderDrop onFolder={(folder) => folderImport.start(folder)} onNotice={showNotice} />
 
 <!-- Le panneau de gauche (ADR-0006) : tout ce qui gère les sources, de haut en bas. Le diff net garde la
      hauteur de la fenêtre, dans la colonne de droite. Replié, le panneau reste dans la page, caché : il se
@@ -454,14 +391,14 @@
     onSelect={(id) => (session = selectSource(session, id))}
     onAdd={() => {
       session = addSource(session);
-      lastImport = null;
+      folderImport.close();
     }}
     onRemove={remove}
     onUndo={undo}
-    onImport={importFolder}
-    summary={lastImport?.summary ?? null}
-    onUndoImport={undoImport}
-    onCloseSummary={() => (lastImport = null)}
+    onImport={(folder) => folderImport.start(folder)}
+    summary={folderImport.summary}
+    onUndoImport={() => folderImport.undo()}
+    onCloseSummary={() => folderImport.close()}
   />
 
   <!-- La source affichée : son nom, la frise de sa chaîne, puis la carte de l'étape en cours, ou ses alertes
@@ -583,8 +520,8 @@
 </main>
 
 <!-- La confirmation d'un import, hors du panneau : elle s'affiche même quand il est replié. -->
-{#if confirmation}
-  <ImportConfirmation sources={confirmation.sources} onAnswer={confirmation.answer} />
+{#if folderImport.confirmation}
+  <ImportConfirmation sources={folderImport.confirmation.sources} onAnswer={folderImport.confirmation.answer} />
 {/if}
 
 <style>
