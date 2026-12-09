@@ -492,6 +492,7 @@
     {changeSets}
     {ignoreWhitespace}
     {ignoreCase}
+    displayed={input.id === session.current}
     onCompute={() => computeStarted(input.id)}
     onResult={(computation) => computeEnded(input.id, computation)}
     onFailure={() => computeFailed(input.id)}
