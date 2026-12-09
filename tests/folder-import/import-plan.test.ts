@@ -286,7 +286,7 @@ describe('un sous-dossier sans aucun état est écarté, et nommé', () => {
 });
 
 describe('deux sous-dossiers dont les noms ne diffèrent que par la casse ne font qu’une source', () => {
-  test('le second par ordre alphabétique est écarté et nommé ; ses états ne sont pas comptés parmi les fichiers ignorés', () => {
+  test('le second par ordre alphabétique est écarté et nommé, avec la source dont il porte le nom ; ses états ne sont pas comptés parmi les fichiers ignorés', () => {
     const plan = planImport([
       'pgmtst1/1-avant.cbl',
       'pgmtst1/2-apres.cbl',
@@ -298,7 +298,7 @@ describe('deux sous-dossiers dont les noms ne diffèrent que par la casse ne fon
 
     expect(chains(plan)).toEqual({ PGMTST1: ['1-avant.cbl → 2-apres.cbl', '3-avant.cbl → 4-apres.cbl'] });
     expect(plan.sources[0]!.changeSets[0]!.before).toMatchObject({ path: 'PGMTST1/1-avant.cbl' });
-    expect(plan.discarded).toEqual([{ folder: 'pgmtst1', reason: 'same-name' }]);
+    expect(plan.discarded).toEqual([{ folder: 'pgmtst1', reason: 'same-name', source: 'PGMTST1' }]);
     expect(plan.ignored).toBe(0);
   });
 
@@ -307,8 +307,8 @@ describe('deux sous-dossiers dont les noms ne diffèrent que par la casse ne fon
 
     expect(chains(plan)).toEqual({ PGMTST1: ['vide → 1-apres.cbl'], PGMTST2: ['1-avant.cbl → vide'] });
     expect(plan.discarded).toEqual([
-      { folder: 'PgmTst1', reason: 'same-name' },
-      { folder: 'pgmtst1', reason: 'same-name' },
+      { folder: 'PgmTst1', reason: 'same-name', source: 'PGMTST1' },
+      { folder: 'pgmtst1', reason: 'same-name', source: 'PGMTST1' },
     ]);
   });
 

@@ -67,15 +67,15 @@ export interface ImportPlan {
   readonly missing: readonly MissingNote[];
 }
 
-/** Un sous-dossier écarté, sous son nom tel qu'il est écrit dans le dossier, et pourquoi. */
-export interface DiscardedFolder {
-  readonly folder: string;
+/** Un sous-dossier écarté, sous son nom tel qu'il est écrit dans le dossier (`folder`), et pourquoi. */
+export type DiscardedFolder =
+  /** Il ne contient aucun état. */
+  | { readonly folder: string; readonly reason: 'no-state' }
   /**
-   * `no-state` : il ne contient aucun état. `same-name` : son nom ne diffère que par la casse de celui d'un
-   * sous-dossier qui le précède dans l'ordre alphabétique, et qui donne la source.
+   * Son nom ne diffère que par la casse de celui d'un sous-dossier qui le précède dans l'ordre alphabétique,
+   * et qui donne la source `source`.
    */
-  readonly reason: 'no-state' | 'same-name';
-}
+  | { readonly folder: string; readonly reason: 'same-name'; readonly source: string };
 
 /** Un état de la chaîne d'une source : son numéro et son côté. */
 type NumberedState = (PlannedFile | MissingState) & { readonly number: number; readonly side: 'before' | 'after' };
@@ -121,7 +121,7 @@ export function planImport(paths: readonly string[], emptyFolders: readonly stri
     .toSorted((a, b) => compare(a.name, b.name) || compare(a.folder, b.folder));
   for (const { folder, name, states } of ordered) {
     if (states.length === 0) discarded.push({ folder, reason: 'no-state' });
-    else if (sources.at(-1)?.name === name) discarded.push({ folder, reason: 'same-name' });
+    else if (sources.at(-1)?.name === name) discarded.push({ folder, reason: 'same-name', source: name });
     else sources.push({ name, changeSets: pairs(states) });
   }
   return { sources, missing: missingStates(sources), ignored, discarded, refusal: sources.length === 0 ? REFUSAL : null };
