@@ -4,12 +4,16 @@
   la session d'avant l'import ; sa ✕ le ferme. Une région annoncée aux lecteurs d'écran dès qu'il paraît.
 -->
 <script lang="ts" module>
+  import type { MissingNote } from './import-plan';
+
   /** Ce que dit le résumé d'un import. */
   export interface ImportSummary {
     /** Le nombre de sources importées. */
     readonly sources: number;
     /** Le nombre de change sets importés, toutes sources confondues. */
     readonly changeSets: number;
+    /** Les états manquants, que le relecteur colle depuis la frise : leur source et leur numéro. */
+    readonly missing: readonly MissingNote[];
     /** Les fichiers qui ne sont pas de l'UTF-8 valide (`PGMTST1/3-avant.cbl`), dont l'état reste à coller. */
     readonly unreadable: readonly string[];
   }
@@ -25,11 +29,26 @@
   }
 
   let { summary, onUndo, onClose }: Props = $props();
+
+  /** Les états manquants, source par source : « CPYTST1 n° 1, PGMTST1 n° 3 et 4 ». */
+  function missingStates(missing: readonly MissingNote[]): string {
+    const bySource = new Map<string, string[]>();
+    for (const { source, number } of missing) bySource.set(source, [...(bySource.get(source) ?? []), String(number)]);
+    return [...bySource].map(([source, numbers]) => `${source} n° ${enumeration(numbers)}`).join(', ');
+  }
+
+  /** « 3 », « 3 et 4 », « 3, 4 et 7 ». */
+  function enumeration(items: readonly string[]): string {
+    return items.length > 1 ? `${items.slice(0, -1).join(', ')} et ${items.at(-1)}` : (items[0] ?? '');
+  }
 </script>
 
 <div class="summary" role="status" aria-label="Résumé de l'import">
   <p>
     {count(summary.sources, 'source', 'sources')} et {count(summary.changeSets, 'change set', 'change sets')} importés.
+    {#if summary.missing.length > 0}
+      {count(summary.missing.length, 'état manquant', 'états manquants')}, à coller depuis la frise : {missingStates(summary.missing)}.
+    {/if}
     {#if summary.unreadable.length > 0}
       {summary.unreadable.length > 1 ? 'Illisibles' : 'Illisible'} (pas en UTF-8) : {summary.unreadable.join(', ')}.
     {/if}
