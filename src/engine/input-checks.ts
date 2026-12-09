@@ -3,7 +3,7 @@
 // qu'elle concerne : la page y pose un point orange dans la frise.
 
 import { sideName, stateAt, type ChainStates } from './chain-states';
-import type { ChainNote, ChainState, InputAlert, TextLines } from './index';
+import type { ChainState, IdenticalChangeSetNote, InputAlert, TextLines } from './index';
 
 /** La dernière colonne du format fixe que la comparaison lit : au-delà, la zone d'identification est ignorée. */
 const LAST_COLUMN = 72;
@@ -32,12 +32,12 @@ export const SWAP_GAIN = 2;
 /** Ce que les contrôles de saisie relèvent sur une chaîne : des alertes, et des notes qui n'en sont pas. */
 export interface InputChecks {
   readonly alerts: InputAlert[];
-  readonly notes: ChainNote[];
+  readonly notes: IdenticalChangeSetNote[];
 }
 
 export function inputChecks(states: ChainStates): InputChecks {
   const alerts: InputAlert[] = [];
-  const notes: ChainNote[] = [];
+  const notes: IdenticalChangeSetNote[] = [];
   let scan: TextScan | null = null;
   for (let index = 0; index < 2 * states.changeSets; index++) {
     const text = states.text(index);
@@ -353,7 +353,7 @@ function emptyChangeSet(changeSet: number): InputAlert {
   };
 }
 
-function identicalChangeSet(changeSet: number): ChainNote {
+function identicalChangeSet(changeSet: number): IdenticalChangeSetNote {
   return {
     kind: 'identical-change-set',
     changeSet,

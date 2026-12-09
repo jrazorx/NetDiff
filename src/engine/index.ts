@@ -98,7 +98,7 @@ export interface NetDiff {
    * Les notes sur la chaîne : ce qu'il faut savoir d'elle sans que ce soit une erreur probable, donc sans point
    * orange. Dans l'ordre de la chaîne.
    */
-  readonly notes: readonly ChainNote[];
+  readonly notes: readonly IdenticalChangeSetNote[];
   /** La note de chaîne incomplète, null si la chaîne est complète. */
   readonly incomplete: IncompleteChain | null;
   /**
@@ -377,13 +377,10 @@ export interface ChangeSetsOutOfOrderAlert {
   readonly message: string;
 }
 
-/** Une note sur la chaîne, qui n'est pas une alerte : un change set importé aux états identiques. */
-export type ChainNote = IdenticalChangeSetNote;
-
 /**
- * Un change set importé dont l'Avant et l'Après ont les mêmes clés de comparaison : un changement de propriété,
- * une source seulement déplacée. Il reste dans la chaîne, et ne change rien au diff net. Collé, il ferait
- * l'alerte de change set vide.
+ * Une note sur la chaîne, qui n'est pas une alerte : un change set importé dont l'Avant et l'Après ont les
+ * mêmes clés de comparaison, un changement de propriété ou une source seulement déplacée. Il reste dans la
+ * chaîne, et ne change rien au diff net. Collé, il ferait l'alerte de change set vide.
  */
 export interface IdenticalChangeSetNote {
   readonly kind: 'identical-change-set';
