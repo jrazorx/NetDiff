@@ -62,6 +62,14 @@
     3-avant.cbl. Un état de 0 octet est un état vide.
   </p>
   <p>
+    Si du texte est déjà en place, une confirmation précède la lecture du dossier ; sur une session vide, il n'y en
+    a pas. Pendant la lecture, la ligne de statut, en bas du diff, dit « Import en cours… », et un seul import se
+    fait à la fois : un second, lancé pendant la lecture, est refusé. Une fois la session remplacée, un résumé, sous
+    la liste des sources, donne le nombre de sources et de change sets importés. Il reste affiché quand tu choisis
+    une source ou une étape, et se ferme dès que tu modifies la session, ou par sa ✕. Tant qu'il est là, son
+    « Annuler » rétablit la session d'avant l'import, avec la source qui était affichée.
+  </p>
+  <p>
     À la sélection du dossier, Chrome et Edge font confirmer un « téléversement » : ce n'en est pas un, rien ne
     quitte le navigateur, qui lit le dossier sur ce poste.
   </p>

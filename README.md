@@ -31,6 +31,8 @@ Plutôt que de coller chaque état, le bouton « Importer un dossier… », sous
 
 L'import remplace toute la session : les sources se rangent par ordre alphabétique, sans tenir compte de la casse, la première s'affiche et toutes sont à l'étape « Diff net ». Chaque état affiche le nom de son fichier.
 
+Si du texte est déjà collé, une confirmation précède la lecture du dossier. Une fois la session remplacée, un résumé, sous la liste des sources, donne le nombre de sources et de change sets importés ; son « Annuler » rétablit la session d'avant l'import, tant qu'elle n'a pas été modifiée.
+
 NetDiff ne sait que ce que disent les noms de fichiers : une paire absente du dossier se lit comme un écart tiers, et son travail n'apparaît pas dans le diff net. L'ADR-0007 décrit les limites du format.
 
 ## Version hors-ligne
