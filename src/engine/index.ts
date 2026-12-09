@@ -19,7 +19,7 @@ export interface ChangeSet {
  * D'où vient le texte d'un état, pour les contrôles de saisie, qui ne disent pas la même chose selon elle :
  * - `pasted` : collé par le relecteur, ou déposé dans une zone ; il a pu l'être au mauvais endroit ;
  * - `imported` : lu d'un dossier importé (ADR-0007), dont les noms de fichiers donnent la place dans la chaîne ;
- * - `empty` : un état vide voulu, l'Avant 1 d'une source créée par le Work Item, qui n'a rien pu coller de travers.
+ * - `empty` : un état vide voulu, comme l'Avant 1 d'une source créée par le Work Item, que rien n'a mis de travers.
  * Une alerte prend sa variante d'import quand aucun des états qu'elle concerne n'est collé : un état importé
  * puis remplacé par un collage rend aux alertes qui le concernent leur texte d'un texte collé.
  */
