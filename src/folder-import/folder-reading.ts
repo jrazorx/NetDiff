@@ -28,25 +28,86 @@ export function chosenFolder(files: Iterable<File>): FolderListing {
   return { paths: [...byPath.keys()], emptyFolders: [], read: (path) => byPath.get(path)!.arrayBuffer() };
 }
 
-/**
- * Les entrées des dossiers lâchés sur la page, parmi ce que porte un dépôt : `droppedFolder` en parcourt une.
- * À demander pendant le gestionnaire de drop, avant toute attente : le navigateur n'en donne plus rien dès que
- * le gestionnaire lui rend la main.
- */
-export function droppedDirectories(transfer: DataTransfer | null): FileSystemDirectoryEntry[] {
-  return [...(transfer?.items ?? [])].flatMap((item) => {
-    const entry = item.kind === 'file' ? item.webkitGetAsEntry() : null;
-    return entry?.isDirectory ? [entry as FileSystemDirectoryEntry] : [];
-  });
+declare global {
+  interface DataTransferItem {
+    /** File System Access, dans Chrome et Edge en contexte sécurisé (https, localhost, file://) : absent de lib.dom. */
+    getAsFileSystemHandle?(): Promise<FileSystemHandle | null>;
+  }
 }
 
 /**
- * Le dossier lâché sur la page, parcouru en entier : comme pour le bouton, les chemins de ses fichiers
- * partent de ses sous-dossiers, sans son propre nom. Ses sous-dossiers directs sans aucun fichier sont
- * donnés à part.
+ * Le dossier déposé ne se lit pas dans ce navigateur, sur la version hors-ligne : sans handle (Brave retire File
+ * System Access), il ne reste que ses entrées, que Chromium ne liste pas en file://. Le bouton, lui, le lit.
  */
-export async function droppedFolder(folder: FileSystemDirectoryEntry): Promise<FolderListing> {
-  const byPath = new Map<string, FileSystemFileEntry>();
+export class OfflineDropUnsupported extends Error {}
+
+/** Un dossier lâché sur la page : son nom, et de quoi le parcourir. */
+export interface DroppedFolder {
+  readonly name: string;
+  /** Le parcourt en entier ; échoue si le dossier n'est plus accessible. */
+  list(): Promise<FolderListing>;
+}
+
+/** Les éléments d'un dépôt qui sont des dossiers, avec leur entrée. */
+function directoryItems(transfer: DataTransfer | null): [DataTransferItem, FileSystemDirectoryEntry][] {
+  return [...(transfer?.items ?? [])].flatMap((item) => {
+    const entry = item.kind === 'file' ? item.webkitGetAsEntry() : null;
+    return entry?.isDirectory ? [[item, entry as FileSystemDirectoryEntry] as [DataTransferItem, FileSystemDirectoryEntry]] : [];
+  });
+}
+
+/** Le dépôt porte au moins un dossier. À demander pendant le gestionnaire de drop. */
+export function holdsFolder(transfer: DataTransfer | null): boolean {
+  return directoryItems(transfer).length > 0;
+}
+
+/**
+ * Les dossiers lâchés sur la page. À demander pendant le gestionnaire de drop, avant toute attente : le
+ * navigateur n'en donne plus rien dès que le gestionnaire lui rend la main. Chacun se parcourt ensuite par
+ * son handle (File System Access) quand le navigateur en donne un : en file://, Chrome et Edge refusent de
+ * lister un dossier déposé par ses entrées. Sans handle, il se parcourt par ses entrées : en file://, leur
+ * échec est `OfflineDropUnsupported`.
+ */
+export function droppedFolders(transfer: DataTransfer | null): DroppedFolder[] {
+  return directoryItems(transfer).map(([item, entry]) => {
+    const handle = item.getAsFileSystemHandle?.();
+    const list = async () => {
+      if (handle) return handleListing(handle);
+      try {
+        return await entryListing(entry);
+      } catch (error) {
+        throw location.protocol === 'file:' ? new OfflineDropUnsupported('Dossier déposé illisible en file://', { cause: error }) : error;
+      }
+    };
+    return { name: entry.name, list };
+  });
+}
+
+/** Le dossier parcouru par son handle : les chemins de ses fichiers partent de ses sous-dossiers. */
+async function handleListing(handle: Promise<FileSystemHandle | null>): Promise<FolderListing> {
+  const folder = await handle;
+  if (folder?.kind !== 'directory') throw new DOMException('Le dossier déposé ne se lit plus.', 'NotFoundError');
+  const files = new Map<string, () => Promise<File>>();
+  const subfolders: string[] = [];
+  const visit = async (directory: FileSystemDirectoryHandle, prefix: string): Promise<void> => {
+    const children: (FileSystemDirectoryHandle | FileSystemFileHandle)[] = [];
+    for await (const child of directory.values()) children.push(child);
+    await Promise.all(
+      children.map(async (child) => {
+        if (child.kind === 'directory') {
+          if (prefix === '') subfolders.push(child.name);
+          await visit(child, `${prefix}${child.name}/`);
+        } else files.set(`${prefix}${child.name}`, () => child.getFile());
+      }),
+    );
+  };
+  await visit(folder as FileSystemDirectoryHandle, '');
+  return listing(files, subfolders);
+}
+
+/** Le dossier parcouru par ses entrées : les chemins de ses fichiers partent de ses sous-dossiers. */
+async function entryListing(folder: FileSystemDirectoryEntry): Promise<FolderListing> {
+  const files = new Map<string, () => Promise<File>>();
   const subfolders: string[] = [];
   const visit = async (directory: FileSystemDirectoryEntry, prefix: string): Promise<void> => {
     const entries = await entriesOf(directory);
@@ -55,18 +116,15 @@ export async function droppedFolder(folder: FileSystemDirectoryEntry): Promise<F
         if (entry.isDirectory) {
           if (prefix === '') subfolders.push(entry.name);
           await visit(entry as FileSystemDirectoryEntry, `${prefix}${entry.name}/`);
-        } else if (entry.isFile) byPath.set(`${prefix}${entry.name}`, entry as FileSystemFileEntry);
+        } else if (entry.isFile) {
+          const file = entry as FileSystemFileEntry;
+          files.set(`${prefix}${entry.name}`, () => new Promise<File>((resolve, reject) => file.file(resolve, reject)));
+        }
       }),
     );
   };
   await visit(folder, '');
-  const paths = [...byPath.keys()];
-  const filled = new Set(paths.map((path) => path.split('/')[0]));
-  return {
-    paths,
-    emptyFolders: subfolders.filter((name) => !filled.has(name)),
-    read: async (path) => (await new Promise<File>((resolve, reject) => byPath.get(path)!.file(resolve, reject))).arrayBuffer(),
-  };
+  return listing(files, subfolders);
 }
 
 /** Les entrées d'un dossier : le navigateur les rend par lots (environ 100), jusqu'à un lot vide. */
@@ -76,6 +134,17 @@ async function entriesOf(directory: FileSystemDirectoryEntry): Promise<FileSyste
   const entries: FileSystemEntry[] = [];
   for (let next = await batch(); next.length > 0; next = await batch()) entries.push(...next);
   return entries;
+}
+
+/** Le dossier parcouru : ses fichiers, par chemin, et, à part, ses sous-dossiers directs sans aucun fichier. */
+function listing(files: ReadonlyMap<string, () => Promise<File>>, subfolders: readonly string[]): FolderListing {
+  const paths = [...files.keys()];
+  const filled = new Set(paths.map((path) => path.split('/')[0]));
+  return {
+    paths,
+    emptyFolders: subfolders.filter((name) => !filled.has(name)),
+    read: async (path) => (await files.get(path)!()).arrayBuffer(),
+  };
 }
 
 /** Les fichiers d'un plan, lus. */

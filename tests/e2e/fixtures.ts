@@ -324,18 +324,20 @@ export class NetDiffPage {
 
   /**
    * Glisse depuis l'Explorateur, puis lâche sur `target`, des fichiers en vrac et des dossiers, comme le ferait
-   * le navigateur. Playwright ne sait pas déposer un vrai dossier : la page reçoit dragenter, dragover puis
-   * drop avec un faux DataTransfer, qui porte les entrées de ce qu'on glisse (`webkitGetAsEntry`) et rend
-   * celles d'un dossier par lots de `batch` (100 dans Chrome et Edge). Comme celui du navigateur, il ne donne
-   * fichiers et entrées que pendant drop, et un dossier y est aussi un fichier qu'on ne peut pas lire.
+   * le navigateur. Playwright ne sait pas déposer un vrai dossier (voir `dropFromDisk`) : la page reçoit
+   * dragenter, dragover puis drop avec un faux DataTransfer, qui porte les entrées de ce qu'on glisse
+   * (`webkitGetAsEntry`) et leurs handles (`getAsFileSystemHandle`, File System Access). Il rend les entrées
+   * d'un dossier par lots de `batch` (100 dans Chrome et Edge) ; `handles: false` retire les handles, comme un
+   * navigateur qui n'en donne pas. Comme celui du navigateur, il ne donne fichiers, entrées et handles que
+   * pendant drop, et un dossier y est aussi un fichier qu'on ne peut pas lire.
    * Comme le navigateur, il n'envoie drop que si dragover l'a accepté : `opened` dit s'il aurait ouvert ce
    * qu'on a lâché à la place de la page (dragover laissé au navigateur, ou drop non annulé). `failing` fait
-   * échouer la lecture des entrées des dossiers, ou celle des fichiers, comme un partage réseau perdu.
+   * échouer le parcours des dossiers, ou la lecture des fichiers, comme un partage réseau perdu.
    */
   async dragFromExplorer(
     target: Locator,
     dragged: Dragged,
-    { batch = 100, failing }: { readonly batch?: number; readonly failing?: 'entries' | 'files' } = {},
+    { batch = 100, handles = true, failing }: { readonly batch?: number; readonly handles?: boolean; readonly failing?: 'entries' | 'files' } = {},
   ): Promise<{ opened: boolean }> {
     type Content = string | number[];
     type Node = { readonly name: string; readonly content?: Content; readonly children?: readonly Node[] };
@@ -360,7 +362,7 @@ export class NetDiffPage {
       ...Object.entries(dragged.folders ?? {}).map(([name, folder]) => ({ name, children: tree(folder) })),
     ];
     return target.evaluate(
-      (element, { nodes, batch, failing }) => {
+      (element, { nodes, batch, handles, failing }) => {
         // Le navigateur ne donne fichiers et entrées que pendant drop : ni pendant dragover, ni après.
         let readable = false;
         const later = (callback: () => void) => setTimeout(callback);
@@ -395,11 +397,29 @@ export class NetDiffPage {
             },
           };
         };
+        const tick = () => new Promise<void>((resolve) => later(resolve));
+        const handle = (node: Node): object => {
+          if (!node.children) {
+            const getFile = async () => {
+              await tick();
+              if (failing === 'files') throw lost();
+              return file(node);
+            };
+            return { kind: 'file', name: node.name, getFile };
+          }
+          async function* values() {
+            await tick();
+            if (failing === 'entries') throw lost();
+            for (const child of node.children!) yield handle(child);
+          }
+          return { kind: 'directory', name: node.name, values };
+        };
         const items = nodes.map((node) => ({
           kind: 'file',
           type: '',
           getAsFile: () => (readable ? (node.children ? unreadable(node) : file(node)) : null),
           webkitGetAsEntry: () => (readable ? entry(node, '') : null),
+          ...(handles && { getAsFileSystemHandle: () => Promise.resolve(readable ? handle(node) : null) }),
         }));
         const transfer = {
           types: ['Files'],
@@ -428,7 +448,7 @@ export class NetDiffPage {
         readable = false;
         return { opened: !drop.defaultPrevented };
       },
-      { nodes, batch, failing },
+      { nodes, batch, handles, failing },
     );
   }
 
@@ -440,11 +460,34 @@ export class NetDiffPage {
   async dropFolder(
     target: Locator,
     folder: SourceFolder,
-    { confirm = false, batch, failing }: { readonly confirm?: boolean; readonly batch?: number; readonly failing?: 'entries' | 'files' } = {},
+    {
+      confirm = false,
+      batch,
+      handles,
+      failing,
+    }: { readonly confirm?: boolean; readonly batch?: number; readonly handles?: boolean; readonly failing?: 'entries' | 'files' } = {},
   ): Promise<void> {
-    const { opened } = await this.dragFromExplorer(target, { folders: { revue: folder } }, { batch, failing });
+    const { opened } = await this.dragFromExplorer(target, { folders: { revue: folder } }, { batch, handles, failing });
     expect(opened, 'le navigateur n’ouvre pas le dossier à la place de la page').toBe(false);
     if (confirm) await this.confirmation.getByRole('button', { name: 'Remplacer', exact: true }).click();
+  }
+
+  /**
+   * Dépose sur `target` un vrai dossier de sources, écrit sur le disque, comme depuis l'Explorateur : le
+   * navigateur reçoit le glisser par son protocole de débogage (`Input.dispatchDragEvent`, Chrome et Edge),
+   * avec le chemin du dossier, et le lit lui-même. Seul ce dépôt montre ce que le navigateur laisse vraiment
+   * lire, en file:// surtout ; le faux DataTransfer de `dragFromExplorer` couvre le reste.
+   */
+  async dropFromDisk(target: Locator, folder: SourceFolder): Promise<void> {
+    const root = await this.writeFolder(folder);
+    const box = await target.boundingBox();
+    if (!box) throw new Error('la cible du dépôt n’est pas affichée');
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const cdp = await this.page.context().newCDPSession(this.page);
+    // dragOperationsMask 1 : une copie, ce que propose l'Explorateur et qu'accepte la page.
+    const data = { items: [], files: [root], dragOperationsMask: 1 };
+    for (const type of ['dragEnter', 'dragOver', 'drop'] as const) await cdp.send('Input.dispatchDragEvent', { type, ...at, data });
+    await cdp.detach();
   }
 
   /** La confirmation qui précède un import quand du texte est déjà collé : « Remplacer » ou « Annuler ». */

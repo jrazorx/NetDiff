@@ -2,12 +2,12 @@
 // lâché n'importe où sur la page, ou sur une zone de collage, il lance le même import que le bouton, avec la
 // même confirmation. Des fichiers lâchés en vrac sur une zone gardent leur comportement, et rien de ce qu'on
 // lâche n'ouvre une autre page à la place de NetDiff. Playwright ne sait pas déposer un vrai dossier : la page
-// reçoit un faux DataTransfer, qui porte des entrées de dossier (`dragFromExplorer`). COBOL synthétique
-// uniquement (ADR-0002).
+// reçoit le plus souvent un faux DataTransfer (`dragFromExplorer`), et un vrai dossier, écrit sur le disque,
+// passe par le protocole de débogage du navigateur (`dropFromDisk`). COBOL synthétique uniquement (ADR-0002).
 
 import { PGM0, PGM0_LINES, text } from '../cobol/pgm0.ts';
 import { lowContrastTexts } from './contrast.ts';
-import { expect, test, type NetDiffPage, type SourceFolder } from './fixtures.ts';
+import { FILE_URL, expect, test, type NetDiffPage, type SourceFolder } from './fixtures.ts';
 
 /** Un programme fictif : PGM0, ou les lignes données, précédées de son IDENTIFICATION DIVISION. */
 function program(name: string, lines: readonly string[] = PGM0_LINES): string {
@@ -99,7 +99,49 @@ test('un dossier lâché sur une zone de collage lance l’import, sans que la z
   await expect(app.summary).toContainText('2 sources et 3 change sets importés.');
 });
 
-test('un dossier de plus de 100 entrées, que le navigateur rend par lots de 100, est lu en entier', async ({ app }) => {
+// Le navigateur ne laisse pas lire un dossier déposé par toutes ses API : en file://, Chrome et Edge refusent
+// d'en lister les entrées (`webkitGetAsEntry`), et seul un vrai dépôt le montre.
+for (const [origin, url] of [
+  ['file://', FILE_URL],
+  ['http', '/'],
+] as const) {
+  test(`un vrai dossier, déposé depuis le disque sur la page ouverte en ${origin}, s’importe, lu après la confirmation`, async ({ app }) => {
+    await app.open(url);
+    await app.pasteChangeSet(program('PGMVIEUX'), program('PGMVIEUX', ADD_2));
+    await expect(app.sourceRow('PGMVIEUX')).toBeVisible();
+
+    await app.dropFromDisk(app.diff, FOLDER);
+    await expect(app.confirmation).toContainText('Le dossier compte 2 sources.');
+    await app.confirmation.getByRole('button', { name: 'Remplacer', exact: true }).click();
+
+    await expect(app.summary).toContainText('2 sources et 3 change sets importés.');
+    await expect(app.sourceRow('CPYTST1')).toHaveAccessibleName('CPYTST1, +1 −0, 0 chevauchement');
+    await expect(app.sourceRow('PGMTST1')).toHaveAccessibleName('PGMTST1, +2 −2, 0 chevauchement');
+  });
+}
+
+test('dans un navigateur sans handle, comme Brave, un vrai dossier déposé sur la version hors-ligne renvoie au bouton, qui l’importe', async ({
+  app,
+  page,
+}) => {
+  // Brave retire File System Access, donc `getAsFileSystemHandle` : il ne reste que les entrées du dossier, que
+  // Chromium ne liste pas en file://.
+  await page.addInitScript(() => Reflect.deleteProperty(DataTransferItem.prototype, 'getAsFileSystemHandle'));
+  await app.open(FILE_URL);
+  await app.pasteChangeSet(program('PGMVIEUX'), program('PGMVIEUX', ADD_2));
+  await expect(app.sourceRow('PGMVIEUX')).toBeVisible();
+
+  await app.dropFromDisk(app.diff, FOLDER);
+
+  await expect(app.status).toHaveText(
+    "Ce navigateur ne lit pas un dossier déposé sur la version hors-ligne : rien n'est importé. Choisis-le avec « Importer un dossier… ».",
+  );
+  await expect(app.sources.getByRole('listitem')).toHaveCount(1);
+  await app.importFolder(FOLDER, { confirm: true });
+  await expect(app.summary).toContainText('2 sources et 3 change sets importés.');
+});
+
+test('un dossier de plus de 100 entrées est lu en entier, par son handle comme par ses entrées, que le navigateur rend par lots de 100', async ({ app }) => {
   // PGMTST1 : 51 change sets connectés, de 102 états, qui portent `ADD 1 TO WS-CPT` jusqu'à `ADD 52 TO WS-CPT`.
   const add = (n: number) => program('PGMTST1', PGM0_LINES.map((line) => line.replace('ADD 1 TO WS-CPT', `ADD ${n} TO WS-CPT`)));
   const folder: SourceFolder = Object.fromEntries(
@@ -108,13 +150,15 @@ test('un dossier de plus de 100 entrées, que le navigateur rend par lots de 100
       [`PGMTST1/${2 * index + 2}-apres.cbl`, add(index + 2)],
     ]).flat(),
   );
-  await app.open();
+  for (const handles of [true, false]) {
+    await app.open();
 
-  await app.dropFolder(app.diff, folder, { batch: 100 });
+    await app.dropFolder(app.diff, folder, { batch: 100, handles });
 
-  await expect(app.summary).toContainText('1 source et 51 change sets importés.');
-  await expect(app.state(51, 'Après')).toHaveAccessibleName('Change set 51 — Après, 102-apres.cbl');
-  await expect(app.difference(1)).toContainText('ADD 52 TO WS-CPT');
+    await expect(app.summary).toContainText('1 source et 51 change sets importés.');
+    await expect(app.state(51, 'Après')).toHaveAccessibleName('Change set 51 — Après, 102-apres.cbl');
+    await expect(app.difference(1)).toContainText('ADD 52 TO WS-CPT');
+  }
 });
 
 test('des fichiers lâchés en vrac sur une zone gardent leur comportement : un seul fichier par zone, un avis sinon', async ({ app, page }) => {

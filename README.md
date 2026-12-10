@@ -10,7 +10,7 @@ Le code collé ne quitte pas le navigateur et n'y reste pas : la page est un fic
 
 ## Importer un dossier
 
-Plutôt que de coller chaque état, le bouton « Importer un dossier… », sous la liste des sources, lit un dossier local. Le navigateur le lit sur le poste, sans rien envoyer : Chrome et Edge font confirmer un « téléversement » à la sélection du dossier, mais rien ne quitte la page. Le même dossier, glissé depuis l'Explorateur et déposé n'importe où sur la page, ou sur une zone de collage, donne le même import, sans cette question. Le format est celui de NetDiff ([ADR-0007](docs/adr/0007-import-d-un-dossier-de-sources-numerotees.md)) : un outil d'export, ou une personne à la main, peut le produire.
+Plutôt que de coller chaque état, le bouton « Importer un dossier… », sous la liste des sources, lit un dossier local. Le navigateur le lit sur le poste, sans rien envoyer : Chrome et Edge font confirmer un « téléversement » à la sélection du dossier, mais rien ne quitte la page. Le même dossier, glissé depuis l'Explorateur et déposé n'importe où sur la page, ou sur une zone de collage, donne le même import, sans cette question. Sur la version hors-ligne, un navigateur qui retire File System Access, comme Brave, ne lit pas un dossier déposé : NetDiff renvoie alors au bouton. Le format est celui de NetDiff ([ADR-0007](docs/adr/0007-import-d-un-dossier-de-sources-numerotees.md)) : un outil d'export, ou une personne à la main, peut le produire.
 
 ```
 <dossier choisi ou déposé>

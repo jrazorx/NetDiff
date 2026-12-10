@@ -123,8 +123,12 @@ const READ_FAILURES: readonly { readonly failure: string; readonly start: (app: 
       await reading.restore();
     },
   },
-  { failure: 'déposé, ses entrées ne se lisent pas', start: (app) => app.dropFolder(app.diff, FOLDER, { failing: 'entries' }) },
+  { failure: 'déposé, son contenu ne se liste pas', start: (app) => app.dropFolder(app.diff, FOLDER, { failing: 'entries' }) },
   { failure: 'déposé, ses fichiers ne se lisent plus', start: (app) => app.dropFolder(app.diff, FOLDER, { confirm: true, failing: 'files' }) },
+  {
+    failure: 'déposé dans un navigateur sans handle, ses entrées ne se lisent pas',
+    start: (app) => app.dropFolder(app.diff, FOLDER, { handles: false, failing: 'entries' }),
+  },
 ];
 
 for (const { failure, start } of READ_FAILURES) {

@@ -6,7 +6,7 @@
 // session, et dire les avis.
 
 import type { ImportedSource } from '../chain-input/source-input';
-import { readSources, type FolderListing } from './folder-reading';
+import { OfflineDropUnsupported, readSources, type FolderListing } from './folder-reading';
 import { planImport, type ImportPlan } from './import-plan';
 import type { ImportSummary } from './ImportSummary.svelte';
 
@@ -29,10 +29,12 @@ export interface PendingConfirmation {
 
 /**
  * Le refus d'un dossier sans source décrit la disposition attendue, l'échec de la lecture d'un dossier ce qu'il
- * faut vérifier : ils restent le temps de se lire.
+ * faut vérifier ou faire : ils restent le temps de se lire.
  */
 const LONG_NOTICE = 9000;
 const UNREADABLE = "Le dossier n'a pas pu être lu : rien n'est importé. Vérifie qu'il est toujours accessible, puis réessaie.";
+const OFFLINE_DROP =
+  "Ce navigateur ne lit pas un dossier déposé sur la version hors-ligne : rien n'est importé. Choisis-le avec « Importer un dossier… ».";
 const ONE_AT_A_TIME = "Un seul import à la fois : ce dossier n'est pas importé.";
 
 export class FolderImport {
@@ -72,8 +74,12 @@ export class FolderImport {
    */
   async start(listing: FolderListing | Promise<FolderListing>): Promise<void> {
     const { notice } = this.#host;
-    const folder = await Promise.resolve(listing).catch(() => null);
-    if (!folder) return notice(UNREADABLE, LONG_NOTICE);
+    let folder: FolderListing;
+    try {
+      folder = await listing;
+    } catch (error) {
+      return notice(error instanceof OfflineDropUnsupported ? OFFLINE_DROP : UNREADABLE, LONG_NOTICE);
+    }
     if (this.#step) return notice(ONE_AT_A_TIME);
     const plan = planImport(folder.paths, folder.emptyFolders);
     // Un dossier sans source, celui qui contient le dossier des sources par exemple : refusé, sans
