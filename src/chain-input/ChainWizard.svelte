@@ -11,7 +11,7 @@
   import NameField from './NameField.svelte';
   import StepCard from './StepCard.svelte';
   import Timeline from './Timeline.svelte';
-  import type { AlertFix, ShownAlert } from './source-alerts';
+  import type { AlertFix, SourceAlerts } from './source-alerts';
   import { clear, goTo, removeChangeSet, rename, type SourceInput } from './source-input';
   import type { SourceNaming } from './source-naming';
   import { zoneTitle } from './zones';
@@ -26,15 +26,18 @@
     computing: boolean;
     /** Le nom de la source, et celui de chacun de ses textes. */
     naming: SourceNaming;
-    /** Les alertes du texte de chaque zone. */
-    alerts: readonly (readonly ShownAlert[])[];
-    /** Toutes les alertes de la source, une fois chacune : la liste de l'étape « Diff net ». */
-    allAlerts: readonly ShownAlert[];
+    /**
+     * Les alertes et les notes du texte de chaque zone, et toutes celles de la source, une fois chacune : la
+     * liste de l'étape « Diff net ».
+     */
+    alerts: SourceAlerts;
+    /** Vrai tant qu'aucun texte n'est collé dans la session : sa première zone rappelle qu'un dossier s'y dépose. */
+    emptySession: boolean;
   }
 
-  let { source = $bindable(), gaps, chain, computing, naming, alerts, allAlerts }: Props = $props();
+  let { source = $bindable(), gaps, chain, computing, naming, alerts, emptySession }: Props = $props();
   /** Les alertes de chaque état de la frise, en un texte : un point orange, et ce texte au survol. */
-  const stateAlerts = $derived(alerts.map((shown) => (shown.length > 0 ? shown.map(({ message }) => message).join('\n') : undefined)));
+  const stateAlerts = $derived(alerts.zones.map((shown) => (shown.length > 0 ? shown.map(({ message }) => message).join('\n') : undefined)));
   /** L'écart tiers dont le diff est ouvert, avec la chaîne de son calcul : un calcul suivant n'y change rien. */
   let openGap = $state.raw<{ gap: ThirdPartyGap; chain: Chain } | null>(null);
 
@@ -72,17 +75,7 @@
   function fix({ done, apply }: AlertFix) {
     change(done, apply(source));
   }
-
-  // Un fichier lâché à côté d'une zone de collage : le navigateur l'ouvrirait à la place de la page, et
-  // toute la saisie serait perdue.
-  function refuseDrop(event: DragEvent) {
-    if (event.defaultPrevented) return;
-    event.preventDefault();
-    if (event.dataTransfer) event.dataTransfer.dropEffect = 'none';
-  }
 </script>
-
-<svelte:window ondragover={refuseDrop} ondrop={refuseDrop} />
 
 <!-- Le nom de la source, à toutes les étapes : détecté sur le premier texte collé, modifiable. -->
 <p class="source-name">
@@ -102,7 +95,9 @@
       bind:source
       zone={source.step}
       {naming}
-      alerts={alerts[source.step] ?? []}
+      alerts={alerts.zones[source.step] ?? []}
+      notes={alerts.zoneNotes[source.step] ?? []}
+      {emptySession}
       onNotice={showNotice}
       onFix={fix}
       onClear={(zone) => change(`${zoneTitle(zone)} : zone vidée.`, clear(source, zone))}
@@ -112,10 +107,13 @@
 {:else}
   <!-- Toutes les alertes de la source, sous les yeux pendant la lecture du diff net, avec leurs corrections. -->
   <div class="alerts">
-    {#each allAlerts as alert, index (index)}
+    {#each alerts.all as alert, index (index)}
       <AlertLine {alert} onFix={fix} />
     {:else}
       <p class="none">Aucune alerte sur la chaîne de cette source.</p>
+    {/each}
+    {#each alerts.notes as note (note)}
+      <p class="note">{note}</p>
     {/each}
   </div>
 {/if}
@@ -143,7 +141,8 @@
     padding: 4px 0 0;
   }
 
-  .none {
+  .none,
+  .note {
     margin: 0.5rem 0 0;
     color: var(--muted);
   }

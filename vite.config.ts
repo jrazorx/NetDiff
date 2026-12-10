@@ -11,11 +11,12 @@ export default defineConfig({
   test: {
     projects: [
       {
-        // Point de test 1 : le moteur du diff net et son analyseur lexical COBOL, sous Node.
+        // Point de test 1 : le moteur du diff net, son analyseur lexical COBOL et la lecture des noms d'un
+        // dossier importé, sous Node.
         test: {
           name: 'unit',
           environment: 'node',
-          include: ['tests/engine/**/*.test.ts', 'tests/cobol-lexer/**/*.test.ts'],
+          include: ['tests/engine/**/*.test.ts', 'tests/cobol-lexer/**/*.test.ts', 'tests/folder-import/**/*.test.ts'],
         },
       },
       {

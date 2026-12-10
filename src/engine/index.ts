@@ -11,7 +11,19 @@ import type { SourceTokens } from '../cobol-lexer';
 export interface ChangeSet {
   readonly before?: string | undefined;
   readonly after?: string | undefined;
+  /** D'où viennent ses deux textes, pour les contrôles de saisie : collés si rien ne le dit. */
+  readonly origins?: { readonly before?: StateOrigin | undefined; readonly after?: StateOrigin | undefined } | undefined;
 }
+
+/**
+ * D'où vient le texte d'un état, pour les contrôles de saisie, qui ne disent pas la même chose selon elle :
+ * - `pasted` : collé par le relecteur, ou déposé dans une zone ; il a pu l'être au mauvais endroit ;
+ * - `imported` : lu d'un dossier importé (ADR-0007), dont les noms de fichiers donnent la place dans la chaîne ;
+ * - `empty` : un état vide voulu, comme l'Avant 1 d'une source créée par le Work Item, que rien n'a mis de travers.
+ * Une alerte prend sa variante d'import quand aucun des états qu'elle concerne n'est collé : un état importé
+ * puis remplacé par un collage rend aux alertes qui le concernent leur texte d'un texte collé.
+ */
+export type StateOrigin = 'pasted' | 'imported' | 'empty';
 
 /**
  * La chaîne d'une source : ses change sets, dans l'ordre chronologique. Elle peut être incomplète : le
@@ -82,6 +94,11 @@ export interface NetDiff {
    * incomplète comprise), et l'alerte de code déplacé. Dans l'ordre de la chaîne, celui de leur premier état.
    */
   readonly alerts: readonly Alert[];
+  /**
+   * Les notes sur la chaîne : ce qu'il faut savoir d'elle sans que ce soit une erreur probable, donc sans point
+   * orange. Dans l'ordre de la chaîne.
+   */
+  readonly notes: readonly IdenticalChangeSetNote[];
   /** La note de chaîne incomplète, null si la chaîne est complète. */
   readonly incomplete: IncompleteChain | null;
   /**
@@ -360,6 +377,18 @@ export interface ChangeSetsOutOfOrderAlert {
   readonly message: string;
 }
 
+/**
+ * Une note sur la chaîne, qui n'est pas une alerte : un change set importé dont l'Avant et l'Après ont les
+ * mêmes clés de comparaison, un changement de propriété ou une source seulement déplacée. Il reste dans la
+ * chaîne, et ne change rien au diff net. Collé, il ferait l'alerte de change set vide.
+ */
+export interface IdenticalChangeSetNote {
+  readonly kind: 'identical-change-set';
+  readonly changeSet: number;
+  readonly states: readonly ChainState[];
+  readonly message: string;
+}
+
 /** Un change set dont l'Avant et l'Après ont les mêmes clés de comparaison : le même texte collé deux fois ? */
 export interface EmptyChangeSetAlert {
   readonly kind: 'empty-change-set';
@@ -396,8 +425,10 @@ export interface MovedWorkItemCodeAlert {
  * colorer à chaque calcul les deux textes de chaque écart tiers coûterait presque autant que le diff net lui-même.
  * `splitLines` : le découpage d'un texte collé en lignes, auquel renvoient les plages de lignes du résultat.
  * `sideName` : le nom d'un côté d'un change set dans les textes, « Avant » ou « Après », comme dans les alertes.
+ * `originOf`, `stateOrigins` : l'origine du texte d'un côté d'un change set, ou de chaque état d'une chaîne,
+ * collé si rien ne la dit.
  */
 export { computeNetDiff, thirdPartyGapLines } from './chain';
-export { sideName, splitLines } from './chain-states';
+export { originOf, sideName, splitLines, stateOrigins } from './chain-states';
 /** `SideText` : un côté du diff net, ses lignes et leurs jetons de l'analyseur lexical. */
 export type { SideText } from './line-pairs';

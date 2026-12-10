@@ -11,37 +11,63 @@
 //
 // Un calcul qui échoue (la mémoire manque près de 100 Mo, par exemple) ne répond pas : le Worker est
 // remplacé par un neuf, et la page en est prévenue, sauf si une demande plus récente attendait déjà.
+//
+// Les calculs des sources de la session passent par une même file (compute-queue.ts) : celui de la source
+// affichée part tout de suite, les autres attendent leur tour.
 
 import type { Computation } from '../chain-input/source-input';
-import type { Chain, ComparisonOptions, ThirdPartyGapLines } from '../engine';
+import { stateOrigins, type Chain, type ComparisonOptions, type ThirdPartyGapLines } from '../engine';
+import { createComputeQueue, type Turn } from './compute-queue';
 import EngineWorker from './engine.worker.ts?worker&inline';
 import { StateTextEncoder, type EngineRequest, type EngineResponse } from './protocol';
 
 export interface EngineClient {
   compute(chain: Chain, options: ComparisonOptions): void;
+  /** La source affichée a changé : le calcul de celle-ci, s'il attendait son tour, part. */
+  displayChanged(): void;
   /** Arrête le Worker : la source est retirée de la session. */
   dispose(): void;
 }
 
 export interface EngineCallbacks {
+  /** Vrai si la source est la source affichée : son calcul n'attend pas son tour. */
+  readonly displayed: () => boolean;
   /** Le calcul de la dernière chaîne demandée : son diff net, cette chaîne et les options de comparaison. */
   readonly onResult: (computation: Computation) => void;
   /** Le calcul de la dernière chaîne demandée a échoué. */
   readonly onFailure: () => void;
 }
 
+/**
+ * La file des calculs de toutes les sources. Les autres sources n'ont que la moitié des cœurs du poste :
+ * l'autre moitié reste à la page, qui construit, peint et fait défiler le diff affiché. Avec un Worker par cœur,
+ * la première peinture d'un diff de 30 000 lignes attend les calculs des autres sources.
+ */
+const queue = createComputeQueue(Math.max(1, Math.floor((navigator.hardwareConcurrency || 2) / 2)));
+
 interface Demand {
   readonly chain: Chain;
   readonly options: ComparisonOptions;
 }
 
-export function createEngineClient({ onResult, onFailure }: EngineCallbacks): EngineClient {
+export function createEngineClient({ displayed, onResult, onFailure }: EngineCallbacks): EngineClient {
   let worker = start();
   const states = new StateTextEncoder();
   let latest = 0;
   let latestDemand: Demand | null = null;
+  /** Un calcul est dans le Worker. */
   let busy = false;
+  /** La demande qui attend la fin du calcul en cours, ou son tour dans la file. */
   let waiting: Demand | null = null;
+  /** Sa place dans la file : la demande qui attend part à son tour, et la place se libère à la fin du calcul. */
+  let queued = false;
+  const turn: Turn = {
+    displayed,
+    start: () => {
+      queued = false;
+      if (!sendWaiting()) queue.finish(turn);
+    },
+  };
 
   function start(): Worker {
     const started = new EngineWorker();
@@ -54,7 +80,7 @@ export function createEngineClient({ onResult, onFailure }: EngineCallbacks): En
     const { chain, options } = demand;
     busy = true;
     latestDemand = demand;
-    const request: EngineRequest = { kind: 'net-diff', id: ++latest, states: states.encode(chain), options };
+    const request: EngineRequest = { kind: 'net-diff', id: ++latest, states: states.encode(chain), origins: stateOrigins(chain), options };
     worker.postMessage(request);
   };
 
@@ -67,10 +93,12 @@ export function createEngineClient({ onResult, onFailure }: EngineCallbacks): En
   };
 
   function received(event: MessageEvent<EngineResponse>) {
-    if (sendWaiting() || event.data.kind !== 'net-diff') return;
+    // Une réponse que la page n'a pas demandée ne libère rien : la demande qui attend son tour dans la file y reste.
+    if (!busy || sendWaiting() || event.data.kind !== 'net-diff') return;
     const { id, netDiff } = event.data;
     if (id !== latest || !latestDemand) return;
     busy = false;
+    queue.finish(turn);
     onResult({ netDiff, chain: latestDemand.chain, options: latestDemand.options });
   }
 
@@ -81,16 +109,24 @@ export function createEngineClient({ onResult, onFailure }: EngineCallbacks): En
     worker = start();
     states.forget();
     busy = false;
-    if (!sendWaiting()) onFailure();
+    if (sendWaiting()) return;
+    queue.finish(turn);
+    onFailure();
   }
 
   return {
     compute(chain, options) {
-      if (busy) waiting = { chain, options };
-      else send({ chain, options });
+      waiting = { chain, options };
+      if (busy || queued) return;
+      queued = true;
+      queue.enqueue(turn);
+    },
+    displayChanged() {
+      queue.reorder();
     },
     dispose() {
       worker.terminate();
+      queue.finish(turn);
     },
   };
 }

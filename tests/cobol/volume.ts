@@ -63,6 +63,39 @@ export function syntheticChangeSet(lines: number, every: number): SyntheticChang
   return { before: text(before), after: text(after), differences, rows: before.length + added };
 }
 
+/**
+ * Les états successifs d'un programme de `lines` lignes : le programme, puis `edits` retouches, chacune
+ * sur un autre jeu de paragraphes. La retouche r touche les paragraphes dont le numéro plus r est un multiple
+ * de `every`, à tour de rôle : une ligne modifiée, deux lignes ajoutées ou une ligne supprimée. Tant que
+ * `edits` reste sous `every`, deux retouches ne touchent jamais le même paragraphe : rangés en change sets
+ * et écarts tiers, les états ne font aucun chevauchement.
+ */
+export function syntheticStates(lines: number, edits: number, every: number): string[] {
+  const blocks: string[][] = [];
+  for (let n = 1; 1 + blocks.length * 8 < lines; n++) blocks.push(paragraph(n));
+  const states: string[] = [];
+  for (let state = 0; state <= edits; state++) {
+    const out = ['       PROCEDURE DIVISION.'];
+    blocks.forEach((block, index) => {
+      const n = index + 1;
+      // La seule retouche qui touche ce paragraphe, si elle est déjà faite dans cet état.
+      const edit = (every - (n % every)) % every;
+      if (edit === 0 || edit > state) return out.push(...block);
+      const id = String(n).padStart(5, '0');
+      switch (((n + edit) / every) % 3) {
+        case 1:
+          return out.push(block[0]!, `           MOVE WS-AUTRE-${id} TO WS-CIBLE-${id}`, ...block.slice(2));
+        case 2:
+          return out.push(...block.slice(0, 3), `           MOVE 1 TO WS-RC-${id}`, `           MOVE 2 TO WS-RS-${id}`, ...block.slice(3));
+        default:
+          return out.push(...block.slice(0, 2), ...block.slice(3));
+      }
+    });
+    states.push(text(out));
+  }
+  return states;
+}
+
 function text(lines: readonly string[]): string {
   return lines.map((line) => `${line}\n`).join('');
 }

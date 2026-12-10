@@ -173,6 +173,72 @@ test('l’aide décrit le réglage des guides par ⚙, et le favori qui retient 
   await expect(help).toContainText('ni le code collé, ni les toggles');
 });
 
+test('l’aide décrit l’import d’un dossier : son format, le « téléversement » que font confirmer Chrome et Edge, et une paire absente lue comme un écart tiers', async ({
+  app,
+  page,
+}) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help.getByRole('heading', { name: 'Importer un dossier' })).toBeVisible();
+  await expect(help).toContainText('« Importer un dossier… », sous la liste des sources');
+  await expect(help).toContainText('un sous-dossier par source, qui donne son nom à la source');
+  await expect(help).toContainText('1-avant.cbl, 2-apres.cbl, 3-avant.cbl, 4-apres.cbl…');
+  await expect(help).toContainText("Chaque Avant suivi de l'Après du numéro suivant forme un change set");
+  await expect(help).toContainText('Chrome et Edge font confirmer un « téléversement » : ce n\'en est pas un, rien ne quitte le navigateur');
+  await expect(help).toContainText('une paire absente du dossier');
+  await expect(help).toContainText('se lit comme un écart tiers');
+});
+
+test('l’aide décrit la source créée et la source supprimée d’un dossier importé, et leurs deux limites', async ({ app, page }) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help).toContainText('Un Après seul, en tête de chaîne, est une source créée par le Work Item : son Avant 1 est vide.');
+  await expect(help).toContainText('Un Avant seul, en fin de chaîne, est une source supprimée : son Après est vide');
+  await expect(help).toContainText("un Après que l'outil d'export n'a pas pu lire, en fin de chaîne, se lit comme une suppression de la source");
+  await expect(help).toContainText("une suppression suivie d'une recréation se lit comme une seule paire");
+});
+
+test('l’aide décrit le décodage d’un dossier importé : de l’UTF-8, un BOM accepté, et un état illisible laissé à coller, que le résumé nomme', async ({
+  app,
+  page,
+}) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help).toContainText('Les états se lisent en UTF-8, un BOM en tête accepté.');
+  await expect(help).toContainText("Un état qui n'est pas de l'UTF-8 valide n'est pas importé");
+  await expect(help).toContainText('il reste à coller depuis la frise, et le résumé le nomme');
+});
+
+test('l’aide décrit les garde-fous de l’import : la confirmation, « Import en cours… », un seul import à la fois, le résumé et son « Annuler »', async ({
+  app,
+  page,
+}) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help).toContainText('Si du texte est déjà en place, une confirmation précède la lecture du dossier');
+  await expect(help).toContainText('« Import en cours… »');
+  await expect(help).toContainText('un seul import se fait à la fois');
+  await expect(help).toContainText('un résumé, sous la liste des sources, donne le nombre de sources et de change sets importés');
+  await expect(help).toContainText('Il reste affiché quand tu choisis une source ou une étape');
+  await expect(help).toContainText("son « Annuler » rétablit la session d'avant l'import");
+});
+
+test('l’aide décrit le dépôt d’un dossier depuis l’Explorateur, n’importe où sur la page, qui évite le « téléversement »', async ({ app, page }) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help).toContainText("Pour l'éviter, glisse le dossier depuis l'Explorateur et dépose-le n'importe où sur la page, même sur une zone de collage : c'est le même import.");
+});
+
 test('l’aide emploie le vocabulaire du glossaire, jamais les mots qu’il écarte', async ({ app, page }) => {
   await app.open();
 

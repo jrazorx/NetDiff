@@ -6,11 +6,12 @@
 // de 1) a le rang 2c − 2, son Après le rang 2c − 1.
 
 import type { KeyTable, PreparedText } from './diff-side';
-import type { Chain, ChainState } from './index';
+import type { Chain, ChainState, ChangeSet, StateOrigin } from './index';
 import { diffPrepared, type LineChanges } from './line-diff';
 
 export class ChainStates {
   readonly #texts: readonly (string | undefined)[];
+  readonly #origins: readonly StateOrigin[];
   readonly #prepared: (PreparedText | undefined)[];
   readonly #sizes = new Map<number, number>();
   /** Le nombre de lignes de chaque clé, pour `sizeAtLeast` : toujours à zéro entre deux appels. */
@@ -19,8 +20,17 @@ export class ChainStates {
 
   constructor(chain: Chain, table: KeyTable) {
     this.#texts = chain.changeSets.flatMap(({ before, after }) => [before, after]);
+    this.#origins = stateOrigins(chain);
     this.#prepared = new Array<PreparedText | undefined>(this.#texts.length);
     this.table = table;
+  }
+
+  /**
+   * Vrai si aucun de ces états n'est collé : leur place dans la chaîne vient des noms d'un dossier importé
+   * (ou d'un état vide voulu). Les alertes qui les concernent prennent leur variante d'import.
+   */
+  nonePasted(...states: number[]): boolean {
+    return states.every((state) => this.#origins[state] !== 'pasted');
   }
 
   /** Le nombre de change sets de la chaîne, incomplets compris. */
@@ -124,6 +134,16 @@ export class ChainStates {
   #key(from: number, to: number): number {
     return from * this.#texts.length + to;
   }
+}
+
+/** L'origine du texte d'un côté d'un change set : collé si rien ne la dit. */
+export function originOf({ origins }: ChangeSet, side: ChainState['side']): StateOrigin {
+  return origins?.[side] ?? 'pasted';
+}
+
+/** L'origine de chaque état d'une chaîne, dans l'ordre de ses textes : Avant 1, Après 1, Avant 2… */
+export function stateOrigins({ changeSets }: Chain): StateOrigin[] {
+  return changeSets.flatMap((changeSet) => [originOf(changeSet, 'before'), originOf(changeSet, 'after')]);
 }
 
 /** Le nom d'un côté d'un change set dans les textes : « Avant » ou « Après ». */

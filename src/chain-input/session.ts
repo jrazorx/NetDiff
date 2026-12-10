@@ -1,10 +1,10 @@
 // La session : un Work Item, avec ses sources, chacune avec sa chaîne, et la source affichée. Une valeur
 // immuable, comme la saisie de chaque source : chaque geste rend une nouvelle session.
 
-import { newSource, type SourceInput } from './source-input';
+import { edited, importedSource, newSource, type ImportedSource, type SourceInput } from './source-input';
 
 export interface Session {
-  /** Toujours au moins une source, dans l'ordre où le relecteur les a ajoutées. */
+  /** Toujours au moins une source, dans l'ordre où le relecteur les a ajoutées, ou dans celui de l'import. */
   readonly sources: readonly SourceInput[];
   /** L'identifiant de la source affichée. */
   readonly current: number;
@@ -37,6 +37,37 @@ export function removeSource(session: Session, id: number): Session {
   if (sources.length === 0) return { sources: [newSource(session.nextId)], current: session.nextId, nextId: session.nextId + 1 };
   const current = id === session.current ? sources[Math.min(index, sources.length - 1)]!.id : session.current;
   return { ...session, sources, current };
+}
+
+/**
+ * Importer un dossier : la session est remplacée par ses sources (au moins une), dans leur ordre, chacune à
+ * l'étape « Diff net » ; la première est affichée. Leurs identifiants sont neufs : rien de ce qui a été
+ * calculé pour l'ancienne session ne peut leur être attribué.
+ */
+export function importSources(session: Session, sources: readonly ImportedSource[]): Session {
+  const imported = sources.map((source, index) => importedSource(session.nextId + index, source));
+  return { sources: imported, current: imported[0]!.id, nextId: session.nextId + imported.length };
+}
+
+/**
+ * Rétablit une session antérieure, celle d'avant un import : ses sources et la source affichée. Son prochain
+ * identifiant reste celui de la session actuelle s'il est plus grand : aucun identifiant donné depuis ne
+ * resservira.
+ */
+export function restoreSession(session: Session, earlier: Session): Session {
+  return { ...earlier, nextId: Math.max(earlier.nextId, session.nextId) };
+}
+
+/**
+ * Vrai si un geste a modifié les sources de la session : en a ajouté ou retiré une, ou changé la chaîne ou le
+ * nom de l'une d'elles. Choisir une source ou une étape, ouvrir un remplacement ou y renoncer n'est que de la
+ * navigation.
+ */
+export function sourcesEdited(before: Session, after: Session): boolean {
+  return (
+    after.sources.length !== before.sources.length ||
+    after.sources.some((source, index) => source.id !== before.sources[index]!.id || edited(before.sources[index]!, source))
+  );
 }
 
 export function selectSource(session: Session, id: number): Session {

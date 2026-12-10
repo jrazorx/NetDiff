@@ -8,6 +8,9 @@
 // À la fin du test, tout doit être vide. Un test qui provoque exprès un signal le relève avec `drain()`.
 
 import { test as base, expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 /** Le fichier construit, ouvert comme par un double-clic. */
@@ -110,6 +113,19 @@ export class Guard {
     page.on('websocket', (webSocket) => this.#signals.webSockets.push(webSocket.url()));
     page.on('download', (download) => this.#signals.downloads.push(download.url()));
   }
+}
+
+/**
+ * Un dossier de sources à importer, au format de NetDiff (ADR-0007) : le contenu de chaque fichier, par son
+ * chemin dans le dossier, `PGMTST1/1-avant.cbl`. Un texte s'écrit en UTF-8, des octets tels quels. Un chemin
+ * qui finit par `/`, `Vide/`, est un dossier vide (son contenu, `''`, n'est pas lu).
+ */
+export type SourceFolder = Readonly<Record<string, string | Uint8Array>>;
+
+/** Ce qu'on glisse depuis l'Explorateur : des fichiers en vrac, par leur nom, et des dossiers, par leur nom. */
+export interface Dragged {
+  readonly files?: Readonly<Record<string, string>>;
+  readonly folders?: Readonly<Record<string, SourceFolder>>;
 }
 
 export interface Frame {
@@ -262,6 +278,274 @@ export class NetDiffPage {
   /** « + Source » : une nouvelle source, que l'assistant affiche aussitôt. */
   async addSource(): Promise<void> {
     await this.sources.getByRole('button', { name: 'Ajouter une source' }).click();
+  }
+
+  /** « Importer un dossier… », sous la liste des sources, à côté de « + Source » : il ouvre le sélecteur de dossier. */
+  get importButton(): Locator {
+    return this.sources.getByRole('button', { name: 'Importer un dossier…', exact: true });
+  }
+
+  /** Les dossiers temporaires écrits pendant le test, effacés à sa fin. */
+  readonly #temporaryFolders: string[] = [];
+
+  /**
+   * Écrit un dossier de sources dans un dossier temporaire, sous le nom `revue`, et rend son chemin. Le
+   * navigateur ne lit les fichiers qu'à l'import : ils restent jusqu'à la fin du test.
+   */
+  async writeFolder(folder: SourceFolder): Promise<string> {
+    const temporary = await mkdtemp(join(tmpdir(), 'netdiff-'));
+    this.#temporaryFolders.push(temporary);
+    const root = join(temporary, 'revue');
+    await mkdir(root);
+    for (const [path, content] of Object.entries(folder)) {
+      if (path.endsWith('/')) {
+        await mkdir(join(root, path), { recursive: true });
+        continue;
+      }
+      await mkdir(dirname(join(root, path)), { recursive: true });
+      await writeFile(join(root, path), content);
+    }
+    return root;
+  }
+
+  /**
+   * Importe un dossier de sources par le bouton : le dossier est écrit dans un dossier temporaire, puis choisi
+   * dans le sélecteur de dossier que le bouton ouvre, comme le ferait le relecteur. Quand du texte est déjà
+   * collé, une confirmation précède la lecture : `{ confirm: true }` y répond « Remplacer » ; sans lui, le
+   * test y répond lui-même, s'il le faut.
+   */
+  async importFolder(folder: SourceFolder, { confirm = false }: { readonly confirm?: boolean } = {}): Promise<void> {
+    const root = await this.writeFolder(folder);
+    const chooser = this.page.waitForEvent('filechooser');
+    await this.importButton.click();
+    await (await chooser).setFiles(root);
+    if (confirm) await this.confirmation.getByRole('button', { name: 'Remplacer', exact: true }).click();
+  }
+
+  /**
+   * Glisse depuis l'Explorateur, puis lâche sur `target`, des fichiers en vrac et des dossiers, comme le ferait
+   * le navigateur. Playwright ne sait pas déposer un vrai dossier (voir `dropFromDisk`) : la page reçoit
+   * dragenter, dragover puis drop avec un faux DataTransfer, qui porte les entrées de ce qu'on glisse
+   * (`webkitGetAsEntry`) et leurs handles (`getAsFileSystemHandle`, File System Access). Il rend les entrées
+   * d'un dossier par lots de `batch` (100 dans Chrome et Edge) ; `handles: false` retire les handles, comme un
+   * navigateur qui n'en donne pas. Comme celui du navigateur, il ne donne fichiers, entrées et handles que
+   * pendant drop, et un dossier y est aussi un fichier qu'on ne peut pas lire.
+   * Comme le navigateur, il n'envoie drop que si dragover l'a accepté : `opened` dit s'il aurait ouvert ce
+   * qu'on a lâché à la place de la page (dragover laissé au navigateur, ou drop non annulé). `failing` fait
+   * échouer le parcours des dossiers, ou la lecture des fichiers, comme un partage réseau perdu.
+   */
+  async dragFromExplorer(
+    target: Locator,
+    dragged: Dragged,
+    { batch = 100, handles = true, failing }: { readonly batch?: number; readonly handles?: boolean; readonly failing?: 'entries' | 'files' } = {},
+  ): Promise<{ opened: boolean }> {
+    type Content = string | number[];
+    type Node = { readonly name: string; readonly content?: Content; readonly children?: readonly Node[] };
+    const tree = (folder: SourceFolder): Node[] => {
+      const root: Node[] = [];
+      for (const [path, content] of Object.entries(folder)) {
+        const names = path.split('/');
+        let level = root;
+        for (const name of names.slice(0, -1)) {
+          let child = level.find((node) => node.name === name && node.children);
+          if (!child) level.push((child = { name, children: [] }));
+          level = child.children as Node[];
+        }
+        // `Vide/` : le dossier seul, sans fichier.
+        if (names.at(-1) === '') continue;
+        level.push({ name: names.at(-1)!, content: typeof content === 'string' ? content : [...content] });
+      }
+      return root;
+    };
+    const nodes: Node[] = [
+      ...Object.entries(dragged.files ?? {}).map(([name, content]) => ({ name, content })),
+      ...Object.entries(dragged.folders ?? {}).map(([name, folder]) => ({ name, children: tree(folder) })),
+    ];
+    return target.evaluate(
+      (element, { nodes, batch, handles, failing }) => {
+        // Le navigateur ne donne fichiers et entrées que pendant drop : ni pendant dragover, ni après.
+        let readable = false;
+        const later = (callback: () => void) => setTimeout(callback);
+        const lost = () => new DOMException('Le dossier n’est plus accessible.', 'NotReadableError');
+        const file = (node: Node) => new File([typeof node.content === 'string' ? node.content : new Uint8Array(node.content!)], node.name);
+        const unreadable = (node: Node) => {
+          const fail = () => Promise.reject(new DOMException('Un dossier ne se lit pas comme un fichier.', 'NotReadableError'));
+          return Object.assign(new File([], node.name), { text: fail, arrayBuffer: fail });
+        };
+        const entry = (node: Node, parent: string): object => {
+          const fullPath = `${parent}/${node.name}`;
+          if (!node.children) {
+            const read = (done: (file: File) => void, fail: (error: DOMException) => void) => later(() => (failing === 'files' ? fail(lost()) : done(file(node))));
+            return { name: node.name, fullPath, isFile: true, isDirectory: false, file: read };
+          }
+          return {
+            name: node.name,
+            fullPath,
+            isFile: false,
+            isDirectory: true,
+            createReader: () => {
+              const entries = node.children!.map((child) => entry(child, fullPath));
+              let next = 0;
+              return {
+                readEntries: (done: (entries: object[]) => void, fail: (error: DOMException) => void) => {
+                  if (failing === 'entries') return later(() => fail(lost()));
+                  const lot = entries.slice(next, next + batch);
+                  next += lot.length;
+                  later(() => done(lot));
+                },
+              };
+            },
+          };
+        };
+        const tick = () => new Promise<void>((resolve) => later(resolve));
+        const handle = (node: Node): object => {
+          if (!node.children) {
+            const getFile = async () => {
+              await tick();
+              if (failing === 'files') throw lost();
+              return file(node);
+            };
+            return { kind: 'file', name: node.name, getFile };
+          }
+          async function* values() {
+            await tick();
+            if (failing === 'entries') throw lost();
+            for (const child of node.children!) yield handle(child);
+          }
+          return { kind: 'directory', name: node.name, values };
+        };
+        const items = nodes.map((node) => ({
+          kind: 'file',
+          type: '',
+          getAsFile: () => (readable ? (node.children ? unreadable(node) : file(node)) : null),
+          webkitGetAsEntry: () => (readable ? entry(node, '') : null),
+          ...(handles && { getAsFileSystemHandle: () => Promise.resolve(readable ? handle(node) : null) }),
+        }));
+        const transfer = {
+          types: ['Files'],
+          items,
+          get files() {
+            return readable ? items.map((item) => item.getAsFile()!) : [];
+          },
+          dropEffect: 'none',
+          effectAllowed: 'all',
+          getData: () => '',
+        };
+        const send = (type: string) => {
+          const event = new DragEvent(type, { bubbles: true, cancelable: true, composed: true });
+          Object.defineProperty(event, 'dataTransfer', { value: transfer });
+          element.dispatchEvent(event);
+          return event;
+        };
+        transfer.dropEffect = 'copy';
+        send('dragenter');
+        transfer.dropEffect = 'copy';
+        const over = send('dragover');
+        if (!over.defaultPrevented) return { opened: true };
+        if (transfer.dropEffect === 'none') return { opened: false };
+        readable = true;
+        const drop = send('drop');
+        readable = false;
+        return { opened: !drop.defaultPrevented };
+      },
+      { nodes, batch, handles, failing },
+    );
+  }
+
+  /**
+   * Dépose un dossier de sources sur `target`, une zone de collage ou n'importe où sur la page, comme depuis
+   * l'Explorateur (voir `dragFromExplorer`). Quand du texte est déjà collé, `{ confirm: true }` répond
+   * « Remplacer » à la confirmation, comme pour `importFolder`.
+   */
+  async dropFolder(
+    target: Locator,
+    folder: SourceFolder,
+    {
+      confirm = false,
+      batch,
+      handles,
+      failing,
+    }: { readonly confirm?: boolean; readonly batch?: number; readonly handles?: boolean; readonly failing?: 'entries' | 'files' } = {},
+  ): Promise<void> {
+    const { opened } = await this.dragFromExplorer(target, { folders: { revue: folder } }, { batch, handles, failing });
+    expect(opened, 'le navigateur n’ouvre pas le dossier à la place de la page').toBe(false);
+    if (confirm) await this.confirmation.getByRole('button', { name: 'Remplacer', exact: true }).click();
+  }
+
+  /**
+   * Dépose sur `target` un vrai dossier de sources, écrit sur le disque, comme depuis l'Explorateur : le
+   * navigateur reçoit le glisser par son protocole de débogage (`Input.dispatchDragEvent`, Chrome et Edge),
+   * avec le chemin du dossier, et le lit lui-même. Seul ce dépôt montre ce que le navigateur laisse vraiment
+   * lire, en file:// surtout ; le faux DataTransfer de `dragFromExplorer` couvre le reste.
+   */
+  async dropFromDisk(target: Locator, folder: SourceFolder): Promise<void> {
+    const root = await this.writeFolder(folder);
+    const box = await target.boundingBox();
+    if (!box) throw new Error('la cible du dépôt n’est pas affichée');
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const cdp = await this.page.context().newCDPSession(this.page);
+    // dragOperationsMask 1 : une copie, ce que propose l'Explorateur et qu'accepte la page.
+    const data = { items: [], files: [root], dragOperationsMask: 1 };
+    for (const type of ['dragEnter', 'dragOver', 'drop'] as const) await cdp.send('Input.dispatchDragEvent', { type, ...at, data });
+    await cdp.detach();
+  }
+
+  /** La confirmation qui précède un import quand du texte est déjà collé : « Remplacer » ou « Annuler ». */
+  get confirmation(): Locator {
+    return this.page.getByRole('dialog', { name: 'Remplacer la session ?' });
+  }
+
+  /**
+   * Retient, à partir de maintenant, les lectures de fichiers de la page jusqu'à `release()`, comme un disque
+   * très lent : de quoi voir un import pendant sa lecture. `count()` dit combien de lectures ont été demandées.
+   */
+  async holdReading(): Promise<{ readonly count: () => Promise<number>; readonly release: () => Promise<void> }> {
+    await this.page.evaluate(() => {
+      const read = Blob.prototype.arrayBuffer;
+      const held = { count: 0, release: () => {} };
+      const released = new Promise<void>((resolve) => (held.release = resolve));
+      Object.assign(window, { __heldReading: held });
+      Blob.prototype.arrayBuffer = function (this: Blob) {
+        held.count++;
+        return released.then(() => read.call(this));
+      };
+    });
+    type Held = { __heldReading: { count: number; release: () => void } };
+    return {
+      count: () => this.page.evaluate(() => (window as unknown as Held).__heldReading.count),
+      release: () => this.page.evaluate(() => (window as unknown as Held).__heldReading.release()),
+    };
+  }
+
+  /**
+   * Fait échouer, à partir de maintenant et jusqu'à `restore()`, les lectures de fichiers de la page, comme un
+   * dossier qui n'est plus accessible au moment de sa lecture.
+   */
+  async failReading(): Promise<{ readonly restore: () => Promise<void> }> {
+    await this.page.evaluate(() => {
+      const read = Blob.prototype.arrayBuffer;
+      Object.assign(window, { __restoreReading: () => (Blob.prototype.arrayBuffer = read) });
+      Blob.prototype.arrayBuffer = () => Promise.reject(new DOMException('Le dossier n’est plus accessible.', 'NotReadableError'));
+    });
+    return { restore: () => this.page.evaluate(() => void (window as unknown as { __restoreReading: () => void }).__restoreReading()) };
+  }
+
+  /**
+   * La région du résumé, sous la liste des sources : toujours dans la page, vide tant qu'aucun import n'a rien à
+   * dire, pour que les lecteurs d'écran annoncent le résumé qui y paraît.
+   */
+  get summaryRegion(): Locator {
+    return this.sources.getByRole('status', { name: "Résumé de l'import" });
+  }
+
+  /** Le résumé du dernier import, dans sa région : ce qui a été importé, « Annuler » et sa ✕. */
+  get summary(): Locator {
+    return this.summaryRegion.filter({ hasText: /\S/ });
+  }
+
+  /** Efface les dossiers temporaires du test. */
+  async removeTemporaryFolders(): Promise<void> {
+    for (const folder of this.#temporaryFolders.splice(0)) await rm(folder, { recursive: true, force: true });
   }
 
   /** La ✕ de la ligne d'une source, qui n'apparaît qu'au survol de la ligne : la retire de la session. */
@@ -507,7 +791,9 @@ export const test = base.extend<{ guard: Guard; app: NetDiffPage }>({
     { auto: true },
   ],
   app: async ({ page }, use) => {
-    await use(new NetDiffPage(page));
+    const app = new NetDiffPage(page);
+    await use(app);
+    await app.removeTemporaryFolders();
   },
 });
 

@@ -28,6 +28,13 @@ export interface SourceAlerts {
   readonly zones: readonly (readonly ShownAlert[])[];
   /** Toutes celles qui restent sur la chaîne, une fois chacune : un point orange sur la ligne de la source. */
   readonly all: readonly ShownAlert[];
+  /**
+   * Les notes du moteur sur les états de chaque zone (un change set importé aux états identiques) : à lire dans
+   * l'étape, sans point orange, et sans compter parmi les alertes.
+   */
+  readonly zoneNotes: readonly (readonly string[])[];
+  /** Toutes les notes de la chaîne, une fois chacune : avec les alertes, à l'étape « Diff net ». */
+  readonly notes: readonly string[];
 }
 
 /** L'alerte de volume d'une session : sur la zone dont le texte fait passer le volume total collé au-delà de 100 Mo. */
@@ -68,7 +75,15 @@ export function sourceAlerts(
     for (const zone of alertZones) zones[zone]!.push(shown);
   }
   if (volume?.source === source.id) zones[volume.zone]?.push({ message: volume.message });
-  return { zones, all: [...new Set(zones.flat())] };
+  const zoneNotes: string[][] = Array.from({ length: zoneCount(source) }, () => []);
+  const notes: string[] = [];
+  for (const note of computation?.netDiff.notes ?? []) {
+    const noteZones = note.states.map(zoneOfState);
+    if (!noteZones.every((zone) => computedOn(source, computation!.chain, zone))) continue;
+    for (const zone of noteZones) zoneNotes[zone]!.push(note.message);
+    notes.push(note.message);
+  }
+  return { zones, all: [...new Set(zones.flat())], zoneNotes, notes };
 }
 
 function fixOf(alert: Alert): AlertFix | undefined {
@@ -93,22 +108,25 @@ function fixOf(alert: Alert): AlertFix | undefined {
 
 /**
  * L'alerte de volume d'une session, s'il y a lieu : sur la zone dont le texte fait passer le volume total
- * collé au-delà de `MAX_VOLUME`, les sources et leurs zones comptées dans l'ordre. Un texte identique à
- * celui de la zone précédente, gardé une seule fois, ne compte qu'une fois.
+ * collé ou importé au-delà de `MAX_VOLUME`, les sources et leurs zones comptées dans l'ordre. Un texte
+ * identique à celui de la zone précédente, gardé une seule fois, ne compte qu'une fois. Dès qu'un texte
+ * importé y entre, l'alerte ne parle plus de collage.
  */
 export function volumeAlert(sources: readonly SourceInput[]): VolumeAlert | null {
   let volume = 0;
+  let imported = false;
   for (const source of sources) {
     for (let zone = 0; zone < zoneCount(source); zone++) {
       const text = textOf(source, zone);
       if (!text || (zone > 0 && textOf(source, zone - 1)?.text === text.text)) continue;
       volume += text.text.length;
+      imported ||= text.origin.kind === 'imported';
       if (volume > MAX_VOLUME) {
         const megabytes = Math.round(volume / 1_000_000);
         return {
           source: source.id,
           zone,
-          message: `Volume total collé au-delà de 100 Mo (${megabytes} Mo avec ce texte) : le calcul peut ralentir.`,
+          message: `Volume total ${imported ? '' : 'collé '}au-delà de 100 Mo (${megabytes} Mo avec ce texte) : le calcul peut ralentir.`,
         };
       }
     }

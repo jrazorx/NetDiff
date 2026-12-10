@@ -47,6 +47,74 @@
     </li>
   </ol>
 
+  <h3>Importer un dossier</h3>
+  <p>
+    Plutôt que de coller chaque texte, « Importer un dossier… », sous la liste des sources, lit un dossier
+    préparé sur ce poste, à la main ou par un outil d'export : un sous-dossier par source, qui donne son nom à la
+    source, en majuscules. Chaque sous-dossier contient les états de sa chaîne, numérotés dans l'ordre :
+    1-avant.cbl, 2-apres.cbl, 3-avant.cbl, 4-apres.cbl… L'extension et la casse sont libres, et le numéro, de 1 à
+    999, se lit comme un nombre : 10 vient après 9, et 007 est 7. Chaque Avant suivi de l'Après du numéro suivant
+    forme un change set ; l'Avant d'un change set peut différer de l'Après du précédent : c'est l'écart tiers.
+  </p>
+  <p>
+    Un Après seul, en tête de chaîne, est une source créée par le Work Item : son Avant 1 est vide. Un Avant
+    seul, en fin de chaîne, est une source supprimée : son Après est vide, et le diff net montre toutes les
+    lignes de la base reconstituée comme supprimées.
+  </p>
+  <p>
+    Un trou dans la numérotation, au milieu de la chaîne ou avant le premier numéro, est un état manquant, car la
+    numérotation commence à 1 : il prend le côté qui suit celui de l'état précédent (un Après après un Avant, un Avant
+    après un Après, un Avant pour le numéro 1), et forme sa paire comme les autres. La source s'ouvre alors sur la note
+    de chaîne incomplète : le diff net s'arrête au dernier change set complet. Colle l'état manquant par un clic sur son
+    point « à coller », dans la frise, et le diff net se complète. Le résumé nomme chaque état manquant, par source et
+    par numéro.
+  </p>
+  <p>
+    L'import remplace toute la session. Les sources se rangent par ordre alphabétique, la première s'affiche, et
+    toutes sont à l'étape « Diff net ». Chaque état de la frise affiche son nom dans le dossier, par exemple
+    3-avant.cbl. Un état de 0 octet est un état vide.
+  </p>
+  <p>
+    Les états se lisent en UTF-8, un BOM en tête accepté. Un état qui n'est pas de l'UTF-8 valide n'est pas importé,
+    plutôt que d'afficher des caractères remplacés qui feraient des différences fantômes : il reste à coller depuis
+    la frise, et le résumé le nomme. Les autres états de sa source sont importés.
+  </p>
+  <p>
+    Si du texte est déjà en place, une confirmation précède la lecture du dossier ; sur une session vide, il n'y en
+    a pas. Pendant la lecture, la ligne de statut, en bas du diff, dit « Import en cours… », et un seul import se
+    fait à la fois : un second, lancé pendant la lecture, est refusé. Une fois la session remplacée, un résumé, sous
+    la liste des sources, donne le nombre de sources et de change sets importés. Il reste affiché quand tu choisis
+    une source ou une étape, et se ferme dès que tu modifies la session, ou par sa ✕. Tant qu'il est là, son
+    « Annuler » rétablit la session d'avant l'import, avec la source qui était affichée.
+  </p>
+  <p>
+    Un dossier un peu sale s'importe quand même. Ce qui ne suit pas le format est ignoré : un autre nom qu'un
+    état, dont un numéro hors de 1 à 999 (une date par exemple), ce qui est rangé plus profond qu'un sous-dossier
+    de source, ou posé à la racine du dossier ; le résumé en donne le nombre. Un sous-dossier sans état est écarté, comme le second, par ordre alphabétique, de deux
+    sous-dossiers dont les noms ne diffèrent que par la casse : le résumé les nomme. Un dossier qui ne donne
+    aucune source, celui qui contient le dossier des sources par exemple, est refusé, sans confirmation : la
+    ligne de statut rappelle la disposition attendue, et rien ne change, ni la session, ni le résumé du dernier
+    import.
+  </p>
+  <p>
+    À la sélection du dossier, Chrome et Edge font confirmer un « téléversement » : ce n'en est pas un, rien ne
+    quitte le navigateur, qui lit le dossier sur ce poste. Pour l'éviter, glisse le dossier depuis l'Explorateur et
+    dépose-le n'importe où sur la page, même sur une zone de collage : c'est le même import.
+  </p>
+  <p>
+    Sur une chaîne importée, les noms disent lequel est l'Avant : « Avant et Après inversés ? » ne s'affiche pas, et
+    un Avant qui ressemble trop peu à l'Après précédent signale qu'un change set manque peut-être. Un change set dont
+    l'Avant et l'Après sont identiques reste dans la chaîne, avec la note « Avant et Après identiques », sans point
+    orange : une source dont tous les change sets sont ainsi s'affiche avec +0 −0. Les autres alertes restent. Un état
+    remplacé par un collage retrouve les alertes d'un texte collé.
+  </p>
+  <p>
+    NetDiff ne sait que ce que disent ces noms : une paire absente du dossier, par exemple une modification que
+    l'outil d'export n'a pas pu écrire, se lit comme un écart tiers, et son travail n'apparaît pas dans le diff
+    net. De même, un Après que l'outil d'export n'a pas pu lire, en fin de chaîne, se lit comme une suppression
+    de la source, et une suppression suivie d'une recréation se lit comme une seule paire.
+  </p>
+
   <h3>Le panneau et le diff net</h3>
   <p>
     Le panneau de gauche gère les sources : en haut, la liste des sources du Work Item ; dessous, la frise de

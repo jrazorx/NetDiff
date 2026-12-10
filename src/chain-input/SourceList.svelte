@@ -1,8 +1,10 @@
 <!--
   La liste des sources de la session, en haut du panneau : une ligne par source, dans l'ordre où le relecteur
-  les a ajoutées. Chacune donne le nom de la source, le `+x −y` de son diff net, son nombre de chevauchements et
+  les a ajoutées, ou dans celui de l'import. Chacune donne le nom de la source, le `+x −y` de son diff net, son nombre de chevauchements et
   un point orange s'il reste une alerte sur sa chaîne. Un clic affiche la source ; « + Source », sous la
-  dernière ligne, en ajoute une ; la ✕ d'une ligne la retire (« Annuler » la rétablit).
+  dernière ligne, en ajoute une, et « Importer un dossier… », à côté, remplace la session par les sources
+  d'un dossier, dont le résumé s'affiche dessous (« Annuler » rétablit la session d'avant) ; la ✕ d'une ligne
+  retire sa source (« Annuler » la rétablit).
 -->
 <script lang="ts" module>
   export interface SourceItem {
@@ -21,6 +23,9 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { count } from '../diff-view/texts';
+  import FolderButton from '../folder-import/FolderButton.svelte';
+  import type { FolderListing } from '../folder-import/folder-reading';
+  import Summary, { type ImportSummary } from '../folder-import/ImportSummary.svelte';
 
   interface Props {
     items: readonly SourceItem[];
@@ -32,9 +37,17 @@
     onAdd: () => void;
     onRemove: (id: number) => void;
     onUndo: () => void;
+    /** Un dossier de sources est choisi. */
+    onImport: (folder: FolderListing) => void;
+    /** Le résumé du dernier import, tant qu'il reste affiché. */
+    summary: ImportSummary | null;
+    /** « Annuler » du résumé : la session d'avant l'import. */
+    onUndoImport: () => void;
+    /** La ✕ du résumé. */
+    onCloseSummary: () => void;
   }
 
-  let { items, current, removed, onSelect, onAdd, onRemove, onUndo }: Props = $props();
+  let { items, current, removed, onSelect, onAdd, onRemove, onUndo, onImport, summary, onUndoImport, onCloseSummary }: Props = $props();
 
   /** Le bouton de chaque ligne, par source, pour lui rendre le focus. */
   const rows: Record<number, HTMLButtonElement> = {};
@@ -54,6 +67,14 @@
     onUndo();
     await tick();
     if (id !== undefined) rows[id]?.focus();
+  }
+
+  // Le résumé emporte le focus avec lui : il passe sur la ligne de la source affichée, celle d'avant
+  // l'import après « Annuler ».
+  async function leaveSummary(action: () => void) {
+    action();
+    await tick();
+    rows[current]?.focus();
   }
 
   /** Ce que la ligne dit, en clair : « PGMFACT1, +12 −3, 2 chevauchements, 1 alerte ». */
@@ -99,10 +120,14 @@
       </li>
     {/each}
   </ul>
-  <button type="button" class="add" aria-label="Ajouter une source" title="Ajouter une source" onclick={onAdd}>+ Source</button>
+  <div class="actions">
+    <button type="button" class="add" aria-label="Ajouter une source" title="Ajouter une source" onclick={onAdd}>+ Source</button>
+    <FolderButton onFolder={onImport} />
+  </div>
   {#if removed}
     <p class="removed-notice" role="status">{removed.message} <button type="button" onclick={undo} bind:this={undoButton}>Annuler</button></p>
   {/if}
+  <Summary {summary} onUndo={() => leaveSummary(onUndoImport)} onClose={() => leaveSummary(onCloseSummary)} />
 </nav>
 
 <style>
@@ -240,6 +265,13 @@
 
   .remove:hover {
     color: var(--text);
+  }
+
+  /* « + Source » et « Importer un dossier… », côte à côte sous la dernière ligne. */
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
   }
 
   .add {

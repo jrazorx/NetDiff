@@ -2,7 +2,18 @@
   import { tick, untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import ChainWizard from './chain-input/ChainWizard.svelte';
-  import { addSource, currentSource, newSession, removeSource, selectSource, updateSource, type Session } from './chain-input/session';
+  import {
+    addSource,
+    currentSource,
+    importSources,
+    newSession,
+    removeSource,
+    restoreSession,
+    selectSource,
+    sourcesEdited,
+    updateSource,
+    type Session,
+  } from './chain-input/session';
   import { sourceAlerts, volumeAlert, type SourceAlerts, type VolumeAlert } from './chain-input/source-alerts';
   import { hasText, netDiffTexts, type Computation, type SourceInput } from './chain-input/source-input';
   import { sourceNaming, type SourceNaming } from './chain-input/source-naming';
@@ -11,6 +22,9 @@
   import { describeHighlight, describeSelection, differenceCount, overlapCount } from './diff-view/texts';
   import { unifiedDiff } from './diff-view/unified-diff';
   import type { Chain, ComparisonOptions, NetDiff } from './engine';
+  import { FolderImport } from './folder-import/folder-import.svelte';
+  import FolderDrop from './folder-import/FolderDrop.svelte';
+  import ImportConfirmation from './folder-import/ImportConfirmation.svelte';
   import Help from './help/Help.svelte';
   import { provideIndentGuides } from './settings/guides-context';
   import { readSettings, rememberSettings, type PageSettings } from './settings/page-settings';
@@ -210,20 +224,62 @@
   let removal = $state.raw<{ id: number; message: string; before: Session; after: Session } | null>(null);
   const undoable = $derived(removal?.after === session ? removal : null);
 
+  /**
+   * L'import d'un dossier de sources (ADR-0007) : il remplace la session par les sources lues, d'un coup.
+   * Les calculs et les sélections de l'ancienne session sont abandonnés : un résultat tardif ne retrouve
+   * aucune de ses sources. « Annuler » du résumé rétablit la session d'avant, avec ses calculs et ses
+   * sélections ; les identifiants des sources importées ne resserviront pas.
+   */
+  const folderImport = new FolderImport({
+    pasted: () => pasted,
+    replace: (sources) => {
+      const before = { session, computed, selections };
+      session = importSources(session, sources);
+      computed = new Map();
+      selections = new Map();
+      removal = null;
+      return () => {
+        session = restoreSession(session, before.session);
+        computed = before.computed;
+        selections = before.selections;
+      };
+    },
+    notice: showNotice,
+  });
+
+  /**
+   * Un geste du relecteur sur la session. S'il en modifie les sources, le résumé du dernier import se ferme :
+   * il ne reste affiché que pendant la navigation (choisir une source ou une étape).
+   */
+  function changeSession(next: Session) {
+    if (sourcesEdited(session, next)) folderImport.close();
+    session = next;
+  }
+
   function remove(id: number) {
     const label = sourceItems.find((item) => item.id === id)?.label ?? 'Source';
     const after = removeSource(session, id);
     removal = { id, message: `${label} supprimée.`, before: session, after };
-    session = after;
+    changeSession(after);
     const next = new Map(computed);
     next.delete(id);
     computed = next;
   }
 
   function undo() {
-    if (undoable) session = undoable.before;
+    if (undoable) changeSession(undoable.before);
     removal = null;
   }
+
+  /** Un geste de l'assistant sur la source affichée. */
+  function changeSource(next: SourceInput) {
+    changeSession(updateSource(session, next));
+  }
+
+  /** Ce que dit la ligne de statut. Pendant la lecture d'un import, un avis passe devant, le temps de se lire. */
+  const status = $derived(
+    folderImport.reading ? notice || 'Import en cours…' : computing ? 'Calcul en cours…' : failed ? COMPUTE_FAILED : notice,
+  );
 
   // Rien n'est conservé : prévenir avant de fermer l'onglet dès qu'un texte est collé.
   $effect(() => {
@@ -260,10 +316,10 @@
   }
 
   /** Un avis passager, dans la ligne de statut. */
-  function showNotice(message: string) {
+  function showNotice(message: string, duration = 2400) {
     notice = message;
     clearTimeout(noticeTimer);
-    noticeTimer = setTimeout(() => (notice = ''), 2400);
+    noticeTimer = setTimeout(() => (notice = ''), duration);
   }
 
   function toggleExpanded() {
@@ -307,6 +363,10 @@
   >
 {/snippet}
 
+<!-- Un dossier lâché sur la page s'importe comme par le bouton ; tout autre objet lâché hors d'une zone de
+     collage est refusé. -->
+<FolderDrop onFolder={(folder) => folderImport.start(folder)} onNotice={showNotice} />
+
 <!-- Le panneau de gauche (ADR-0006) : tout ce qui gère les sources, de haut en bas. Le diff net garde la
      hauteur de la fenêtre, dans la colonne de droite. Replié, le panneau reste dans la page, caché : il se
      rouvre tel qu'il était. -->
@@ -336,10 +396,14 @@
     items={sourceItems}
     current={session.current}
     removed={undoable}
-    onSelect={(id) => (session = selectSource(session, id))}
-    onAdd={() => (session = addSource(session))}
+    onSelect={(id) => changeSession(selectSource(session, id))}
+    onAdd={() => changeSession(addSource(session))}
     onRemove={remove}
     onUndo={undo}
+    onImport={(folder) => folderImport.start(folder)}
+    summary={folderImport.summary}
+    onUndoImport={() => folderImport.undo()}
+    onCloseSummary={() => folderImport.close()}
   />
 
   <!-- La source affichée : son nom, la frise de sa chaîne, puis la carte de l'étape en cours, ou ses alertes
@@ -347,13 +411,13 @@
   <section class="input" aria-label="Saisie de la source">
     {#key source.id}
       <ChainWizard
-        bind:source={() => source, (next) => (session = updateSource(session, next))}
+        bind:source={() => source, changeSource}
         gaps={netDiff?.thirdPartyGaps ?? []}
         chain={current?.computation?.chain ?? NO_CHAIN}
         {computing}
         {naming}
-        alerts={alerts.zones}
-        allAlerts={alerts.all}
+        {alerts}
+        emptySession={!pasted}
       />
     {/key}
   </section>
@@ -390,6 +454,7 @@
     {changeSets}
     {ignoreWhitespace}
     {ignoreCase}
+    displayed={input.id === session.current}
     onCompute={() => computeStarted(input.id)}
     onResult={(computation) => computeEnded(input.id, computation)}
     onFailure={() => computeFailed(input.id)}
@@ -453,10 +518,16 @@
     {:else}
       <p class="waiting">Le diff net s'affichera ici dès que le change set 1 sera complet.</p>
     {/if}
-    <!-- Le calcul en cours, son échec, ou un avis passager : par-dessus le diff, sans lui prendre de hauteur. -->
-    <p class="status" role="status">{computing ? 'Calcul en cours…' : failed ? COMPUTE_FAILED : notice}</p>
+    <!-- L'import ou le calcul en cours, l'échec du calcul, ou un avis passager : par-dessus le diff, sans lui
+         prendre de hauteur. -->
+    <p class="status" role="status">{status}</p>
   </section>
 </main>
+
+<!-- La confirmation d'un import, hors du panneau : elle s'affiche même quand il est replié. -->
+{#if folderImport.confirmation}
+  <ImportConfirmation sources={folderImport.confirmation.sources} onAnswer={folderImport.confirmation.answer} />
+{/if}
 
 <style>
   /* Deux colonnes (ADR-0006) : le panneau, de largeur fixe, et le diff, qui prend le reste. Chacune défile

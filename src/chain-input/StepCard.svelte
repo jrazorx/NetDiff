@@ -33,6 +33,10 @@
     naming: SourceNaming;
     /** Les alertes du texte de la zone, en clair dans l'étape, avec leur correction en un clic. */
     alerts: readonly ShownAlert[];
+    /** Les notes sur le texte de la zone, sans point orange : « Change set 2 : Avant et Après identiques. » */
+    notes: readonly string[];
+    /** Vrai tant qu'aucun texte n'est collé dans la session : sa première zone rappelle qu'un dossier s'y dépose. */
+    emptySession: boolean;
     onNotice: (message: string) => void;
     /** Le bouton qui corrige une alerte : « Échanger Avant et Après »… */
     onFix: (fix: AlertFix) => void;
@@ -41,7 +45,7 @@
     onRemoveChangeSet: (changeSet: number) => void;
   }
 
-  let { source = $bindable(), zone, naming, alerts, onNotice, onFix, onClear, onRemoveChangeSet }: Props = $props();
+  let { source = $bindable(), zone, naming, alerts, notes, emptySession, onNotice, onFix, onClear, onRemoveChangeSet }: Props = $props();
   let viewing = $state(false);
 
   const title = $derived(zoneTitle(zone));
@@ -50,8 +54,10 @@
   const zones = $derived(zoneCount(source));
   const lastAfter = $derived(zone === zones - 1);
   const replacing = $derived(source.replacing === zone);
+  // La première zone d'une session vide rappelle qu'un dossier de sources se dépose aussi.
   const placeholder = $derived(
-    `Colle ici l'${sideName(side)} du change set ${changeSet + 1} (Ctrl+V), ou dépose un fichier`,
+    `Colle ici l'${sideName(side)} du change set ${changeSet + 1} (Ctrl+V), ou dépose un fichier` +
+      (zone === 0 && emptySession ? ', ou dépose un dossier de sources' : ''),
   );
 
   function received(pasted: string, origin: Origin) {
@@ -70,9 +76,16 @@
    * défaut celui de la source.
    */
   function describe({ lines, origin }: ZoneText): string {
-    if (origin.kind === 'empty') return 'Vide — source créée par le Work Item ✓';
+    if (origin.kind === 'empty') return `Vide — source ${side === 'before' ? 'créée' : 'supprimée'} par le Work Item ✓`;
     const name = naming.zones[zone] || naming.name;
-    return `${name ? `${name} — ` : ''}${count(lines)} — ${origin.kind === 'file' ? `fichier ${origin.name}` : 'collé'} ✓`;
+    return `${name ? `${name} — ` : ''}${count(lines)} — ${provenance(origin)} ✓`;
+  }
+
+  /** D'où vient le texte : « collé », « fichier PGMFACT1.cbl », « importé de 3-avant.cbl ». */
+  function provenance(origin: Origin): string {
+    if (origin.kind === 'file') return `fichier ${origin.name}`;
+    if (origin.kind === 'imported') return `importé de ${origin.name}`;
+    return 'collé';
   }
 </script>
 
@@ -110,6 +123,9 @@
 
   {#each alerts as alert (alert.message)}
     <AlertLine {alert} {onFix} />
+  {/each}
+  {#each notes as note (note)}
+    <p class="note">{note}</p>
   {/each}
 
   {#if lastAfter && text && !replacing}
@@ -156,6 +172,12 @@
   h2 {
     margin: 0.15rem 0 0.6rem;
     font-size: 16px;
+  }
+
+  /* Une note, sous les alertes : un fait à savoir, sans le point orange d'une alerte. */
+  .note {
+    margin: 0.5rem 0 0;
+    color: var(--muted);
   }
 
   /* L'étiquette sur toute la largeur de la carte, ses boutons dessous, à droite. */

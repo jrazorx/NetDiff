@@ -1,7 +1,7 @@
 // Les messages entre la page et le Worker du calcul, et la façon dont les textes d'une chaîne y passent :
 // chacun une seule fois.
 
-import type { Chain, ChangeSet, ComparisonOptions, NetDiff, ThirdPartyGapLines } from '../engine';
+import type { Chain, ChangeSet, ComparisonOptions, NetDiff, StateOrigin, ThirdPartyGapLines } from '../engine';
 
 /** Le diff net d'une chaîne. */
 export interface NetDiffRequest {
@@ -9,6 +9,8 @@ export interface NetDiffRequest {
   readonly id: number;
   /** Les textes des états de la chaîne : Avant 1, Après 1, Avant 2… */
   readonly states: readonly StateText[];
+  /** L'origine de chacun de ces états, pour les contrôles de saisie : quelques octets, envoyés à chaque fois. */
+  readonly origins: readonly StateOrigin[];
   /** Les toggles de la barre d'outils, pour tout le calcul. */
   readonly options: ComparisonOptions;
 }
@@ -82,7 +84,7 @@ export class StateTextEncoder {
 export class StateTextDecoder {
   #received: readonly (string | undefined)[] = [];
 
-  decode(states: readonly StateText[]): Chain {
+  decode(states: readonly StateText[], origins: readonly StateOrigin[]): Chain {
     const texts: (string | undefined)[] = [];
     for (const [state, sent] of states.entries()) {
       if (sent === null) texts.push(undefined);
@@ -91,7 +93,9 @@ export class StateTextDecoder {
     }
     this.#received = texts;
     const changeSets: ChangeSet[] = [];
-    for (let state = 0; state < texts.length; state += 2) changeSets.push({ before: texts[state], after: texts[state + 1] });
+    for (let state = 0; state < texts.length; state += 2) {
+      changeSets.push({ before: texts[state], after: texts[state + 1], origins: { before: origins[state], after: origins[state + 1] } });
+    }
     return { changeSets };
   }
 }

@@ -12,7 +12,7 @@ self.onmessage = (event: MessageEvent<EngineRequest>) => {
   const request = event.data;
   const response: EngineResponse =
     request.kind === 'net-diff'
-      ? { kind: 'net-diff', id: request.id, netDiff: computeNetDiff(states.decode(request.states), request.options) }
+      ? { kind: 'net-diff', id: request.id, netDiff: computeNetDiff(states.decode(request.states, request.origins), request.options) }
       : { kind: 'gap-lines', lines: thirdPartyGapLines(request.after, request.nextBefore) };
   self.postMessage(response);
 };
