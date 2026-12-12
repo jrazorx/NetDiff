@@ -59,7 +59,8 @@ export interface DiffViewOptions {
   /**
    * Appelé à chaque ligne désignée par un geste du relecteur : un clic dans le code, ou sur une case vide ; la
    * différence ou le chevauchement qu'il sélectionne par la navigation (N/P, C/⇧C, le ruban, un repère, la barre
-   * d'un bandeau). Sans lui, rien n'est signalé (diff d'un écart tiers).
+   * d'un bandeau) ; l'occurrence atteinte par F7 ou le ruban ; la ligne d'un saut (`showLine`). Sans lui, rien
+   * n'est signalé (diff d'un écart tiers).
    */
   readonly onDesignate?: (designation: Designation) => void;
 }
@@ -97,7 +98,8 @@ export interface DiffView {
   /**
    * Amène la ligne `line` du côté `side` à 40 px du haut de la zone visible, ou aussi près que possible en fin de
    * document, en dépliant la zone repliée qui la cache, et l'encadre brièvement. La sélection et la mise en
-   * évidence des occurrences restent ce qu'elles sont. Le saut vers un nœud de l'outline.
+   * évidence des occurrences restent ce qu'elles sont. Le saut vers un nœud de l'outline : il désigne la ligne,
+   * de chaque côté, sans choisir le côté.
    */
   showLine(side: SideKind, line: number): void;
   destroy(): void;
@@ -229,8 +231,8 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
   };
 
   /**
-   * Signale une ligne amenée à l'écran par la navigation (l'occurrence atteinte par F7), sans choisir le côté :
-   * de l'autre côté, sa ligne correspondante, ou la ligne juste au-dessus de l'endroit où elle manque.
+   * Signale une ligne amenée à l'écran par la navigation (l'occurrence atteinte par F7, l'en-tête d'un saut), sans
+   * choisir le côté : de l'autre côté, sa ligne correspondante, ou la ligne juste au-dessus de l'endroit où elle manque.
    */
   const designateLine = (side: SideKind, line: number) => {
     const lines = options.onDesignate && sideLines(items, side, line);
@@ -450,6 +452,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
       framed = cells.cellOf({ side, line }) ?? null;
       framed?.classList.add('framed');
       frameTimer = setTimeout(unframe, FRAME_DURATION);
+      designateLine(side, line);
     },
     destroy() {
       unframe();

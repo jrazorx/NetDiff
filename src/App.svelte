@@ -365,13 +365,11 @@
 
   /**
    * Un clic sur un nom de l'outline : le diff vient sur l'en-tête du nœud, du côté affiché, et le nœud devient
-   * celui qui est mis en évidence. L'endroit n'est connu que de ce côté.
+   * celui qui est mis en évidence. La vue désigne la ligne de chaque côté, sans changer de côté.
    */
   function jumpTo(node: number) {
     const target = outline?.[node];
-    if (!target) return;
-    place = side === 'base' ? { base: target.line, after: null } : { base: null, after: target.line };
-    view?.showLine(side, target.line);
+    if (target) view?.showLine(side, target.line);
   }
 
   /** Replie ou rouvre le panneau : le focus passe au bouton qui fait l'inverse, à la place de celui qui disparaît. */

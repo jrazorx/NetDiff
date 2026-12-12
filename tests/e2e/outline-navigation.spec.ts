@@ -183,4 +183,27 @@ test.describe('la mise en évidence suit la navigation', () => {
     await app.ribbon.getByRole('button', { name: /^WS-NB : occurrence 3 sur 3 · / }).click();
     await expect(app.outlineNode('9000-ERREUR')).toHaveAttribute('aria-current', 'true');
   });
+
+  test('le saut garde le côté, et l’en-tête atteint est connu des deux côtés : la bascule met en évidence son nœud de l’autre côté', async ({
+    app,
+  }) => {
+    await app.openChangeSet(BEFORE, AFTER);
+
+    await app.outlineNode('1000-AJOUT').click();
+    await expect(app.outlineNode('1000-AJOUT')).toHaveAttribute('aria-current', 'true');
+    await app.outlineSide('Base').click();
+    await expect(app.outlineNode('0000-DEBUT'), '1000-AJOUT manque à la base sous la fin de 0000-DEBUT').toHaveAttribute('aria-current', 'true');
+
+    await app.outlineNode('3000-CONTROLER').click();
+    await expect(app.outlineTree, 'le saut garde le côté').toHaveAccessibleName('Outline de la base reconstituée');
+    await app.outlineSide('Après').click();
+    await expect(app.outlineNode('2000-TRAITER'), '3000-CONTROLER manque à l’Après sous la fin de 2000-TRAITER').toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+
+    await app.outlineNode('9000-ERREUR').click();
+    await app.outlineSide('Base').click();
+    await expect(app.outlineNode('9000-ERREUR'), 'la ligne correspondante de son en-tête').toHaveAttribute('aria-current', 'true');
+  });
 });
