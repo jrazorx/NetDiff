@@ -5,7 +5,7 @@
 // gardent leur effet quand le focus y est. COBOL synthétique uniquement (ADR-0002).
 
 import { OVERLAP_CHAIN } from '../cobol/overlap-chain.ts';
-import { text } from '../cobol/pgm0.ts';
+import { PGM0, replaceLine, text } from '../cobol/pgm0.ts';
 import { clickWord } from './click-word.ts';
 import { expect, OUTLINE_WIDTH, scrollerOf, test } from './fixtures.ts';
 
@@ -108,6 +108,31 @@ test.describe('réduire et développer', () => {
     await expect(app.outlineNode('DATA DIVISION')).toHaveAttribute('aria-expanded', 'true');
     await expect(app.outlineNode('TRAITEMENT SECTION')).toHaveAttribute('aria-expanded', 'true');
     await expect(app.outlineNode('WORKING-STORAGE SECTION')).toBeVisible();
+    await expect(app.outlineNode('2000-TRAITER')).toBeVisible();
+  });
+
+  test('passer à l’autre côté, ou à une autre source, puis revenir, redéveloppe tout : ce qui était réduit n’est pas retrouvé', async ({ app }) => {
+    await app.openChangeSet(BEFORE, AFTER);
+    await app.outlineSide('Base').click();
+    await app.outlineTwisty('TRAITEMENT SECTION').click();
+    await expect(app.outlineNode('2000-TRAITER')).toBeHidden();
+
+    await app.outlineSide('Après').click();
+    await expect(app.outlineNode('TRAITEMENT SECTION')).toHaveAttribute('aria-expanded', 'true');
+    await app.outlineSide('Base').click();
+
+    await expect(app.outlineTree).toHaveAccessibleName('Outline de la base reconstituée');
+    await expect(app.outlineNode('TRAITEMENT SECTION'), 'de retour sur la base').toHaveAttribute('aria-expanded', 'true');
+    await expect(app.outlineNode('2000-TRAITER')).toBeVisible();
+
+    await app.outlineTwisty('TRAITEMENT SECTION').click();
+    await expect(app.outlineNode('2000-TRAITER')).toBeHidden();
+    await app.addSource();
+    await app.pasteChangeSet(PGM0, text(replaceLine(17, '           ADD 2 TO WS-CPT')));
+    await expect(app.outlineNode('9000-ERREUR')).toBeVisible();
+    await app.sourceRow('PGMARB').click();
+
+    await expect(app.outlineNode('TRAITEMENT SECTION'), 'de retour sur la source').toHaveAttribute('aria-expanded', 'true');
     await expect(app.outlineNode('2000-TRAITER')).toBeVisible();
   });
 

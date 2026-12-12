@@ -216,8 +216,8 @@
   <p>
     Le triangle ▾ d'une division ou d'une section la réduit d'un clic, comme dans RDz, et ▸ la développe : ses
     nœuds disparaissent de l'outline, et Ctrl+F ne les trouve plus. L'outline est toute développée à chaque nouveau
-    diff net, et ce que tu as réduit n'est retenu nulle part. Le nœud mis en évidence développe ses parents réduits,
-    comme « Lier à l'éditeur » dans RDz.
+    diff net, et quand tu passes à l'autre côté ou à une autre source ; ce que tu as réduit n'est retenu nulle part.
+    Le nœud mis en évidence développe ses parents réduits, comme « Lier à l'éditeur » dans RDz.
   </p>
   <p>
     Au clavier, Tab mène à l'outline, sur le nœud mis en évidence, ou à défaut sur le premier. ↑ et ↓ passent d'un

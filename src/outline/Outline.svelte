@@ -84,18 +84,20 @@
   });
 
   /**
-   * Les nœuds réduits, par leur rang, et l'outline à laquelle ils appartiennent : une nouvelle outline (un autre
-   * diff net, l'autre côté) est toute développée. Rien n'en est retenu ailleurs (ADR-0002).
+   * Les nœuds réduits, par leur rang. Chaque outline qui s'affiche est toute développée : un autre diff net, l'autre
+   * côté, une autre source, même déjà vus. Rien n'en est retenu, ni ici ni ailleurs (ADR-0002).
    */
-  let folding = $state.raw<{ outline: Outline | null; collapsed: ReadonlySet<number> }>({ outline: null, collapsed: new Set() });
-  const collapsed = $derived(folding.outline === outline ? folding.collapsed : new Set<number>());
+  let collapsed = $derived.by((): ReadonlySet<number> => {
+    void outline;
+    return new Set();
+  });
 
   /** Réduit ou développe le nœud de ce rang. */
   function setCollapsed(node: number, value: boolean) {
     const next = new Set(collapsed);
     if (value) next.add(node);
     else next.delete(node);
-    folding = { outline, collapsed: next };
+    collapsed = next;
   }
 
   // Le nœud mis en évidence développe ses parents réduits, comme avec « Lier à l'éditeur » dans RDz, et ils le
@@ -108,7 +110,7 @@
     untrack(() => {
       const next = new Set(collapsed);
       for (let parent = outline[node]?.parent ?? null; parent !== null; parent = outline[parent]!.parent) next.delete(parent);
-      if (next.size < collapsed.size) folding = { outline, collapsed: next };
+      if (next.size < collapsed.size) collapsed = next;
     });
   });
 
