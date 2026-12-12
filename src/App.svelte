@@ -21,6 +21,7 @@
   import ColumnFold from './ColumnFold.svelte';
   import {
     mountDiffView,
+    selectedLines,
     type Designation,
     type DiffView,
     type Selection,
@@ -329,10 +330,12 @@
         onDesignate: designate,
       });
       view = mounted;
-      // De retour sur une source, sa différence sélectionnée l'est toujours.
+      // De retour sur une source, sa différence sélectionnée l'est toujours, et l'outline en met le nœud en
+      // évidence. Après le nettoyage de la vue d'avant, qui efface l'endroit.
       const kept = untrack(() => selection);
       if (kept.overlap !== null) mounted.selectOverlap(kept.overlap);
       else mounted.select(kept.difference);
+      place = selectedLines(result, kept);
       return () => {
         mounted.destroy();
         view = undefined;
@@ -360,7 +363,10 @@
     view?.setViewKind(next);
   }
 
-  /** Une ligne désignée dans le diff : un clic dans le code d'un côté montre l'outline de ce côté. */
+  /**
+   * Une ligne désignée dans le diff : un clic dans le code d'un côté montre l'outline de ce côté ; la navigation
+   * (N/P, C/⇧C, le ruban, F7, le saut) garde le côté affiché.
+   */
   function designate(designation: Designation) {
     if (designation.chosenSide) side = designation.chosenSide;
     place = designation;
@@ -368,13 +374,11 @@
 
   /**
    * Un clic sur un nom de l'outline : le diff vient sur l'en-tête du nœud, du côté affiché, et le nœud devient
-   * celui qui est mis en évidence. L'endroit n'est connu que de ce côté.
+   * celui qui est mis en évidence. La vue désigne la ligne de chaque côté, sans changer de côté.
    */
   function jumpTo(node: number) {
     const target = outline?.[node];
-    if (!target) return;
-    place = side === 'base' ? { base: target.line, after: null } : { base: null, after: target.line };
-    view?.showLine(side, target.line);
+    if (target) view?.showLine(side, target.line);
   }
 
   // Le presse-papiers est le seul endroit où le code quitte la page, et seulement sur ce clic.
