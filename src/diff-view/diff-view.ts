@@ -502,6 +502,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     // En vue unifiée, une ligne inchangée est des deux côtés : sa cellule n'a pas la classe d'un côté.
     return { ...sideLines(items, line.side, line.line)!, chosenSide: cell.classList.contains(line.side) ? line.side : null };
   }
+
   scroller.addEventListener('dblclick', (event) => highlighter?.doubleClick(event));
   // Ctrl+F a trouvé du texte dans une zone repliée, ou dans un bandeau fermé : le navigateur le montre.
   scroller.addEventListener('beforematch', (event) => {
