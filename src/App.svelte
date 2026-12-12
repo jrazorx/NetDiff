@@ -360,7 +360,10 @@
     view?.setViewKind(next);
   }
 
-  /** Une ligne désignée dans le diff : un clic dans le code d'un côté montre l'outline de ce côté. */
+  /**
+   * Une ligne désignée dans le diff : un clic dans le code d'un côté montre l'outline de ce côté ; la navigation
+   * (N/P, C/⇧C, le ruban, F7, le saut) garde le côté affiché.
+   */
   function designate(designation: Designation) {
     if (designation.chosenSide) side = designation.chosenSide;
     place = designation;

@@ -68,7 +68,8 @@ export interface DiffViewOptions {
 /**
  * Une ligne désignée par un geste du relecteur, de chaque côté : la ligne elle-même ; de l'autre côté, sa ligne
  * correspondante, ou la ligne juste au-dessus de l'endroit où elle manque (`sideLines`). Pour une case vide, la
- * ligne juste au-dessus de l'endroit où manquent les lignes de son côté, et la ligne en face d'elle.
+ * ligne juste au-dessus de l'endroit où manquent les lignes de son côté, et la ligne en face d'elle. Pour une
+ * différence ou un chevauchement sélectionné par la navigation, sa place de chaque côté (`placeOn`).
  */
 export interface Designation extends SideLines {
   /**
@@ -226,8 +227,8 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
    * n'a pas changé (N qui retombe sur la seule différence) : le relecteur a pu cliquer ailleurs entre-temps.
    */
   const designateSelection = () => {
-    const lines = selectedLines(netDiff, selection);
-    if (lines) options.onDesignate?.({ ...lines, chosenSide: null });
+    const lines = options.onDesignate && selectedLines(netDiff, selection);
+    if (lines) options.onDesignate!({ ...lines, chosenSide: null });
   };
 
   /**
