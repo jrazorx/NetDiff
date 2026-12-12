@@ -191,6 +191,36 @@ test('un clic sur un paragraphe au milieu d’une zone repliée de 30 000 lignes
   expect(jump.ms).toBeLessThan(400);
 });
 
+test('les milliers de nœuds de l’outline d’une source de 50 000 lignes pèsent peu dans la mémoire de la page', { tag: '@perf' }, async ({
+  app,
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const [changeSet] = CHAIN.changeSets;
+  // Les mêmes textes, chaque ligne de la zone A décalée en zone B : le même diff net, les mêmes mots, mais aucun
+  // en-tête, donc aucun nœud d'outline.
+  const unheaded = (text: string) => text.replace(/^ {7}(?=\S)/gm, ' '.repeat(11));
+  await app.open();
+  await app.pasteChangeSet(unheaded(changeSet!.before), unheaded(changeSet!.after));
+  const empty = (outline: string) => document.querySelector(`${outline} .empty`)?.textContent?.startsWith('Rien à montrer');
+  await page.waitForFunction(empty, OUTLINE, { timeout: 30_000 });
+  const without = await retained(page);
+
+  await app.open();
+  await app.pasteChangeSet(changeSet!.before, changeSet!.after);
+  const shown = ({ outline, nodes }: { outline: string; nodes: number }) => document.querySelector(`${outline} [role=tree]`)?.childElementCount === nodes;
+  await page.waitForFunction(shown, { outline: OUTLINE, nodes: CHAIN.nodes.after }, { timeout: 30_000 });
+  const withOutline = await retained(page);
+
+  const measures = { megabytes: Math.round((withOutline.heap - without.heap) / 1e5) / 10, domNodes: withOutline.nodes - without.nodes };
+  console.log(`Mémoire de l'outline (${test.info().project.name}) : ${JSON.stringify(measures)}`);
+  test.info().annotations.push({ type: 'performance', description: JSON.stringify(measures) });
+
+  // Mesuré : 10 Mo (Edge et Chrome), l'outline des deux côtés comprise. Un état réactif par nœud (un {#each} de
+  // Svelte) en gardait 40, que le ramasse-miettes parcourait en construisant la vue unifiée.
+  expect(measures.megabytes).toBeLessThan(20);
+});
+
 test('l’outline ouverte ne ralentit pas le défilement d’une source de 45 000 lignes', { tag: '@perf' }, async ({ app, page }) => {
   test.setTimeout(120_000);
   const changeSet = syntheticChangeSet(45_000, 37);
@@ -317,6 +347,19 @@ async function clickAndPaint(page: Page, label: string, scope = 'body'): Promise
     const tree = document.querySelector('aside[aria-label="Outline"] [role=tree]');
     return { ms, tree: { name: tree?.getAttribute('aria-label'), nodes: tree?.childElementCount } };
   }, { label, scope });
+}
+
+/**
+ * Ce que la page garde en mémoire, une fois le ramasse-miettes passé : la mémoire de son JavaScript, et ses nœuds
+ * DOM.
+ */
+async function retained(page: Page): Promise<{ heap: number; nodes: number }> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('HeapProfiler.collectGarbage');
+  const { usedSize } = await cdp.send('Runtime.getHeapUsage');
+  const { nodes } = await cdp.send('Memory.getDOMCounters');
+  await cdp.detach();
+  return { heap: usedSize, nodes };
 }
 
 /**

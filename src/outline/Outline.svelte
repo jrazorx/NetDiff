@@ -10,7 +10,8 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
   import type { SideKind } from '../diff-view/diff-view';
-  import type { Outline, OutlineMark } from '../engine';
+  import type { Outline } from '../engine';
+  import { TreeItems, type TreeShape } from './tree-items';
 
   interface Props {
     /** L'outline du côté affiché, null tant qu'il n'y a pas de diff net. */
@@ -31,9 +32,6 @@
   }
 
   let { outline, side, current, designations, onJump, onSide }: Props = $props();
-
-  /** Le nom de chaque repère : son infobulle, et son texte pour un lecteur d'écran. */
-  const MARK_NAMES: Readonly<Record<OutlineMark, string>> = { added: 'ajouté', deleted: 'supprimé', modified: 'modifié' };
 
   /** Le côté dans les textes, avec son article. */
   const sideName = $derived(side === 'base' ? 'la base reconstituée' : "l'Après");
@@ -62,31 +60,11 @@
   });
 
   /**
-   * Un drapeau que porte un seul nœud à la fois, celui que donne `of`, nœud par nœud : quand il passe d'un nœud à
-   * l'autre (à chaque pression de N, de C ou de F7 pour le nœud courant), seuls ces deux nœuds se redessinent, au
-   * lieu de comparer chacun des milliers de nœuds d'une longue outline. Posé avant le rendu.
-   */
-  function flag(of: () => number | null): Record<number, boolean> {
-    const flags = $state<Record<number, boolean>>({});
-    let flagged: number | null = null;
-    $effect.pre(() => {
-      const next = of();
-      if (flagged !== null) flags[flagged] = false;
-      flagged = next;
-      if (flagged !== null) flags[flagged] = true;
-    });
-    return flags;
-  }
-
-  /** Le nœud courant, nœud par nœud. */
-  const isCurrent = flag(() => current);
-
-  /**
    * Ce que le lecteur d'écran dit de chaque nœud : son niveau dans l'arbre, son rang parmi ceux de son parent et
    * leur nombre, et s'il a des enfants. L'arbre est rendu à plat, un nœud par ligne : ces propriétés portent
    * l'imbrication. Un parent précède ses enfants dans l'outline.
    */
-  const shape = $derived.by(() => {
+  const shape = $derived.by((): TreeShape => {
     const nodes = outline ?? [];
     const level: number[] = [];
     const position: number[] = [];
@@ -160,7 +138,50 @@
     while (node !== null && hidden[node]) node = outline![node]!.parent;
     return node ?? 0;
   });
-  const isTabStop = flag(() => tabStop);
+
+  /** Les éléments de l'arbre, un par nœud (tree-items.ts) : pour chaque arbre qui apparaît, après une outline vide. */
+  const items = $derived(tree ? new TreeItems(tree) : undefined);
+
+  // Une nouvelle outline, un autre diff net ou l'autre côté : ses nœuds, dans les éléments repris en place.
+  $effect(() => {
+    if (outline) items?.render(outline, shape);
+  });
+
+  // Les nœuds cachés sous un parent réduit, et le triangle de chaque parent.
+  $effect(() => {
+    if (outline) items?.fold(hidden, collapsed);
+  });
+
+  /**
+   * Un attribut que porte un seul nœud à la fois, celui que donne `of`, posé par `set` : quand il passe d'un nœud à
+   * l'autre (à chaque pression de N, de C ou de F7 pour le nœud courant), seuls ces deux éléments changent. Après
+   * les nœuds de chaque nouvelle outline.
+   */
+  function flag(of: () => number | null, set: (item: HTMLElement, on: boolean) => void) {
+    let flagged: HTMLElement | undefined;
+    $effect(() => {
+      if (!outline || !items) return;
+      const node = of();
+      if (flagged) set(flagged, false);
+      flagged = node === null ? undefined : items.item(node);
+      if (flagged) set(flagged, true);
+    });
+  }
+
+  // Le nœud courant, qui est aussi la sélection de l'arbre, et le seul nœud où mène Tab.
+  flag(
+    () => current,
+    (item, on) => {
+      for (const name of ['aria-current', 'aria-selected']) {
+        if (on) item.setAttribute(name, 'true');
+        else item.removeAttribute(name);
+      }
+    },
+  );
+  flag(
+    () => tabStop,
+    (item, on) => (item.tabIndex = on ? 0 : -1),
+  );
 
   /** Le nœud d'un élément de l'arbre, s'il en est un. */
   function nodeOf(target: EventTarget | null): number | null {
@@ -249,7 +270,8 @@
 {:else}
   <!--
     L'arbre, à plat : un nœud par ligne, dans l'ordre du texte, son nom en retrait selon son niveau, ses repères à
-    sa droite. Un repère est une image nommée, hors du nom du nœud, qui reste son libellé seul. Un nœud n'est pas un
+    sa droite ; ses éléments sont construits à part (tree-items.ts), et l'arbre reçoit leurs clics et leurs
+    touches. Un repère est une image nommée, hors du nom du nœud, qui reste son libellé seul. Un nœud n'est pas un
     <button> : dès que quelqu'un lit les `labels` d'un élément qu'un <label> peut viser (le remplissage
     automatique du navigateur le fait), le document garde une liste vivante qu'il parcourt à chaque insertion ;
     avec des milliers de noms, construire le diff deviendrait cent fois plus lent.
@@ -266,38 +288,15 @@
       onfocusout={(event) => {
         if (!tree?.contains(event.relatedTarget as Node | null)) focused = null;
       }}
-    >
-      {#each outline as node, index}
-        <li
-          role="treeitem"
-          tabindex={isTabStop[index] ? 0 : -1}
-          class={node.kind}
-          aria-label={node.label}
-          aria-level={shape.level[index]}
-          aria-posinset={shape.position[index]}
-          aria-setsize={shape.siblings[index]}
-          aria-expanded={shape.expandable[index] ? !collapsed.has(index) : undefined}
-          aria-current={isCurrent[index] ? 'true' : undefined}
-          aria-selected={isCurrent[index] ? true : undefined}
-          hidden={hidden[index]}
-          onclick={(event) => onClick(event, index)}
-          onkeydown={(event) => onKey(event, index)}
-        >
-          <span class="node"
-            >{#if shape.expandable[index]}<span class="twisty" aria-hidden="true">{collapsed.has(index) ? '▸' : '▾'}</span>{/if}<span
-              class="name"
-              title={node.label}>{node.label}</span
-            ></span
-          >
-          {#if node.mark}
-            <span class="mark {node.mark}" role="img" aria-label={MARK_NAMES[node.mark]} title={MARK_NAMES[node.mark]}></span>
-          {/if}
-          {#if node.overlap}
-            <span class="mark overlap" role="img" aria-label="chevauchement" title="chevauchement"></span>
-          {/if}
-        </li>
-      {/each}
-    </ul>
+      onclick={(event) => {
+        const node = event.target instanceof Element ? nodeOf(event.target.closest('[role="treeitem"]')) : null;
+        if (node !== null) onClick(event, node);
+      }}
+      onkeydown={(event) => {
+        const node = nodeOf(event.target);
+        if (node !== null) onKey(event, node);
+      }}
+    ></ul>
   </div>
 {/if}
 
@@ -374,8 +373,11 @@
     list-style: none;
   }
 
-  /* Une ligne par nœud : son nom, puis ses repères, alignés en colonnes à droite. */
-  [role='treeitem'] {
+  /*
+    Une ligne par nœud : son nom, puis ses repères, alignés en colonnes à droite. Le script construit les nœuds,
+    hors du gabarit : leurs règles visent l'intérieur de l'arbre.
+  */
+  .tree :global([role='treeitem']) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 10px 12px;
     align-items: center;
@@ -384,7 +386,7 @@
   }
 
   /* Sous un parent réduit. */
-  [role='treeitem'][hidden] {
+  .tree :global([role='treeitem'][hidden]) {
     display: none;
   }
 
@@ -393,7 +395,7 @@
     décale de 12 px ; le triangle d'un nœud qui a des enfants se place juste devant. Le survol et la mise en
     évidence ne colorent que lui : les repères gardent le fond de la colonne.
   */
-  .node {
+  .tree :global(.node) {
     display: flex;
     grid-column: 1;
     min-width: 0;
@@ -405,49 +407,49 @@
     border-radius: 4px;
   }
 
-  [aria-level='2'] > .node {
+  .tree :global([aria-level='2'] > .node) {
     padding-left: 32px;
   }
 
-  [aria-level='3'] > .node {
+  .tree :global([aria-level='3'] > .node) {
     padding-left: 44px;
   }
 
-  [aria-level='4'] > .node {
+  .tree :global([aria-level='4'] > .node) {
     padding-left: 56px;
   }
 
-  [role='treeitem']:hover > .node {
+  .tree :global([role='treeitem']:hover > .node) {
     background: var(--panel-2);
     border-color: var(--border);
   }
 
-  .twisty {
+  .tree :global(.twisty) {
     flex: none;
     width: 14px;
     margin-left: -14px;
     color: var(--muted);
   }
 
-  .name {
+  .tree :global(.name) {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  .division > .node {
+  .tree :global(.division > .node) {
     font-weight: 700;
   }
 
   /* Le nœud courant : celui où l'on est arrivé. */
-  [aria-current='true'] > .node {
+  .tree :global([aria-current='true'] > .node) {
     color: var(--accent-text);
     background: var(--accent-bg);
     border-color: var(--accent);
   }
 
   /* Le repère d'un nœud : une barre de la couleur de son type, comme les repères des différences du ruban. */
-  .mark {
+  .tree :global(.mark) {
     grid-column: 2;
     grid-row: 1;
     justify-self: center;
@@ -457,20 +459,20 @@
     border-radius: 1px;
   }
 
-  .mark.added {
+  .tree :global(.mark.added) {
     --kind: var(--addition);
   }
 
-  .mark.deleted {
+  .tree :global(.mark.deleted) {
     --kind: var(--deletion);
   }
 
-  .mark.modified {
+  .tree :global(.mark.modified) {
     --kind: var(--modification);
   }
 
   /* Le losange d'un chevauchement, comme dans le ruban, dans la dernière colonne. */
-  .mark.overlap {
+  .tree :global(.mark.overlap) {
     --kind: var(--overlap);
     grid-column: 3;
     width: 6px;
