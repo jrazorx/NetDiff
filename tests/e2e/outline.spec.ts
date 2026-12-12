@@ -8,13 +8,9 @@ import type { Locator } from '@playwright/test';
 import { OVERLAP_CHAIN } from '../cobol/overlap-chain.ts';
 import { PGM0, replaceLine, text } from '../cobol/pgm0.ts';
 import { clickWord } from './click-word.ts';
-import { expect, test, type NetDiffPage } from './fixtures.ts';
+import { expect, OUTLINE_WIDTH, scrollerOf, test, type NetDiffPage } from './fixtures.ts';
 import { lit } from './lit-occurrences.ts';
-
-/** `count` instructions toutes différentes, en colonne B : de quoi remplir un paragraphe. */
-function statements(paragraph: string, count: number): string[] {
-  return Array.from({ length: count }, (_, i) => `           DISPLAY '${paragraph} ${i + 1}'`);
-}
+import { afterLine, statements } from './outline-helpers.ts';
 
 /**
  * Un programme fictif : ses quatre divisions, des sections dans la DATA et la PROCEDURE DIVISION, et des
@@ -72,26 +68,15 @@ test.use({ viewport: { width: 1600, height: 720 } });
  * La distance entre le haut de la zone visible du diff et celui de la ligne `line`, en pixels : la zone
  * visible est celle de l'élément qui défile autour d'elle.
  */
-function fromTop(line: Locator): Promise<number> {
-  return line.evaluate((cell) => {
-    let scroller = cell.parentElement!;
-    while (getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement!;
-    return cell.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
-  });
+async function fromTop(line: Locator): Promise<number> {
+  const scroller = await scrollerOf(line);
+  return line.evaluate((cell, scroller) => cell.getBoundingClientRect().top - scroller.getBoundingClientRect().top, scroller);
 }
 
 /** Vrai si la zone qui défile autour de la ligne `line` est au bout de son défilement. */
-function scrolledToEnd(line: Locator): Promise<boolean> {
-  return line.evaluate((cell) => {
-    let scroller = cell.parentElement!;
-    while (getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement!;
-    return Math.abs(scroller.scrollTop + scroller.clientHeight - scroller.scrollHeight) <= 1;
-  });
-}
-
-/** La ligne de l'Après qui contient exactement `text` : la seconde du côte à côte, la seule de la vue unifiée. */
-function afterLine(app: NetDiffPage, text: string): Locator {
-  return app.line(text).last();
+async function scrolledToEnd(line: Locator): Promise<boolean> {
+  const scroller = await scrollerOf(line);
+  return scroller.evaluate((scroller) => Math.abs(scroller.scrollTop + scroller.clientHeight - scroller.scrollHeight) <= 1);
 }
 
 /**
@@ -122,7 +107,7 @@ test.describe('la colonne', () => {
     expect(diff.x).toBeGreaterThanOrEqual(panel.x + panel.width);
     expect(outline.x).toBeGreaterThanOrEqual(diff.x + diff.width);
     expect(Math.abs(outline.x + outline.width - viewport.width)).toBeLessThanOrEqual(1);
-    expect(Math.abs(outline.width - 260)).toBeLessThanOrEqual(10);
+    expect(Math.abs(outline.width - OUTLINE_WIDTH)).toBeLessThanOrEqual(10);
     expect(outline.y).toBe(0);
     // Sous elle, en bas de la fenêtre, le bouton qui la replie.
     const fold = (await page.getByRole('button', { name: "Replier l'outline" }).boundingBox())!;
@@ -235,7 +220,7 @@ test.describe('le saut vers un nœud', () => {
 
   test('au clavier, Entrée ou Espace sur un nom fait le même saut, sans faire défiler la colonne', async ({ app }) => {
     await app.openChangeSet(BEFORE, AFTER);
-    const scroll = app.outline.locator('.scroll');
+    const scroll = await scrollerOf(app.outlineTree);
 
     await app.outlineNode('2000-TRAITER').focus();
     await app.page.keyboard.press('Enter');
@@ -304,7 +289,7 @@ test.describe('le saut vers un nœud', () => {
 
 test.describe('le côté affiché', () => {
   // Assez large pour les deux colonnes du côte à côte, à côté du panneau et de l'outline.
-  test.use({ viewport: { width: 1860, height: 720 } });
+  test.use({ viewport: { width: 1600 + OUTLINE_WIDTH, height: 720 } });
 
   test('l’outline montre l’Après à l’ouverture ; un clic dans le code de gauche montre la base reconstituée, à droite l’Après', async ({
     app,
@@ -419,7 +404,7 @@ test.describe('le côté affiché', () => {
 });
 
 test.describe('la mise en évidence au clic', () => {
-  test.use({ viewport: { width: 1860, height: 720 } });
+  test.use({ viewport: { width: 1600 + OUTLINE_WIDTH, height: 720 } });
 
   test('un clic met en évidence le nœud le plus profond qui contient la ligne, et aucun avant le premier en-tête', async ({ app }) => {
     await app.openChangeSet(BEFORE, AFTER);

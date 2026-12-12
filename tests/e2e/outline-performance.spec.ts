@@ -5,9 +5,9 @@
 // Playwright parcourt les 230 000 éléments du diff et coûte lui-même plusieurs secondes. Étiquette @perf : ces
 // mesures tournent à part, un seul worker à la fois (script test:e2e).
 
-import type { Locator, Page } from '@playwright/test';
+import type { ElementHandle, Locator, Page } from '@playwright/test';
 import { outlineChain, syntheticChangeSet } from '../cobol/volume.ts';
-import { expect, test } from './fixtures.ts';
+import { expect, scrollerOf, test } from './fixtures.ts';
 
 /** Un défilement rapide : un écran par frame, pendant 240 frames. */
 const FRAMES = 240;
@@ -21,6 +21,14 @@ const CHAIN = outlineChain(50_000, 3, { from: 10_000, to: 40_000 });
 
 /** La colonne de l'outline : ses boutons Base et Après, et son arbre. */
 const OUTLINE = 'aside[aria-label="Outline"]';
+
+/**
+ * La zone qui défile du diff, trouvée depuis sa première différence par un sélecteur CSS : un sélecteur de rôle
+ * parcourrait les 230 000 éléments du diff.
+ */
+function diffScroller(page: Page): Promise<ElementHandle<HTMLElement>> {
+  return scrollerOf(page.locator('[role=group][aria-label^="Différence"]').first());
+}
 
 test('le diff net d’une chaîne de 50 000 lignes se calcule avec ses outlines et leurs repères en moins de 1,5 s dans le Worker', { tag: '@perf' }, async ({
   app,
@@ -149,10 +157,9 @@ test('un clic sur un paragraphe au milieu d’une zone repliée de 30 000 lignes
   await app.pasteChangeSet(changeSet!.before, changeSet!.after);
   const node = `${OUTLINE} [role=treeitem][aria-label="${paragraph}"]`;
   await page.waitForFunction((node) => document.querySelector(node), node, { timeout: 30_000 });
+  const scroller = await diffScroller(page);
 
-  const jump = await page.evaluate(async (paragraph) => {
-    let scroller = document.querySelector('[role=group][aria-label^="Différence"]')!.parentElement!;
-    while (getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement!;
+  const jump = await page.evaluate(async ({ paragraph, scroller }) => {
     // Son en-tête, dans le côté Après du diff : une ligne de la zone repliée, absente ou cachée avant le saut.
     const header = () => {
       const walker = document.createTreeWalker(scroller, NodeFilter.SHOW_TEXT);
@@ -179,7 +186,7 @@ test('un clic sur un paragraphe au milieu d’une zone repliée de 30 000 lignes
       fromTop: Math.round(shown.getBoundingClientRect().top - scroller.getBoundingClientRect().top),
       current: item.getAttribute('aria-current'),
     };
-  }, paragraph);
+  }, { paragraph, scroller });
 
   console.log(`Saut dans une zone repliée (${test.info().project.name}) : ${JSON.stringify(jump)}`);
   test.info().annotations.push({ type: 'performance', description: JSON.stringify({ ms: jump.ms }) });
@@ -202,7 +209,7 @@ test('les milliers de nœuds de l’outline d’une source de 50 000 lignes pès
   const unheaded = (text: string) => text.replace(/^ {7}(?=\S)/gm, ' '.repeat(11));
   await app.open();
   await app.pasteChangeSet(unheaded(changeSet!.before), unheaded(changeSet!.after));
-  const empty = (outline: string) => document.querySelector(`${outline} .empty`)?.textContent?.startsWith('Rien à montrer');
+  const empty = (outline: string) => document.querySelector(outline)?.textContent?.includes("Rien à montrer : l'Après n'a ni division");
   await page.waitForFunction(empty, OUTLINE, { timeout: 30_000 });
   const without = await retained(page);
 
@@ -295,10 +302,10 @@ async function pasteAndWait(zone: Locator, text: string, nodes: number): Promise
  * l'outline : le nom de l'arbre, le nœud mis en évidence, et s'il est en entier dans la zone où l'arbre défile.
  */
 async function clickAndHighlight(page: Page, word: string): Promise<{ ms: number; outline: HighlightedNode }> {
-  return page.evaluate(async (word) => {
+  const scroller = await diffScroller(page);
+  const treeScroller = await scrollerOf(page.locator(`${OUTLINE} [role=tree]`));
+  return page.evaluate(async ({ word, scroller, treeScroller }) => {
     const nextPaint = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
-    let scroller = document.querySelector('[role=group][aria-label^="Différence"]')!.parentElement!;
-    while (getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement!;
     const walker = document.createTreeWalker(scroller, NodeFilter.SHOW_TEXT);
     let node = walker.nextNode();
     while (node && !node.textContent!.includes(word)) node = walker.nextNode();
@@ -321,7 +328,7 @@ async function clickAndHighlight(page: Page, word: string): Promise<{ ms: number
     const tree = document.querySelector('aside[aria-label="Outline"] [role=tree]')!;
     const current = tree.querySelector('[aria-current="true"]');
     const item = current?.getBoundingClientRect();
-    const view = tree.parentElement!.getBoundingClientRect();
+    const view = treeScroller.getBoundingClientRect();
     return {
       ms,
       outline: {
@@ -330,7 +337,7 @@ async function clickAndHighlight(page: Page, word: string): Promise<{ ms: number
         inView: !!item && item.top >= view.top && item.bottom <= view.bottom,
       },
     };
-  }, word);
+  }, { word, scroller, treeScroller });
 }
 
 /**
@@ -369,9 +376,8 @@ async function retained(page: Page): Promise<{ heap: number; nodes: number }> {
  * fréquence de l'écran.
  */
 async function renderingCost(page: Page): Promise<{ median: number; p95: number }> {
-  return page.evaluate(async (frames) => {
-    let scroller = document.querySelector('[role=group][aria-label^="Différence"]')!.parentElement!;
-    while (getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement!;
+  const scroller = await diffScroller(page);
+  return page.evaluate(async ({ frames, scroller }) => {
     scroller.scrollTop = 0;
     await new Promise(requestAnimationFrame);
     const channel = new MessageChannel();
@@ -395,5 +401,5 @@ async function renderingCost(page: Page): Promise<{ median: number; p95: number 
     const sorted = [...durations].sort((a, b) => a - b);
     const round = (ms: number) => Math.round(ms * 10) / 10;
     return { median: round(sorted[Math.floor(sorted.length / 2)]!), p95: round(sorted[Math.floor(sorted.length * 0.95)]!) };
-  }, FRAMES);
+  }, { frames: FRAMES, scroller });
 }
