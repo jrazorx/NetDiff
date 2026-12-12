@@ -6,6 +6,7 @@
   la ligne. Tant qu'il n'y a pas de diff net, ou quand le côté n'a aucun nœud, il le dit.
 -->
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { SideKind } from '../diff-view/diff-view';
   import type { Outline } from '../engine';
 
@@ -85,6 +86,18 @@
     else next.delete(node);
     folding = { outline, collapsed: next };
   }
+
+  // Le nœud mis en évidence développe ses parents réduits, comme avec « Lier à l'éditeur » dans RDz, et ils le
+  // restent ensuite. Avant le rendu : l'effet qui le fait défiler en vue le trouve à sa place.
+  $effect.pre(() => {
+    if (current === null || !outline) return;
+    const node = current;
+    untrack(() => {
+      const next = new Set(collapsed);
+      for (let parent = outline[node]?.parent ?? null; parent !== null; parent = outline[parent]!.parent) next.delete(parent);
+      if (next.size < collapsed.size) folding = { outline, collapsed: next };
+    });
+  });
 
   /** Les nœuds cachés : ceux dont un ancêtre est réduit. */
   const hidden = $derived.by(() => {

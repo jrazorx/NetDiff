@@ -91,4 +91,29 @@ test.describe('réduire et développer', () => {
     await expect(app.outlineNode('WORKING-STORAGE SECTION')).toBeVisible();
     await expect(app.outlineNode('2000-TRAITER')).toBeVisible();
   });
+
+  test('un clic dans le code sur une ligne d’une section réduite la développe, avec sa division, et fait défiler son nœud en vue', async ({
+    app,
+  }) => {
+    const program = (last: string) => [
+      '       PROCEDURE DIVISION.',
+      '       DEBUT SECTION.',
+      ...Array.from({ length: 80 }, (_, i) => [`       P${String(i + 1).padStart(3, '0')}-TRAITER.`, `           DISPLAY 'P${i + 1}'.`]).flat(),
+      '       FIN SECTION.',
+      '       9000-FIN.',
+      `           DISPLAY '${last}'.`,
+    ];
+    await app.openChangeSet(text(program('FIN')), text(program('FIN DU PROGRAMME')));
+    await app.outlineTwisty('FIN SECTION').click();
+    await app.outlineTwisty('PROCEDURE DIVISION').click();
+    await expect(app.outlineNode('FIN SECTION')).toBeHidden();
+
+    await app.line("DISPLAY 'FIN DU PROGRAMME'.").click();
+
+    await expect(app.outlineNode('PROCEDURE DIVISION')).toHaveAttribute('aria-expanded', 'true');
+    await expect(app.outlineNode('FIN SECTION')).toHaveAttribute('aria-expanded', 'true');
+    await expect(app.outlineNode('9000-FIN')).toHaveAttribute('aria-current', 'true');
+    await expect(app.outlineNode('9000-FIN')).toBeInViewport();
+    await expect(app.outlineNode('DEBUT SECTION'), 'la section d’à côté est restée développée').toHaveAttribute('aria-expanded', 'true');
+  });
 });
