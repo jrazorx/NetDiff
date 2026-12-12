@@ -1,10 +1,13 @@
 // L'outline de chaque côté du diff net : ses divisions, ses sections et ses paragraphes, dans l'ordre du
-// texte, avec la portée de chaque nœud (glossaire, Paragraphe et Outline ; ADR-0008).
+// texte, avec la portée de chaque nœud (glossaire, Paragraphe et Outline ; ADR-0008). Et les deux lectures
+// que la page en fait : le nœud le plus profond qui contient une ligne, et la place d'une différence ou d'un
+// chevauchement d'un côté.
 // COBOL synthétique uniquement (ADR-0002) : colonnes 1-6 à blanc, indicateur en colonne 7, zone A en
 // colonne 8, zone B en colonne 12.
 
 import { describe, expect, test } from 'vitest';
-import { computeNetDiff, type NetDiff, type Outline } from '../../src/engine/index.ts';
+import { computeNetDiff, deepestNode, placeOn, type NetDiff, type NetDiffTarget, type Outline } from '../../src/engine/index.ts';
+import { OVERLAP_CHAIN } from '../cobol/overlap-chain.ts';
 import { PGM0, PGM0_LINES, text } from '../cobol/pgm0.ts';
 
 /** Un programme fictif complet : ses quatre divisions, des sections dans les trois dernières. */
@@ -243,5 +246,111 @@ describe('la portée d’un nœud', () => {
     const result = computeNetDiff({ changeSets: [{ before: PGM0 }] });
 
     expect(result.outlines).toEqual({ reconstructedBase: [], after: [] });
+  });
+});
+
+describe('le nœud le plus profond qui contient une ligne', () => {
+  /** Le libellé du nœud le plus profond qui contient la ligne `line` de `outline`, ou null s'il n'y en a aucun. */
+  function labelAt(outline: Outline, line: number | null): string | null {
+    const node = deepestNode(outline, line);
+    return node === null ? null : outline[node]!.label;
+  }
+
+  test('le paragraphe plutôt que sa section, la WORKING-STORAGE SECTION pour ses données, la division pour une ligne hors section', () => {
+    const outline = netDiffOf(PGMOUT_LINES).outlines.after;
+
+    expect(labelAt(outline, 24), 'ADD 1 TO WS-CPT').toBe('2000-TRAITER');
+    expect(labelAt(outline, 22), 'l’en-tête de la section').toBe('TRAITEMENT SECTION');
+    expect(labelAt(outline, 14), '01 WS-CPT').toBe('WORKING-STORAGE SECTION');
+    expect(labelAt(outline, 18), 'l’en-tête de la division').toBe('PROCEDURE DIVISION');
+    expect(labelAt(outline, 2), 'REMARKS, qui n’est pas un paragraphe').toBe('IDENTIFICATION DIVISION');
+    expect(labelAt(outline, 32), 'la dernière ligne').toBe('9000-ERREUR');
+  });
+
+  test('la boîte de commentaires au-dessus d’un en-tête est au nœud qui précède ; avant le premier en-tête, aucun nœud', () => {
+    const outline = netDiffOf([
+      '       CBL NOSEQ',
+      '      * PROGRAMME FICTIF',
+      '       PROCEDURE DIVISION.',
+      '       1000-INIT.',
+      '           MOVE ZERO TO WS-CPT.',
+      '      ******************************************',
+      '      * 2000-TRAITER : TRAITE UN ENREGISTREMENT *',
+      '      ******************************************',
+      '       2000-TRAITER.',
+      '           ADD 1 TO WS-CPT.',
+    ]).outlines.after;
+
+    expect(labelAt(outline, 6)).toBe('1000-INIT');
+    expect(labelAt(outline, 8)).toBe('2000-TRAITER');
+    expect(labelAt(outline, 0)).toBeNull();
+    expect(labelAt(outline, 1)).toBeNull();
+    expect(labelAt(outline, null), 'aucune ligne').toBeNull();
+  });
+
+  test('la ligne END DECLARATIVES est aux DECLARATIVES, la suivante retombe dans la PROCEDURE DIVISION', () => {
+    const outline = netDiffOf([
+      '       PROCEDURE DIVISION.',
+      '       DECLARATIVES.',
+      '       ERR-FIC SECTION.',
+      '           USE AFTER ERROR PROCEDURE ON FIC-CLI.',
+      '       END DECLARATIVES.',
+      '      *',
+      '       0000-DEBUT.',
+      '           GOBACK.',
+    ]).outlines.after;
+
+    expect(labelAt(outline, 3)).toBe('ERR-FIC SECTION');
+    expect(labelAt(outline, 4)).toBe('DECLARATIVES');
+    expect(labelAt(outline, 5)).toBe('PROCEDURE DIVISION');
+  });
+});
+
+describe('la place d’une différence ou d’un chevauchement d’un côté', () => {
+  /** La place, en clair : l'indice de sa ligne de ce côté et son texte, ou null. */
+  function placed(netDiff: NetDiff, side: 'base' | 'after', target: NetDiffTarget): string | null {
+    const line = placeOn(netDiff, side, target);
+    return line === null ? null : `${line} ${(side === 'base' ? netDiff.reconstructedBase : netDiff.after)[line]!.trim()}`;
+  }
+
+  // Le change set 1 ajoute MOVE SPACES TO WS-LIB, que le change set 2 réintroduit ; le change set 2 remet
+  // MOVE 'E001' qu'un tiers avait changé ; un tiers a réécrit une ligne du Work Item (INITIALIZE WS-TOTAL),
+  // et en a supprimé une autre (DISPLAY 'TRACE', un bandeau avant la fin).
+  const result = computeNetDiff({ changeSets: OVERLAP_CHAIN });
+
+  test('une différence : sa première ligne de chaque côté, ou, pour un ajout vu depuis la base, la ligne juste au-dessus', () => {
+    expect(placed(result, 'after', { difference: 0 })).toBe('8 MOVE SPACES TO WS-LIB');
+    expect(placed(result, 'base', { difference: 0 }), 'l’ajout se place sous l’en-tête de 1000-INIT').toBe('7 1000-INIT.');
+    expect(placed(result, 'base', { difference: 1 })).toBe("14 MOVE 'E101' TO WS-ERR");
+    expect(placed(result, 'after', { difference: 1 })).toBe("15 MOVE 'E001' TO WS-ERR");
+  });
+
+  test('une suppression vue depuis l’Après : la ligne juste au-dessus ; une différence en tête de source : aucune ligne', () => {
+    const after = ['      * EN-TETE FICTIF', ...PGM0_LINES.slice(0, 8), ...PGM0_LINES.slice(10)];
+    const deleted = computeNetDiff({ changeSets: [{ before: PGM0, after: text(after) }] });
+
+    expect(placed(deleted, 'base', { difference: 0 }), 'un ajout en tête de source, vu depuis la base').toBeNull();
+    expect(placed(deleted, 'after', { difference: 0 })).toBe('0 * EN-TETE FICTIF');
+    expect(placed(deleted, 'base', { difference: 1 })).toBe('8 MOVE SPACES TO WS-LIB');
+    expect(placed(deleted, 'after', { difference: 1 }), 'la suppression se place sous l’en-tête de 1000-INIT').toBe('8 1000-INIT.');
+  });
+
+  test('un chevauchement sur des lignes de contexte : sa première ligne de chaque côté', () => {
+    expect(placed(result, 'base', { overlap: 1 })).toBe('9 INITIALIZE WS-TOTAL');
+    expect(placed(result, 'after', { overlap: 1 })).toBe('10 INITIALIZE WS-TOTAL');
+  });
+
+  test('un chevauchement sur les lignes d’une différence : de l’autre côté, la ligne juste au-dessus de la différence', () => {
+    // La réintroduction, sur la ligne ajoutée de l'Après.
+    expect(placed(result, 'after', { overlap: 0 })).toBe('8 MOVE SPACES TO WS-LIB');
+    expect(placed(result, 'base', { overlap: 0 })).toBe('7 1000-INIT.');
+    // L'écrasement probable, sur la ligne de la base d'une modification.
+    expect(placed(result, 'base', { overlap: 2 })).toBe("14 MOVE 'E101' TO WS-ERR");
+    expect(placed(result, 'after', { overlap: 2 })).toBe('14 IF WS-CODE = SPACES');
+  });
+
+  test('un bandeau : de chaque côté, la ligne juste au-dessus de l’endroit où il se place', () => {
+    expect(placed(result, 'base', { overlap: 3 })).toBe('21 DISPLAY WS-ERR');
+    expect(placed(result, 'after', { overlap: 3 })).toBe('22 DISPLAY WS-ERR');
   });
 });
