@@ -112,6 +112,28 @@ test.describe('la mise en évidence suit la navigation', () => {
     await expect(app.outlineTree).toHaveAccessibleName("Outline de l'Après");
   });
 
+  test('un clic sur le numéro d’une ligne d’une différence la sélectionne, et met en évidence le nœud de sa première ligne du côté affiché, sans changer de côté', async ({
+    app,
+  }) => {
+    await openNetDiff(app);
+    await afterLine(app, "DISPLAY 'DEBUT 18'").click();
+    await expect(app.outlineNode('0000-DEBUT')).toHaveAttribute('aria-current', 'true');
+    // Une ligne de 3000-CONTROLER, supprimé en entier : la différence 2 n'a aucune ligne dans l'Après.
+    const deleted = app.line("DISPLAY 'CONTROLER 5'");
+    await deleted.scrollIntoViewIfNeeded();
+    const box = (await deleted.boundingBox())!;
+    expect(await app.lineNumber(deleted), 'le clic tombe sur son numéro').not.toBe('');
+
+    await app.page.mouse.click(box.x - 8, box.y + box.height / 2);
+
+    await expect(app.difference(2)).toHaveAttribute('aria-current', 'true');
+    await expect(app.outlineTree, 'un numéro n’est pas du code : le côté reste').toHaveAccessibleName("Outline de l'Après");
+    await expect(app.outlineNode('2000-TRAITER'), 'une suppression vue depuis l’Après : la ligne juste au-dessus').toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+  });
+
   test('C et ⇧C, un clic sur le repère d’un chevauchement, sur la barre de son bandeau ou sur son losange mettent en évidence son nœud', async ({
     app,
     page,

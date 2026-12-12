@@ -57,8 +57,8 @@ export interface DiffViewOptions {
   /**
    * Appelé à chaque ligne désignée par un geste du relecteur : un clic dans le code, ou sur une case vide ; la
    * différence ou le chevauchement qu'il sélectionne par la navigation (N/P, C/⇧C, le ruban, un repère, la barre
-   * d'un bandeau) ; l'occurrence atteinte par F7 ou le ruban ; la ligne d'un saut (`showLine`). Sans lui, rien
-   * n'est signalé (diff d'un écart tiers).
+   * d'un bandeau, un clic dans une différence hors de son code, sur le numéro d'une ligne) ; l'occurrence atteinte
+   * par F7 ou le ruban ; la ligne d'un saut (`showLine`). Sans lui, rien n'est signalé (diff d'un écart tiers).
    */
   readonly onDesignate?: (designation: Designation) => void;
 }
@@ -516,8 +516,10 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     const designation = options.onDesignate && designationOf(target);
     highlighter?.click(event);
     if (difference) view.select(rankOf.get(difference)!);
-    // Après la sélection : la ligne cliquée l'emporte sur la différence qui la contient.
+    // Après la sélection : la ligne cliquée l'emporte sur la différence qui la contient. Hors du code (le numéro d'une
+    // ligne), la différence sélectionnée désigne sa place, comme un clic sur son repère du ruban.
     if (designation) options.onDesignate!(designation);
+    else if (difference) designateSelection();
   });
 
   /** La ligne que désigne un clic sur `target` : celle de sa cellule de code, ou la place de sa case vide ; null hors du code. */

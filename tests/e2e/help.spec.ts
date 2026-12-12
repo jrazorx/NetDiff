@@ -153,7 +153,7 @@ test('l’aide dit que l’outline suit la navigation, sans changer de côté', 
 
   await expect(help).toContainText("L'outline suit aussi la navigation, sans changer de côté");
   await expect(help).toContainText(
-    "N et P, un clic sur le ruban, C et ⇧C, un clic sur le repère d'un chevauchement ou sur la barre de son bandeau mettent en évidence le nœud de la différence ou du chevauchement sélectionné",
+    "N et P, un clic sur le ruban ou sur le numéro d'une ligne d'une différence, C et ⇧C, un clic sur le repère d'un chevauchement ou sur la barre de son bandeau mettent en évidence le nœud de la différence ou du chevauchement sélectionné",
   );
   await expect(help).toContainText("la ligne juste au-dessus de l'endroit où manquent ses lignes");
   await expect(help).toContainText("F7 et ⇧F7, celui de l'occurrence atteinte");
