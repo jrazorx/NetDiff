@@ -543,8 +543,8 @@
   </section>
 </main>
 
-<!-- L'outline (ADR-0008), à droite du diff, sur toute la hauteur : les divisions, les sections et les
-     paragraphes d'un côté. Hors de la région du diff net, que ses noms ne doivent pas remplir. -->
+<!-- L'outline (ADR-0008), à droite du diff, au-dessus du bouton qui la replie : les divisions, les sections et
+     les paragraphes d'un côté. Hors de la région du diff net, que ses noms ne doivent pas remplir. -->
 <aside class="outline" id="outline" aria-label="Outline" hidden={outlineFolded}>
   <!-- Repliée, elle n'a pas de nœud courant à montrer : à la réouverture, le nœud mis en évidence y défile en vue. -->
   <Outline {outline} {side} current={outlineFolded ? null : highlighted} onJump={jumpTo} onSide={(next) => (side = next)} />
