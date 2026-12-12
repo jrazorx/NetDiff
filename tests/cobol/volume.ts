@@ -21,6 +21,32 @@ function paragraph(n: number): string[] {
   ];
 }
 
+/** Une retouche d'un paragraphe fictif : une ligne modifiée, deux lignes ajoutées ou une ligne supprimée. */
+type LineEdit = 'modified' | 'added' | 'deleted';
+
+/** Les retouches, à tour de rôle : le tour 1 modifie une ligne, le tour 2 en ajoute deux, le tour 3 en supprime une. */
+const LINE_EDITS: readonly LineEdit[] = ['deleted', 'modified', 'added'];
+
+/** La retouche du tour `turn` (à partir de 1), à tour de rôle. */
+function lineEditOf(turn: number): LineEdit {
+  return LINE_EDITS[turn % LINE_EDITS.length]!;
+}
+
+/**
+ * Le paragraphe `block`, de numéro `id`, retouché par `edit` : sa ligne MOVE remplacée par `moved`, deux lignes
+ * ajoutées après son ADD, ou son ADD supprimé.
+ */
+function edited(block: readonly string[], id: string, edit: LineEdit, moved = `           MOVE WS-AUTRE-${id} TO WS-CIBLE-${id}`): string[] {
+  switch (edit) {
+    case 'modified':
+      return [block[0]!, moved, ...block.slice(2)];
+    case 'added':
+      return [...block.slice(0, 3), `           MOVE 1 TO WS-RC-${id}`, `           MOVE 2 TO WS-RS-${id}`, ...block.slice(3)];
+    case 'deleted':
+      return [...block.slice(0, 2), ...block.slice(3)];
+  }
+}
+
 export interface SyntheticChangeSet {
   readonly before: string;
   readonly after: string;
@@ -46,19 +72,10 @@ export function syntheticChangeSet(lines: number, every: number): SyntheticChang
       after.push(...block);
       continue;
     }
-    const id = String(n).padStart(5, '0');
+    const edit = lineEditOf(n / every);
     differences++;
-    switch ((n / every) % 3) {
-      case 1: // une ligne modifiée
-        after.push(block[0]!, `           MOVE WS-AUTRE-${id} TO WS-CIBLE-${id}`, ...block.slice(2));
-        break;
-      case 2: // deux lignes ajoutées
-        after.push(...block.slice(0, 3), `           MOVE 1 TO WS-RC-${id}`, `           MOVE 2 TO WS-RS-${id}`, ...block.slice(3));
-        added += 2;
-        break;
-      default: // une ligne supprimée
-        after.push(...block.slice(0, 2), ...block.slice(3));
-    }
+    after.push(...edited(block, String(n).padStart(5, '0'), edit));
+    if (edit === 'added') added += 2;
   }
   return { before: text(before), after: text(after), differences, rows: before.length + added };
 }
@@ -79,17 +96,9 @@ export function syntheticStates(lines: number, edits: number, every: number): st
     blocks.forEach((block, index) => {
       const n = index + 1;
       // La seule retouche qui touche ce paragraphe, si elle est déjà faite dans cet état.
-      const edit = (every - (n % every)) % every;
-      if (edit === 0 || edit > state) return out.push(...block);
-      const id = String(n).padStart(5, '0');
-      switch (((n + edit) / every) % 3) {
-        case 1:
-          return out.push(block[0]!, `           MOVE WS-AUTRE-${id} TO WS-CIBLE-${id}`, ...block.slice(2));
-        case 2:
-          return out.push(...block.slice(0, 3), `           MOVE 1 TO WS-RC-${id}`, `           MOVE 2 TO WS-RS-${id}`, ...block.slice(3));
-        default:
-          return out.push(...block.slice(0, 2), ...block.slice(3));
-      }
+      const retouch = (every - (n % every)) % every;
+      if (retouch === 0 || retouch > state) return out.push(...block);
+      return out.push(...edited(block, String(n).padStart(5, '0'), lineEditOf((n + retouch) / every)));
     });
     states.push(text(out));
   }
@@ -173,19 +182,19 @@ export function outlineChain(lines: number, every: number, quiet: { readonly fro
     switch (turn % 4) {
       case 1: {
         // Une ligne modifiée, réécrite une fois sur deux par l'écart tiers ; le change set 2 modifie la suivante.
-        const moved = `           MOVE WS-AUTRE-${id} TO WS-CIBLE-${id}`;
-        const gap = turn % 8 === 1 ? `           MOVE WS-TIERS-${id} TO WS-CIBLE-${id}` : moved;
-        states[1]!.push(block[0]!, moved, ...block.slice(2));
-        states[2]!.push(block[0]!, gap, ...block.slice(2));
-        states[3]!.push(block[0]!, gap, `              ADD 2 TO WS-CPT-${id}`, ...block.slice(3));
+        const moved = edited(block, id, 'modified');
+        const gap = turn % 8 === 1 ? edited(block, id, 'modified', `           MOVE WS-TIERS-${id} TO WS-CIBLE-${id}`) : moved;
+        states[1]!.push(...moved);
+        states[2]!.push(...gap);
+        states[3]!.push(...gap.slice(0, 2), `              ADD 2 TO WS-CPT-${id}`, ...gap.slice(3));
         nodes++;
         modified.push(n);
         break;
       }
       case 2: {
         // Un paragraphe ajouté à sa suite.
-        const ajout = [`       P${id}-AJOUT.`, `           MOVE 1 TO WS-RC-${id}`, `           MOVE 2 TO WS-RS-${id}.`];
-        states.slice(1).forEach((state) => state.push(...block, ...ajout));
+        const appended = [`       P${id}-AJOUT.`, `           MOVE 1 TO WS-RC-${id}`, `           MOVE 2 TO WS-RS-${id}.`];
+        states.slice(1).forEach((state) => state.push(...block, ...appended));
         nodes += 2;
         added++;
         break;
