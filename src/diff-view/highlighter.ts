@@ -71,6 +71,8 @@ export interface HighlightHost {
   unfold(item: number): void;
   /** Un avis passager, quand F7 fait le tour. */
   notice(message: string): void;
+  /** Une occurrence amenée à l'écran par F7, ⇧F7 ou le ruban : la ligne `line` du côté `side`. */
+  reached(side: SideKind, line: number): void;
   /** Appelé à chaque changement de la mise en évidence ou de son compte, avec ce qu'en dit la ligne d'état (null : plus rien). */
   report(summary: HighlightSummary | null): void;
 }
@@ -129,6 +131,8 @@ export class Highlighter {
     this.#host.center(layout.rowOf(place));
     this.#current = index;
     this.#report();
+    const { side, line } = this.#active!.placed.occurrences[index]!;
+    this.#host.reached(side, line);
   }
 
   /**

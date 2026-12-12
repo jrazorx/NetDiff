@@ -191,6 +191,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
         center: (row) => center(row),
         unfold: (item) => setFolded(foldOfItem.get(item)!, false),
         notice: (message) => options.onNotice?.(message),
+        reached: (side, line) => designateLine(side, line),
         report: onHighlight,
       })
     : null;
@@ -225,6 +226,15 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
   const designateSelection = () => {
     const lines = selectedLines(netDiff, selection);
     if (lines) options.onDesignate?.({ ...lines, chosenSide: null });
+  };
+
+  /**
+   * Signale une ligne amenée à l'écran par la navigation (l'occurrence atteinte par F7), sans choisir le côté :
+   * de l'autre côté, sa ligne correspondante, ou la ligne juste au-dessus de l'endroit où elle manque.
+   */
+  const designateLine = (side: SideKind, line: number) => {
+    const lines = options.onDesignate && sideLines(items, side, line);
+    if (lines) options.onDesignate!({ ...lines, chosenSide: null });
   };
 
   /** Sélectionne une différence et la fait défiler à l'écran. */

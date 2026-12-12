@@ -5,6 +5,7 @@
 
 import { OVERLAP_CHAIN } from '../cobol/overlap-chain.ts';
 import { text } from '../cobol/pgm0.ts';
+import { clickWord } from './click-word.ts';
 import { expect, test } from './fixtures.ts';
 
 /** `count` instructions toutes différentes, en zone B : de quoi remplir un paragraphe. */
@@ -145,5 +146,41 @@ test.describe('la mise en évidence suit la navigation', () => {
     await expect(app.outlineNode('2000-TRAITER')).toHaveAttribute('aria-current', 'true');
     await expect(highlighted).toHaveCount(1);
     await expect(app.outlineTree, 'les chevauchements gardent le côté').toHaveAccessibleName('Outline de la base reconstituée');
+  });
+
+  test('F7 et ⇧F7 mettent en évidence le nœud de l’occurrence atteinte : la ligne correspondante, ou la ligne juste au-dessus de celles qui manquent', async ({
+    app,
+    page,
+  }) => {
+    await app.openChangeSet(BEFORE, AFTER);
+    await app.expandAll.click();
+
+    // WS-NB, cliqué dans la base : dans ses données, dans 1000-AJOUT (de l'Après seulement), et à la fin de 9000-ERREUR.
+    await clickWord(app, '01  WS-NB PIC 9(4).', 'WS-NB');
+    await expect(app.outlineTree).toHaveAccessibleName('Outline de la base reconstituée');
+    await expect(app.outlineNode('WORKING-STORAGE SECTION')).toHaveAttribute('aria-current', 'true');
+
+    await page.keyboard.press('F7');
+    await expect(app.diff.getByText('WS-NB : 2 sur 3', { exact: true })).toBeVisible();
+    await expect(app.outlineNode('0000-DEBUT'), 'ADD 1 TO WS-NB n’est que dans l’Après : la ligne juste au-dessus').toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+
+    await page.keyboard.press('F7');
+    await expect(app.diff.getByText('WS-NB : 3 sur 3', { exact: true })).toBeVisible();
+    await expect(app.outlineNode('9000-ERREUR'), 'la ligne de la base qui correspond à DISPLAY WS-NB').toHaveAttribute('aria-current', 'true');
+
+    await page.keyboard.press('Shift+F7');
+    await expect(app.outlineNode('0000-DEBUT')).toHaveAttribute('aria-current', 'true');
+    await expect(app.outlineTree, 'F7 garde le côté').toHaveAccessibleName('Outline de la base reconstituée');
+
+    // L'occurrence atteinte est connue des deux côtés.
+    await app.outlineSide('Après').click();
+    await expect(app.outlineNode('1000-AJOUT')).toHaveAttribute('aria-current', 'true');
+
+    // Le repère gris d'une occurrence, sur le ruban, mène au même endroit que F7.
+    await app.ribbon.getByRole('button', { name: /^WS-NB : occurrence 3 sur 3 · / }).click();
+    await expect(app.outlineNode('9000-ERREUR')).toHaveAttribute('aria-current', 'true');
   });
 });
