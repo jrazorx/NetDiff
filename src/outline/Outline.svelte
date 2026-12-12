@@ -9,8 +9,7 @@
 -->
 <script lang="ts">
   import { tick, untrack } from 'svelte';
-  import type { SideKind } from '../diff-view/diff-view';
-  import type { Outline } from '../engine';
+  import type { Outline, SideKind } from '../engine';
   import { TreeItems, type TreeShape } from './tree-items';
 
   interface Props {
@@ -33,8 +32,9 @@
 
   let { outline, side, current, designations, onJump, onSide }: Props = $props();
 
-  /** Le côté dans les textes, avec son article. */
-  const sideName = $derived(side === 'base' ? 'la base reconstituée' : "l'Après");
+  /** Chaque côté dans les textes, avec son article. */
+  const SIDE_TEXTS: Readonly<Record<SideKind, string>> = { base: 'la base reconstituée', after: "l'Après" };
+  const sideName = $derived(SIDE_TEXTS[side]);
 
   /** La zone où l'arbre défile, et l'arbre : un élément par nœud, dans l'ordre de l'outline. */
   let scroll = $state<HTMLElement>();

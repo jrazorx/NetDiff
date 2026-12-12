@@ -15,7 +15,7 @@
 // ont leur propre état (highlighter.ts) : la vue ne fait que leur transmettre les gestes du relecteur.
 // Passer d'une vue à l'autre garde la sélection de texte sur les mêmes caractères (code-cells.ts).
 
-import { placeOn, type NetDiff } from '../engine';
+import { otherSide, placeOn, type NetDiff, type SideKind } from '../engine';
 import './diff-view.css';
 import { CodeCells } from './code-cells';
 import { displayItems, linePlace, overlapPlaces, sideLines, type DisplayItem, type SideLines, type ViewKind } from './display-items';
@@ -24,7 +24,6 @@ import { Highlighter } from './highlighter';
 import { applyIndentGuides, DEFAULT_INDENT_GUIDES, type IndentGuides } from './indent-guides';
 import type { Place } from './layout';
 import { step, type Screen } from './navigation';
-import type { SideKind } from './occurrences';
 import { Ribbon } from './ribbon';
 import { shortcut, type Target } from './shortcuts';
 import { renderSideBySide } from './side-by-side';
@@ -35,7 +34,6 @@ export type { SideLines, ViewKind } from './display-items';
 export type { HighlightSummary, Selection, SideNames } from './texts';
 export { LAST_COLUMN, ZONE_A } from './columns';
 export { DEFAULT_INDENT_GUIDES, type IndentGuides } from './indent-guides';
-export type { SideKind } from './occurrences';
 export type { Target } from './shortcuts';
 
 export interface DiffViewOptions {
@@ -530,7 +528,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
       // Une case vide, côte à côte : en face d'elle, la ligne de l'autre côté donne sa rangée. Celle d'un bandeau n'a
       // en face qu'une ligne barrée, d'aucun côté.
       const side: SideKind = cell.classList.contains('base') ? 'base' : 'after';
-      const facing = cell.parentElement!.querySelector(side === 'base' ? '.code.after' : '.code.base');
+      const facing = cell.parentElement!.querySelector(`.code.${otherSide(side)}`);
       const line = facing && cells.lineOf(facing);
       const lines = line && sideLines(items, line.side, line.line);
       return lines ? { ...lines, chosenSide: side } : null;

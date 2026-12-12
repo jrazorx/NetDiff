@@ -62,6 +62,12 @@ export interface Difference {
   readonly after: LineRange;
 }
 
+/**
+ * Un côté du diff net : la base reconstituée (`base`), ou l'Après du dernier change set (`after`). Ce que le
+ * diff net tient pour chacun est rangé sous `reconstructedBase` et `after` : `ofSide` le lit par son côté.
+ */
+export type SideKind = 'base' | 'after';
+
 export interface NetDiff {
   /**
    * Les lignes de la base reconstituée, telles que collées (colonnes 1-6 et 73-80 comprises), sans fin
@@ -289,7 +295,7 @@ export type OverlapPlace = OverlapOnLines | OverlapBanner;
  */
 export interface OverlapOnLines {
   readonly kind: 'lines';
-  readonly side: 'base' | 'after';
+  readonly side: SideKind;
   readonly lines: LineRange;
 }
 
@@ -500,5 +506,10 @@ export { originOf, sideName, splitLines, stateOrigins } from './chain-states';
  */
 export { deepestNode } from './outline';
 export { placeOn } from './place';
+/**
+ * `ofSide` : ce que le diff net tient pour un côté (ses lignes, ses jetons, son outline), lu par le nom du côté.
+ * `otherSide` : l'autre côté.
+ */
+export { ofSide, otherSide } from './sides';
 /** `SideText` : un côté du diff net, ses lignes et leurs jetons de l'analyseur lexical. */
 export type { SideText } from './line-pairs';

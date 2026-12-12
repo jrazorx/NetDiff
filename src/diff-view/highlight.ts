@@ -6,7 +6,8 @@
 import type { DisplayItem, UnchangedItem } from './display-items';
 import { redraw, type Side } from './document';
 import type { Place } from './layout';
-import type { Occurrence, Search, SideKind } from './occurrences';
+import type { SideKind } from '../engine';
+import type { Occurrence, Search } from './occurrences';
 
 /** Les occurrences d'une mise en évidence comptées par la ligne d'état, dans l'ordre du document de la vue, et la place de chacune. */
 export interface PlacedOccurrences {

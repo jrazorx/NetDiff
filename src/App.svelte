@@ -25,14 +25,13 @@
     type Designation,
     type DiffView,
     type Selection,
-    type SideKind,
     type SideLines,
     type Target,
     type ViewKind,
   } from './diff-view/diff-view';
   import { describeHighlight, describeSelection, differenceCount, overlapCount } from './diff-view/texts';
   import { unifiedDiff } from './diff-view/unified-diff';
-  import { deepestNode, type Chain, type ComparisonOptions, type NetDiff } from './engine';
+  import { deepestNode, ofSide, type Chain, type ComparisonOptions, type NetDiff, type SideKind } from './engine';
   import { FolderImport } from './folder-import/folder-import.svelte';
   import FolderDrop from './folder-import/FolderDrop.svelte';
   import ImportConfirmation from './folder-import/ImportConfirmation.svelte';
@@ -147,7 +146,7 @@
   const displayedDiff = $derived(current?.displayed?.netDiff ?? null);
   const selectionText = $derived(displayedDiff ? describeSelection(displayedDiff, selection) : '');
   /** L'outline du côté affiché, null tant qu'il n'y a pas de diff net. */
-  const outline = $derived(displayedDiff && (side === 'base' ? displayedDiff.outlines.reconstructedBase : displayedDiff.outlines.after));
+  const outline = $derived(displayedDiff && ofSide(displayedDiff.outlines, side));
   /** Le nœud mis en évidence : le plus profond qui contient l'endroit où est le relecteur, du côté affiché. */
   const highlighted = $derived(outline && place ? deepestNode(outline, place[side]) : null);
   /** Le nom du nœud mis en évidence : la bande de l'outline repliée le garde. */

@@ -13,12 +13,9 @@
 // (wordAround).
 
 import { forEachWord, isNameKind, isReservedKind } from '../cobol-lexer';
-import type { SideText } from '../engine';
+import type { SideKind, SideText } from '../engine';
 import { visibleRange } from './columns';
 import type { TextRange } from './syntax';
-
-/** Les deux côtés du diff net : la base reconstituée et l'Après. */
-export type SideKind = 'base' | 'after';
 
 /** Une occurrence : les caractères `start` à `end` (exclu) de la ligne `line`, à partir de 0, d'un côté. */
 export interface Occurrence extends TextRange {

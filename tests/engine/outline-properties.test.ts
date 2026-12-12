@@ -4,7 +4,7 @@
 
 import { fc, test } from '@fast-check/vitest';
 import { describe, expect } from 'vitest';
-import { computeNetDiff, deepestNode, placeOn, type NetDiff, type Outline } from '../../src/engine/index.ts';
+import { computeNetDiff, deepestNode, ofSide, placeOn, type NetDiff, type Outline, type SideKind } from '../../src/engine/index.ts';
 import { chainScript, runModel } from '../cobol/chain-model.ts';
 import { text } from '../cobol/pgm0.ts';
 
@@ -71,8 +71,8 @@ function expectOneDeepestNode(outline: Outline, length: number): void {
  * Vérifie que, du côté `side`, aucun nœud sans repère n'a de ligne touchée : une ligne d'une différence, ou la
  * place d'une différence qui n'a aucune ligne de ce côté.
  */
-function expectUnmarkedUntouched(result: NetDiff, side: 'base' | 'after'): void {
-  const outline = side === 'base' ? result.outlines.reconstructedBase : result.outlines.after;
+function expectUnmarkedUntouched(result: NetDiff, side: SideKind): void {
+  const outline = ofSide(result.outlines, side);
   const touched = result.differences.flatMap((difference, index) => {
     const { start, end } = difference[side];
     const place = placeOn(result, side, { difference: index });

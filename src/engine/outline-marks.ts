@@ -2,7 +2,7 @@
 // et un losange pour un chevauchement. Ils sont posés une fois, dans le Worker, avec l'outline : la page ne
 // fait que les afficher.
 
-import type { NetDiff, Outline, OutlineMark } from './index';
+import type { NetDiff, Outline, OutlineMark, SideKind } from './index';
 import { deepestNode, headersUpTo, type MutableNode } from './outline';
 import { placeOn } from './place';
 
@@ -33,7 +33,7 @@ export function markOutlines(outlines: Outlines, net: Pick<NetDiff, 'differences
  */
 function markSide(
   outline: MutableNode[],
-  side: 'base' | 'after',
+  side: SideKind,
   own: OutlineMark,
   others: ReadonlySet<string>,
   keys: readonly string[],

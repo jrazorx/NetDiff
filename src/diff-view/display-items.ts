@@ -3,7 +3,7 @@
 // hauteur : la position de chaque élément se déduit de cette suite, sans lire le DOM, dans l'une ou
 // l'autre vue.
 
-import type { Difference, LinePair, NetDiff } from '../engine';
+import { otherSide, type Difference, type LinePair, type NetDiff, type SideKind } from '../engine';
 import type { Place } from './layout';
 
 /** Les lignes inchangées gardées visibles de part et d'autre d'une différence. */
@@ -196,7 +196,7 @@ export function overlapPlaces(netDiff: NetDiff, items: readonly DisplayItem[]): 
  * La place de la ligne `line` du côté `side` dans les éléments affichés : dans sa zone inchangée, ou à sa rangée
  * dans sa différence. Null pour une ligne que ce côté n'a pas.
  */
-export function linePlace(items: readonly DisplayItem[], side: 'base' | 'after', line: number): Place | null {
+export function linePlace(items: readonly DisplayItem[], side: SideKind, line: number): Place | null {
   for (const [index, item] of items.entries()) {
     if (item.kind === 'unchanged') {
       if (item[side] <= line && line < item[side] + item.length) return { item: index, offset: line - item[side] };
@@ -223,8 +223,8 @@ export interface SideLines {
  * proche au-dessus d'elle dans la différence, ou la ligne juste au-dessus de la différence. Null pour une ligne
  * que ce côté n'a pas.
  */
-export function sideLines(items: readonly DisplayItem[], side: 'base' | 'after', line: number): SideLines | null {
-  const other = side === 'base' ? 'after' : 'base';
+export function sideLines(items: readonly DisplayItem[], side: SideKind, line: number): SideLines | null {
+  const other = otherSide(side);
   const lines = (counterpart: number | null): SideLines =>
     side === 'base' ? { base: line, after: counterpart } : { base: counterpart, after: line };
   for (const item of items) {

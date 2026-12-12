@@ -1,7 +1,7 @@
 // La place d'une différence ou d'un chevauchement d'un côté du diff net (spec #46) : la ligne de ce côté où
 // l'outline le situe, pour y mettre en évidence le nœud qui la contient, et y poser ses repères.
 
-import type { Difference, NetDiff, NetDiffTarget } from './index';
+import type { Difference, NetDiff, NetDiffTarget, SideKind } from './index';
 
 /**
  * La place d'une différence ou d'un chevauchement du côté `side` : sa première ligne de ce côté ; quand il n'en
@@ -11,7 +11,7 @@ import type { Difference, NetDiff, NetDiffTarget } from './index';
  */
 export function placeOn(
   { differences, overlaps }: Pick<NetDiff, 'differences' | 'overlaps'>,
-  side: 'base' | 'after',
+  side: SideKind,
   target: NetDiffTarget,
 ): number | null {
   if (target.overlap === undefined) {
