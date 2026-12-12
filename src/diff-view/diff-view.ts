@@ -15,7 +15,7 @@
 // ont leur propre état (highlighter.ts) : la vue ne fait que leur transmettre les gestes du relecteur.
 // Passer d'une vue à l'autre garde la sélection de texte sur les mêmes caractères (code-cells.ts).
 
-import type { NetDiff } from '../engine';
+import { placeOn, type NetDiff } from '../engine';
 import './diff-view.css';
 import { CodeCells } from './code-cells';
 import { displayItems, linePlace, overlapPlaces, sideLines, type DisplayItem, type SideLines, type ViewKind } from './display-items';
@@ -57,8 +57,9 @@ export interface DiffViewOptions {
   /** Le réglage des guides d'indentation : départ 12 et pas 3 par défaut ; null, aucun guide. */
   readonly indentGuides?: IndentGuides | null;
   /**
-   * Appelé à chaque ligne désignée par un geste du relecteur : un clic dans le code, ou sur une case vide. Sans
-   * lui, rien n'est signalé (diff d'un écart tiers).
+   * Appelé à chaque ligne désignée par un geste du relecteur : un clic dans le code, ou sur une case vide ; la
+   * différence ou le chevauchement qu'il sélectionne par la navigation (N/P, C/⇧C, le ruban, un repère, la barre
+   * d'un bandeau). Sans lui, rien n'est signalé (diff d'un écart tiers).
    */
   readonly onDesignate?: (designation: Designation) => void;
 }
@@ -104,6 +105,15 @@ export interface DiffView {
 
 /** Rien de sélectionné. */
 const NOTHING: Selection = { difference: null, overlap: null };
+
+/**
+ * L'endroit de la sélection, de chaque côté : la place de son chevauchement, sinon celle de sa différence
+ * (`placeOn`) ; null quand rien n'est sélectionné.
+ */
+export function selectedLines(netDiff: NetDiff, { difference, overlap }: Selection): SideLines | null {
+  const target = overlap !== null ? { overlap } : difference !== null ? { difference } : null;
+  return target && { base: placeOn(netDiff, 'base', target), after: placeOn(netDiff, 'after', target) };
+}
 
 /** La place qu'occupe le losange d'un chevauchement dans le ruban : un carré de 5 px tourné de 45°. */
 const DIAMOND_SIZE = 7;
@@ -208,16 +218,27 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     scroller.scrollTop = fraction * Math.max(layout.totalRows * ROW_HEIGHT, track) - track / 2;
   };
 
+  /**
+   * Signale l'endroit de la sélection que vient de faire la navigation, sans choisir le côté. Même quand elle
+   * n'a pas changé (N qui retombe sur la seule différence) : le relecteur a pu cliquer ailleurs entre-temps.
+   */
+  const designateSelection = () => {
+    const lines = selectedLines(netDiff, selection);
+    if (lines) options.onDesignate?.({ ...lines, chosenSide: null });
+  };
+
   /** Sélectionne une différence et la fait défiler à l'écran. */
   const pick = (index: number) => {
     view.select(index);
     reveal(index);
+    designateSelection();
   };
 
   /** Sélectionne un chevauchement et centre sa rangée à l'écran. */
   const pickOverlap = (index: number) => {
     view.selectOverlap(index);
     center(overlapRow(index));
+    designateSelection();
   };
 
   /** Les rangées visibles à l'écran. */
@@ -470,10 +491,14 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     if (bannerBar) {
       const index = bannerOf.get(bannerBar)!;
       setOpen(index, !isOpen(index));
-      return view.selectOverlap(banners[index]!.overlap);
+      view.selectOverlap(banners[index]!.overlap);
+      return designateSelection();
     }
     const marker = target.closest('.diff-overlap-marker');
-    if (marker) return view.selectOverlap(overlapOf.get(marker)!);
+    if (marker) {
+      view.selectOverlap(overlapOf.get(marker)!);
+      return designateSelection();
+    }
     // Avant la mise en évidence, qui redessine la ligne cliquée et en retire l'élément cliqué.
     const difference = target.closest('.diff-difference');
     const designation = options.onDesignate && designationOf(target);
