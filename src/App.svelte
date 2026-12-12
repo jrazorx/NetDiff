@@ -113,8 +113,10 @@
    * diff net affiché, ou une autre source, l'efface.
    */
   let place = $state.raw<SideLines | null>(null);
-  // Le panneau replié en une bande : déplié à chaque ouverture, l'état replié n'est retenu nulle part.
+  // Le panneau et l'outline repliés en une bande : ouverts à chaque ouverture, l'état replié n'est retenu nulle
+  // part (ADR-0002).
   let folded = $state(false);
+  let outlineFolded = $state(false);
 
   // Les couleurs des deux thèmes sont dans app.css, sous :root et :root[data-theme='light'].
   $effect(() => {
@@ -145,6 +147,8 @@
   const outline = $derived(displayedDiff && (side === 'base' ? displayedDiff.outlines.reconstructedBase : displayedDiff.outlines.after));
   /** Le nœud mis en évidence : le plus profond qui contient l'endroit où est le relecteur, du côté affiché. */
   const highlighted = $derived(outline && place ? deepestNode(outline, place[side]) : null);
+  /** Le nom du nœud mis en évidence : la bande de l'outline repliée le garde. */
+  const highlightedLabel = $derived(outline && highlighted !== null ? outline[highlighted]!.label : null);
 
   // Le volume total collé, sur toute la session : son alerte se pose sur la zone qui le fait dépasser 100 Mo.
   const volume = $derived(volumeAlert(session.sources));
@@ -541,9 +545,12 @@
 
 <!-- L'outline (ADR-0008), à droite du diff, sur toute la hauteur : les divisions, les sections et les
      paragraphes d'un côté. Hors de la région du diff net, que ses noms ne doivent pas remplir. -->
-<aside class="outline" aria-label="Outline">
+<aside class="outline" id="outline" aria-label="Outline" hidden={outlineFolded}>
   <Outline {outline} {side} current={highlighted} onJump={jumpTo} onSide={(next) => (side = next)} />
 </aside>
+<!-- Repliée comme le panneau, l'outline laisse une bande qui garde le nom du nœud mis en évidence. Replier ou
+     rouvrir ne change ni le côté ni la mise en évidence. -->
+<ColumnFold edge="right" column="l'outline" controls="outline" name={highlightedLabel} bind:folded={outlineFolded} />
 
 <!-- La confirmation d'un import, hors du panneau : elle s'affiche même quand il est replié. -->
 {#if folderImport.confirmation}
@@ -552,9 +559,9 @@
 
 <style>
   /* Trois colonnes (ADR-0006, ADR-0008) : le panneau, de largeur fixe, le diff, qui prend le reste, et
-     l'outline, de largeur fixe. Chacune défile dans son propre cadre : la page, elle, ne défile pas. La colonne
-     du panneau a la largeur de ce qu'elle montre : le panneau et, sous lui, le bouton qui le replie ; ou,
-     replié, la bande étroite (ColumnFold). */
+     l'outline, de largeur fixe. Chacune défile dans son propre cadre : la page, elle, ne défile pas. Les colonnes
+     du panneau et de l'outline ont la largeur de ce qu'elles montrent : la colonne et, sous elle, le bouton qui
+     la replie ; ou, repliée, la bande étroite (ColumnFold). */
   :global(#app) {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -633,15 +640,20 @@
     overflow: hidden;
   }
 
-  /* La colonne de l'outline : environ 260 px, assez pour un nom de 30 caractères au troisième niveau. */
+  /* La colonne de l'outline : environ 260 px, assez pour un nom de 30 caractères au troisième niveau. Sous
+     elle, le bouton qui la replie. */
   .outline {
     display: flex;
-    grid-area: 1 / 3 / 3;
+    grid-area: 1 / 3;
     flex-direction: column;
     box-sizing: border-box;
     width: 260px;
     min-height: 0;
     border-left: 1px solid var(--border);
+  }
+
+  .outline[hidden] {
+    display: none;
   }
 
   .diff {

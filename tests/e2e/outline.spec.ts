@@ -124,7 +124,10 @@ test.describe('la colonne', () => {
     expect(Math.abs(outline.x + outline.width - viewport.width)).toBeLessThanOrEqual(1);
     expect(Math.abs(outline.width - 260)).toBeLessThanOrEqual(10);
     expect(outline.y).toBe(0);
-    expect(outline.y + outline.height).toBeGreaterThan(viewport.height - 2);
+    // Sous elle, en bas de la fenêtre, le bouton qui la replie.
+    const fold = (await page.getByRole('button', { name: "Replier l'outline" }).boundingBox())!;
+    expect(fold.y).toBeGreaterThanOrEqual(outline.y + outline.height);
+    expect(fold.y + fold.height).toBeGreaterThan(viewport.height - 12);
   });
 
   test('elle montre l’arbre de l’Après dans l’ordre du texte, tout développé, sans les paragraphes des deux premières divisions', async ({
