@@ -43,11 +43,11 @@
   // l'ancien et le nouveau nœud se redessinent alors, au lieu de comparer chacun des milliers de nœuds d'une
   // longue outline à `current`.
   const isCurrent = $state<Record<number, boolean>>({});
-  let marked: number | null = null;
+  let flagged: number | null = null;
   $effect.pre(() => {
-    if (marked !== null) isCurrent[marked] = false;
-    marked = current;
-    if (marked !== null) isCurrent[marked] = true;
+    if (flagged !== null) isCurrent[flagged] = false;
+    flagged = current;
+    if (flagged !== null) isCurrent[flagged] = true;
   });
 
   /** La zone où l'arbre défile. */
