@@ -192,6 +192,22 @@ export function overlapPlaces(netDiff: NetDiff, items: readonly DisplayItem[]): 
   });
 }
 
+/**
+ * La place de la ligne `line` du côté `side` dans les éléments affichés : dans sa zone inchangée, ou à sa rangée
+ * dans sa différence. Null pour une ligne que ce côté n'a pas.
+ */
+export function linePlace(items: readonly DisplayItem[], side: 'base' | 'after', line: number): Place | null {
+  for (const [index, item] of items.entries()) {
+    if (item.kind === 'unchanged') {
+      if (item[side] <= line && line < item[side] + item.length) return { item: index, offset: line - item[side] };
+    } else if (item.kind === 'difference') {
+      const { start, end } = item.difference[side];
+      if (start <= line && line < end) return { item: index, offset: Math.max(0, item.rows.findIndex((row) => row[side] === line)) };
+    }
+  }
+  return null;
+}
+
 /** Le rang du premier élément de `sorted` qui vérifie `test`, faux pour tous ceux qui le précèdent ; `sorted.length` s'il n'y en a pas. */
 function firstIndex<T>(sorted: readonly T[], test: (value: T) => boolean): number {
   let low = 0;

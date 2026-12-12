@@ -22,9 +22,10 @@ const test = base.extend<object, { launchOptions: LaunchOptions }>({
   ],
 });
 
-// Un écran de portable : le côte à côte (environ 1 150 px) ne tient pas en entier à côté du panneau ouvert,
-// mais tient à côté de la bande du panneau replié.
-test.use({ viewport: { width: 1366, height: 720 } });
+// Un écran de portable, plus la colonne de l'outline (260 px, ADR-0008) : le côte à côte (environ 1 150 px)
+// ne tient pas en entier entre le panneau ouvert et l'outline, mais tient entre la bande du panneau replié et
+// l'outline.
+test.use({ viewport: { width: 1626, height: 720 } });
 
 /** PGM0 dont `MOVE 'E001' TO WS-ERR` (ligne 15) devient `MOVE 'E010' TO WS-ERR`. */
 const E010 = text(replaceLine(14, "              MOVE 'E010' TO WS-ERR"));

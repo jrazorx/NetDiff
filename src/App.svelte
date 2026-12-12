@@ -26,6 +26,7 @@
   import FolderDrop from './folder-import/FolderDrop.svelte';
   import ImportConfirmation from './folder-import/ImportConfirmation.svelte';
   import Help from './help/Help.svelte';
+  import Outline from './outline/Outline.svelte';
   import { provideIndentGuides } from './settings/guides-context';
   import { readSettings, rememberSettings, type PageSettings } from './settings/page-settings';
   import Settings from './settings/Settings.svelte';
@@ -93,6 +94,11 @@
   const light = $derived(settings.theme === 'light');
   // Le diff d'un écart tiers suit le même réglage des guides.
   provideIndentGuides(() => settings.guides);
+  /**
+   * Le nœud courant de l'outline, par son rang : celui où un saut a mené. Un nouveau diff net affiché, ou une
+   * autre source, l'efface.
+   */
+  let currentNode = $state<number | null>(null);
   // Le panneau replié en une bande : déplié à chaque ouverture, l'état replié n'est retenu nulle part.
   let folded = $state(false);
   let foldButton = $state<HTMLButtonElement>();
@@ -309,8 +315,9 @@
       return () => {
         mounted.destroy();
         view = undefined;
-        // Un nouveau diff net efface la mise en évidence.
+        // Un nouveau diff net efface la mise en évidence, et le nœud courant de l'outline.
         highlightText = '';
+        currentNode = null;
       };
     };
   }
@@ -330,6 +337,14 @@
   function showView(next: ViewKind) {
     viewKind = next;
     view?.setViewKind(next);
+  }
+
+  /** Un clic sur un nom de l'outline : le diff vient sur l'en-tête du nœud, qui devient le nœud courant. */
+  function jumpTo(node: number) {
+    const target = displayedDiff?.outlines.after[node];
+    if (!target) return;
+    currentNode = node;
+    view?.showLine('after', target.line);
   }
 
   /** Replie ou rouvre le panneau : le focus passe au bouton qui fait l'inverse, à la place de celui qui disparaît. */
@@ -524,18 +539,25 @@
   </section>
 </main>
 
+<!-- L'outline (ADR-0008), à droite du diff, sur toute la hauteur : les divisions, les sections et les
+     paragraphes de l'Après. Hors de la région du diff net, que ses noms ne doivent pas remplir. -->
+<aside class="outline" aria-label="Outline">
+  <Outline outline={displayedDiff?.outlines.after ?? null} side="after" current={currentNode} onJump={jumpTo} />
+</aside>
+
 <!-- La confirmation d'un import, hors du panneau : elle s'affiche même quand il est replié. -->
 {#if folderImport.confirmation}
   <ImportConfirmation sources={folderImport.confirmation.sources} onAnswer={folderImport.confirmation.answer} />
 {/if}
 
 <style>
-  /* Deux colonnes (ADR-0006) : le panneau, de largeur fixe, et le diff, qui prend le reste. Chacune défile
-     dans son propre cadre : la page, elle, ne défile pas. La colonne du panneau a la largeur de ce qu'elle
-     montre : le panneau et, sous lui, le bouton qui le replie ; ou, replié, la bande étroite. */
+  /* Trois colonnes (ADR-0006, ADR-0008) : le panneau, de largeur fixe, le diff, qui prend le reste, et
+     l'outline, de largeur fixe. Chacune défile dans son propre cadre : la page, elle, ne défile pas. La colonne
+     du panneau a la largeur de ce qu'elle montre : le panneau et, sous lui, le bouton qui le replie ; ou,
+     replié, la bande étroite. */
   :global(#app) {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-rows: minmax(0, 1fr) auto;
     height: 100vh;
     min-height: 400px;
@@ -673,6 +695,17 @@
     min-height: 0;
     padding: 8px 1rem 0.75rem;
     overflow: hidden;
+  }
+
+  /* La colonne de l'outline : environ 260 px, assez pour un nom de 30 caractères au troisième niveau. */
+  .outline {
+    display: flex;
+    grid-area: 1 / 3 / 3;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: 260px;
+    min-height: 0;
+    border-left: 1px solid var(--border);
   }
 
   .diff {

@@ -67,7 +67,9 @@ const UNIFIED: readonly (readonly [Guides])[] = [
   [[]],
 ];
 
-test.use({ viewport: { width: 1600, height: 1200 } });
+// Un écran large : les deux colonnes du côte à côte tiennent en entier entre le panneau ouvert et l'outline
+// (ADR-0006, ADR-0008), avec les guides de chaque côté.
+test.use({ viewport: { width: 1860, height: 1200 } });
 
 test('côte à côte, chaque ligne a ses guides des deux côtés, différences comprises', async ({ app, page }) => {
   await app.open();

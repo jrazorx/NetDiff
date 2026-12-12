@@ -7,9 +7,9 @@ import { syntheticChangeSet } from '../cobol/volume.ts';
 import { expect, test } from './fixtures.ts';
 import { blend, colorAt, colorsIn, cssColor, near, pixels, rgb, type Rgb } from './pixels.ts';
 
-// Un écran large : les deux colonnes du côte à côte (environ 1 150 px) tiennent en entier à côté du panneau
-// ouvert (ADR-0006). Les tests d'une fenêtre étroite fixent la leur.
-test.use({ viewport: { width: 1600, height: 720 } });
+// Un écran large : les deux colonnes du côte à côte (environ 1 150 px) tiennent en entier entre le panneau
+// ouvert et l'outline (ADR-0006, ADR-0008). Les tests d'une fenêtre étroite fixent la leur.
+test.use({ viewport: { width: 1860, height: 720 } });
 
 /** PGM0 dont le change set remplace `MOVE 'E001'` (ligne 15) par `MOVE 'E010'`. */
 const E010 = text(replaceLine(14, "              MOVE 'E010' TO WS-ERR"));
@@ -268,7 +268,8 @@ test.describe('ligne d’état', () => {
     app,
     page,
   }) => {
-    await page.setViewportSize({ width: 480, height: 720 });
+    // Une colonne du diff de 200 px, entre le panneau et l'outline.
+    await page.setViewportSize({ width: 740, height: 720 });
     await app.open();
     await app.pasteChangeSet(PGM0, THREE_KINDS);
     const line = app.line('MOVE ZERO TO WS-CPT').first();

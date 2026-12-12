@@ -646,6 +646,21 @@ export class NetDiffPage {
     });
   }
 
+  /** La colonne de l'outline, à droite du diff net (ADR-0008). */
+  get outline(): Locator {
+    return this.page.getByRole('complementary', { name: 'Outline', exact: true });
+  }
+
+  /** L'arbre de l'outline, dans sa colonne : ses nœuds, dans l'ordre du texte. */
+  get outlineTree(): Locator {
+    return this.outline.getByRole('list', { name: /^Outline / });
+  }
+
+  /** Le nœud de l'outline qui porte exactement ce nom : un clic dessus amène le diff sur son en-tête. */
+  outlineNode(label: string): Locator {
+    return this.outlineTree.getByRole('button', { name: label, exact: true });
+  }
+
   /** Les barres des zones inchangées repliées. */
   get folds(): Locator {
     return this.diff.getByRole('button', { name: /cliquer pour déplier$/ });
