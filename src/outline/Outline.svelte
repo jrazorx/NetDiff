@@ -14,7 +14,7 @@
     outline: Outline | null;
     /** Le côté affiché. */
     side: SideKind;
-    /** Le nœud courant, par son rang dans l'outline, ou null. */
+    /** Le nœud courant, mis en évidence, par son rang dans l'outline, ou null. */
     current: number | null;
     /** Un clic sur un nom : le saut vers l'en-tête du nœud de ce rang. */
     onJump: (node: number) => void;
@@ -33,6 +33,20 @@
     event.preventDefault();
     onJump(node);
   }
+
+  /** La zone où l'arbre défile. */
+  let scroll = $state<HTMLElement>();
+
+  // Le nœud courant défile dans la colonne pour rester visible, au plus près ; s'il l'est déjà, rien ne bouge.
+  $effect(() => {
+    if (!scroll || current === null || !outline) return;
+    const node = scroll.querySelector('[aria-current="true"]');
+    if (!node) return;
+    const box = node.getBoundingClientRect();
+    const view = scroll.getBoundingClientRect();
+    if (box.top < view.top) scroll.scrollTop -= view.top - box.top;
+    else if (box.bottom > view.bottom) scroll.scrollTop += box.bottom - view.bottom;
+  });
 
   /** Les nœuds du premier niveau, puis les enfants de chaque nœud, dans l'ordre du texte. */
   const tree = $derived.by(() => {
@@ -84,7 +98,7 @@
 {:else if outline.length === 0}
   <p class="empty">Rien à montrer : {sideName} n'a ni division, ni section, ni paragraphe.</p>
 {:else}
-  <div class="scroll">
+  <div class="scroll" bind:this={scroll}>
     <ul class="tree" aria-label="Outline de {sideName}">{@render nodes(tree.roots)}</ul>
   </div>
 {/if}
