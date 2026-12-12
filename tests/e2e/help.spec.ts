@@ -169,6 +169,23 @@ test('l’aide décrit le repli du panneau : la bande qui garde le nom de la sou
   await expect(help).toContainText("NetDiff s'ouvre toujours avec le panneau déplié");
 });
 
+test('l’aide décrit le repli de l’outline : la bande qui garde le nom du nœud mis en évidence, le côté gardé, l’outline ouverte à chaque ouverture', async ({
+  app,
+  page,
+}) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help).toContainText(
+    "Le bouton « Replier l'outline », en bas de sa colonne, la réduit à une bande étroite qui garde, écrit de haut en bas, le nom du nœud mis en évidence",
+  );
+  await expect(help).toContainText('la bande change de nom avec lui');
+  await expect(help).toContainText("replier ou rouvrir l'outline ne change ni le côté affiché, ni le nœud mis en évidence");
+  await expect(help).toContainText('Replie aussi le panneau pour donner toute la largeur au diff');
+  await expect(help).toContainText("NetDiff s'ouvre toujours avec l'outline ouverte");
+});
+
 test('l’aide rappelle la confidentialité : rien ne quitte le navigateur, rien n’est conservé', async ({ app, page }) => {
   await app.open();
 

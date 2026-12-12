@@ -185,6 +185,13 @@
     en évidence des occurrences restent ce qu'elles étaient. Le nœud cliqué devient le nœud mis en évidence. Ctrl+F
     trouve aussi les noms de l'outline.
   </p>
+  <p>
+    Le bouton « Replier l'outline », en bas de sa colonne, la réduit à une bande étroite qui garde, écrit de haut en
+    bas, le nom du nœud mis en évidence : le diff net prend la largeur libérée. Repliée, l'outline suit toujours
+    l'endroit où tu es, et la bande change de nom avec lui. Le bouton de la bande la rouvre ; replier ou rouvrir
+    l'outline ne change ni le côté affiché, ni le nœud mis en évidence. Replie aussi le panneau pour donner toute la
+    largeur au diff. NetDiff s'ouvre toujours avec l'outline ouverte.
+  </p>
 
   <h3>Ce qu'aucun contrôle ne détecte</h3>
   <p>
