@@ -70,6 +70,34 @@
       parent: nodes.map((_, index) => count.has(index)),
     };
   });
+
+  /**
+   * Les nœuds réduits, par leur rang, et l'outline à laquelle ils appartiennent : une nouvelle outline (un autre
+   * diff net, l'autre côté) est toute développée. Rien n'en est retenu ailleurs (ADR-0002).
+   */
+  let folding = $state.raw<{ outline: Outline | null; collapsed: ReadonlySet<number> }>({ outline: null, collapsed: new Set() });
+  const collapsed = $derived(folding.outline === outline ? folding.collapsed : new Set<number>());
+
+  /** Réduit ou développe le nœud de ce rang. */
+  function setCollapsed(node: number, value: boolean) {
+    const next = new Set(collapsed);
+    if (value) next.add(node);
+    else next.delete(node);
+    folding = { outline, collapsed: next };
+  }
+
+  /** Les nœuds cachés : ceux dont un ancêtre est réduit. */
+  const hidden = $derived.by(() => {
+    const hidden: boolean[] = [];
+    outline?.forEach(({ parent }, index) => (hidden[index] = parent !== null && (hidden[parent]! || collapsed.has(parent))));
+    return hidden;
+  });
+
+  /** Un clic sur un nœud : sur son triangle, il se réduit ou se développe ; ailleurs, le saut vers son en-tête. */
+  function onClick(event: MouseEvent, node: number) {
+    if (event.target instanceof Element && event.target.closest('.twisty')) setCollapsed(node, !collapsed.has(node));
+    else onJump(node);
+  }
 </script>
 
 <!--
@@ -107,13 +135,16 @@
           aria-level={shape.level[index]}
           aria-posinset={shape.position[index]}
           aria-setsize={shape.siblings[index]}
-          aria-expanded={shape.parent[index] ? true : undefined}
+          aria-expanded={shape.parent[index] ? !collapsed.has(index) : undefined}
           aria-current={index === current ? 'true' : undefined}
           aria-selected={index === current ? true : undefined}
-          onclick={() => onJump(index)}
+          hidden={hidden[index]}
+          onclick={(event) => onClick(event, index)}
           onkeydown={(event) => onKey(event, index)}
         >
-          {#if shape.parent[index]}<span class="twisty" aria-hidden="true">▾</span>{/if}<span class="name" title={node.label}
+          {#if shape.parent[index]}<span class="twisty" aria-hidden="true">{collapsed.has(index) ? '▸' : '▾'}</span>{/if}<span
+            class="name"
+            title={node.label}
             >{node.label}</span
           >
         </li>
@@ -204,6 +235,11 @@
     cursor: pointer;
     border: 1px solid transparent;
     border-radius: 4px;
+  }
+
+  /* Sous un parent réduit. */
+  [role='treeitem'][hidden] {
+    display: none;
   }
 
   [aria-level='2'] {
