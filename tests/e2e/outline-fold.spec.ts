@@ -4,7 +4,8 @@
 
 import type { Locator, Page } from '@playwright/test';
 import { PGM0, PGM0_LINES, text } from '../cobol/pgm0.ts';
-import { expect, test } from './fixtures.ts';
+import { lowContrastTexts } from './contrast.ts';
+import { expect, test, type NetDiffPage } from './fixtures.ts';
 
 /**
  * L'Après de PGM0 : `MOVE 'E001' TO WS-ERR` devient `MOVE 'E010' TO WS-ERR`, dans 2000-TRAITER, et 1000-INIT
@@ -114,3 +115,110 @@ test('rouverte, une longue outline montre le nœud mis en évidence pendant qu�
   await expect(app.outlineNode('P080-TRAITER')).toHaveAttribute('aria-current', 'true');
   await expect(app.outlineNode('P080-TRAITER')).toBeInViewport();
 });
+
+test('au clavier, chaque bouton a un nom, annonce l’état de l’outline qu’il commande, et passe le focus à l’autre', async ({ app, page }) => {
+  await app.open();
+  const fold = foldButton(page);
+  await expect(fold).toHaveAttribute('aria-expanded', 'true');
+  const outline = await fold.getAttribute('aria-controls');
+  await expect(page.locator(`[id="${outline}"]`)).toHaveAccessibleName('Outline');
+
+  await fold.focus();
+  await page.keyboard.press('Enter');
+
+  const unfold = unfoldButton(page);
+  await expect(unfold).toBeFocused();
+  await expect(unfold).toHaveAttribute('aria-expanded', 'false');
+  await expect(unfold).toHaveAttribute('aria-controls', outline!);
+  // Une icône seule : son nom en infobulle.
+  await expect(unfold).toHaveAttribute('title', "Rouvrir l'outline");
+
+  await page.keyboard.press('Space');
+
+  await expect(app.outline).toBeVisible();
+  await expect(fold).toBeFocused();
+});
+
+test.describe('le panneau et l’outline repliés ensemble', () => {
+  // Un écran de portable : le côte à côte (environ 1 150 px, plus avec les polices de la CI) y défile entre la
+  // bande du panneau et l'outline ouverte, et tient en entier entre les deux bandes.
+  test.use({ viewport: { width: 1440, height: 720 } });
+
+  /** La largeur visible de la zone qui défile du diff, et celle de son document. */
+  function scrollerWidths(app: NetDiffPage): Promise<{ visible: number; document: number }> {
+    return app.difference(1).evaluate((difference) => {
+      let scroller = difference.parentElement!;
+      while (getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement!;
+      return { visible: scroller.clientWidth, document: scroller.scrollWidth };
+    });
+  }
+
+  test('le diff prend toute la largeur, d’une bande à l’autre : le côte à côte y tient en entier', async ({ app, page }) => {
+    await app.openChangeSet(PGM0, AFTER);
+    const unfoldPanel = page.getByRole('button', { name: 'Rouvrir le panneau' });
+    await page.getByRole('button', { name: 'Replier le panneau' }).click();
+    await expect(unfoldPanel).toBeVisible();
+    const before = await scrollerWidths(app);
+    expect(before.document, 'l’outline ouverte, le côte à côte défile').toBeGreaterThan(before.visible);
+
+    await foldButton(page).click();
+
+    await expect(app.outline).toBeHidden();
+    // Rien entre les deux bandes que le diff.
+    const left = (await unfoldPanel.locator('xpath=..').boundingBox())!;
+    const right = (await band(page).boundingBox())!;
+    const diff = (await app.diff.boundingBox())!;
+    expect(left.x).toBe(0);
+    expect(Math.abs(right.x + right.width - page.viewportSize()!.width)).toBeLessThanOrEqual(1);
+    expect(diff.x).toBeGreaterThanOrEqual(left.x + left.width);
+    expect(diff.x + diff.width).toBeLessThanOrEqual(right.x);
+    const after = await scrollerWidths(app);
+    expect(after.document, 'le côte à côte tient en entier').toBeLessThanOrEqual(after.visible);
+  });
+});
+
+test('l’outline est ouverte à chaque ouverture : l’état replié n’est retenu ni dans l’adresse, ni dans le navigateur', async ({
+  app,
+  page,
+  context,
+}) => {
+  await app.open();
+  const address = page.url();
+  const entries = await page.evaluate(() => history.length);
+
+  await foldButton(page).click();
+  await expect(app.outline).toBeHidden();
+
+  expect(page.url()).toBe(address);
+  expect(await page.evaluate(() => history.length)).toBe(entries);
+  expect(
+    await page.evaluate(async () => ({
+      localStorage: localStorage.length,
+      sessionStorage: sessionStorage.length,
+      indexedDB: (await indexedDB.databases()).length,
+      cookie: document.cookie,
+    })),
+  ).toEqual({ localStorage: 0, sessionStorage: 0, indexedDB: 0, cookie: '' });
+  expect(await context.cookies()).toEqual([]);
+
+  await page.reload();
+
+  await expect(app.outline).toBeVisible();
+  await expect(foldButton(page)).toHaveAttribute('aria-expanded', 'true');
+});
+
+for (const [theme, name] of [
+  ['dark', 'sombre'],
+  ['light', 'clair'],
+] as const) {
+  test(`la bande se lit en thème ${name} : le nom du nœud et le bouton à 4,5:1 au moins`, async ({ app, page }) => {
+    await app.openChangeSet(PGM0, AFTER);
+    await app.useTheme(theme);
+    await app.line("MOVE 'E010' TO WS-ERR").click();
+
+    await foldButton(page).click();
+
+    await expect(band(page).getByText('2000-TRAITER', { exact: true })).toBeVisible();
+    expect(await lowContrastTexts(page, { clip: (await band(page).boundingBox())! })).toEqual([]);
+  });
+}
