@@ -56,6 +56,27 @@ export function outlineOf(lines: readonly string[], tokens: SourceTokens): Outli
 
 type MutableNode = { -readonly [K in keyof OutlineNode]: OutlineNode[K] };
 
+/**
+ * Le nœud le plus profond de `outline` qui contient la ligne `line`, par son rang, ou null : aucune ligne, ou
+ * une ligne qui précède le premier en-tête. Les portées des nœuds qui contiennent une ligne sont emboîtées :
+ * c'est le dernier en-tête qui la précède, ou le premier de ses parents qui s'étend jusqu'à elle.
+ */
+export function deepestNode(outline: Outline, line: number | null): number | null {
+  if (line === null) return null;
+  // Le dernier nœud dont l'en-tête n'est pas après la ligne : les en-têtes sont dans l'ordre du texte.
+  let low = 0;
+  let high = outline.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (outline[middle]!.line <= line) low = middle + 1;
+    else high = middle;
+  }
+  let node = low - 1;
+  // Fermé avant la ligne (des DECLARATIVES, ou une section qu'elles contiennent) : la ligne est à un parent.
+  while (node >= 0 && outline[node]!.end <= line) node = outline[node]!.parent ?? -1;
+  return node >= 0 ? node : null;
+}
+
 /** L'en-tête que porte la ligne `text`, dont `words` lit les mots, ou null : il commence en zone A d'une ligne de code. */
 function headerOf(text: string, words: LineWords): Header | null {
   const first = words.first();

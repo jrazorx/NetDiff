@@ -4,7 +4,7 @@
 
 import { fc, test } from '@fast-check/vitest';
 import { describe, expect } from 'vitest';
-import { computeNetDiff, type Outline } from '../../src/engine/index.ts';
+import { computeNetDiff, deepestNode, type Outline } from '../../src/engine/index.ts';
 import { chainScript, runModel } from '../cobol/chain-model.ts';
 import { text } from '../cobol/pgm0.ts';
 
@@ -51,12 +51,35 @@ const LINES = [
   '',
 ];
 
+/**
+ * Vérifie que chaque ligne d'une source de `length` lignes a au plus un nœud le plus profond : les nœuds qui la
+ * contiennent descendent chacun du précédent, et c'est le dernier que rend la lecture ; aucun, s'il n'y en a pas.
+ */
+function expectOneDeepestNode(outline: Outline, length: number): void {
+  for (let line = 0; line < length; line++) {
+    const containing = outline.flatMap((node, index) => (node.line <= line && line < node.end ? [index] : []));
+    containing.slice(1).forEach((node, k) => {
+      let ancestor = outline[node]!.parent;
+      while (ancestor !== null && ancestor !== containing[k]) ancestor = outline[ancestor]!.parent;
+      expect(ancestor, `ligne ${line} : les nœuds qui la contiennent descendent l’un de l’autre`).toBe(containing[k]);
+    });
+    expect(deepestNode(outline, line), `ligne ${line}`).toBe(containing.at(-1) ?? null);
+  }
+}
+
 describe('sur toute chaîne', () => {
   test.prop([chainScript()])('l’outline de chaque côté est dans l’ordre du texte, ses portées emboîtées ou disjointes', (script) => {
     const result = computeNetDiff(runModel(script).chain);
 
     expectWellFormed(result.outlines.reconstructedBase, result.reconstructedBase.length);
     expectWellFormed(result.outlines.after, result.after.length);
+  });
+
+  test.prop([chainScript()])('chaque ligne de chaque côté a au plus un nœud le plus profond', (script) => {
+    const result = computeNetDiff(runModel(script).chain);
+
+    expectOneDeepestNode(result.outlines.reconstructedBase, result.reconstructedBase.length);
+    expectOneDeepestNode(result.outlines.after, result.after.length);
   });
 });
 
@@ -67,6 +90,15 @@ describe('sur toute source', () => {
       const result = computeNetDiff({ changeSets: [{ before: '', after: text(lines) }] });
 
       expectWellFormed(result.outlines.after, result.after.length);
+    },
+  );
+
+  test.prop([fc.array(fc.constantFrom(...LINES), { maxLength: 40 })])(
+    'chaque ligne a au plus un nœud le plus profond, quel que soit l’ordre des en-têtes',
+    (lines) => {
+      const result = computeNetDiff({ changeSets: [{ before: '', after: text(lines) }] });
+
+      expectOneDeepestNode(result.outlines.after, result.after.length);
     },
   );
 });

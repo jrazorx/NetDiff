@@ -18,7 +18,7 @@
 import type { NetDiff } from '../engine';
 import './diff-view.css';
 import { CodeCells } from './code-cells';
-import { displayItems, linePlace, overlapPlaces, type DisplayItem, type ViewKind } from './display-items';
+import { displayItems, linePlace, overlapPlaces, sideLines, type DisplayItem, type SideLines, type ViewKind } from './display-items';
 import { element, ROW_HEIGHT, type RenderedDiff } from './document';
 import { Highlighter } from './highlighter';
 import { applyIndentGuides, DEFAULT_INDENT_GUIDES, type IndentGuides } from './indent-guides';
@@ -31,7 +31,7 @@ import { renderSideBySide } from './side-by-side';
 import { markerTitle, NET_DIFF_SIDE_NAMES, overlapMarkerTitle, type HighlightSummary, type Selection, type SideNames } from './texts';
 import { renderUnified } from './unified';
 
-export type { ViewKind } from './display-items';
+export type { SideLines, ViewKind } from './display-items';
 export type { HighlightSummary, Selection, SideNames } from './texts';
 export { LAST_COLUMN, ZONE_A } from './columns';
 export { DEFAULT_INDENT_GUIDES, type IndentGuides } from './indent-guides';
@@ -56,6 +56,24 @@ export interface DiffViewOptions {
   readonly onHighlight?: (summary: HighlightSummary | null) => void;
   /** Le réglage des guides d'indentation : départ 12 et pas 3 par défaut ; null, aucun guide. */
   readonly indentGuides?: IndentGuides | null;
+  /**
+   * Appelé à chaque ligne désignée par un geste du relecteur : un clic dans le code, ou sur une case vide. Sans
+   * lui, rien n'est signalé (diff d'un écart tiers).
+   */
+  readonly onDesignate?: (designation: Designation) => void;
+}
+
+/**
+ * Une ligne désignée par un geste du relecteur, de chaque côté : la ligne elle-même ; de l'autre côté, sa ligne
+ * correspondante, ou la ligne juste au-dessus de l'endroit où elle manque (`sideLines`). Pour une case vide, la
+ * ligne juste au-dessus de l'endroit où manquent les lignes de son côté, et la ligne en face d'elle.
+ */
+export interface Designation extends SideLines {
+  /**
+   * Le côté que le geste choisit : celui de la ligne ou de la case vide cliquée. Null quand le geste garde le côté
+   * en cours : un clic sur une ligne inchangée en vue unifiée, qui est des deux côtés.
+   */
+  readonly chosenSide: SideKind | null;
 }
 
 export interface DiffView {
@@ -458,9 +476,33 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     if (marker) return view.selectOverlap(overlapOf.get(marker)!);
     // Avant la mise en évidence, qui redessine la ligne cliquée et en retire l'élément cliqué.
     const difference = target.closest('.diff-difference');
+    const designation = options.onDesignate && designationOf(target);
     highlighter?.click(event);
     if (difference) view.select(rankOf.get(difference)!);
+    // Après la sélection : la ligne cliquée l'emporte sur la différence qui la contient.
+    if (designation) options.onDesignate!(designation);
   });
+
+  /** La ligne que désigne un clic sur `target` : celle de sa cellule de code, ou la place de sa case vide ; null hors du code. */
+  function designationOf(target: Element): Designation | null {
+    const cell = cells.around(target);
+    if (!cell) return null;
+    if (cell.classList.contains('filler')) {
+      // Une case vide, côte à côte : en face d'elle, la ligne de l'autre côté donne sa rangée. Celle d'un bandeau n'a
+      // en face qu'une ligne barrée, d'aucun côté.
+      const side: SideKind = cell.classList.contains('base') ? 'base' : 'after';
+      const facing = cell.parentElement!.querySelector(side === 'base' ? '.code.after' : '.code.base');
+      const line = facing && cells.lineOf(facing);
+      const lines = line && sideLines(items, line.side, line.line);
+      return lines ? { ...lines, chosenSide: side } : null;
+    }
+    // Une ligne de bandeau n'est d'aucun côté.
+    const line = cells.lineOf(cell);
+    if (!line) return null;
+    // En vue unifiée, une ligne inchangée est des deux côtés : sa cellule n'a pas la classe d'un côté.
+    return { ...sideLines(items, line.side, line.line)!, chosenSide: cell.classList.contains(line.side) ? line.side : null };
+  }
+
   scroller.addEventListener('dblclick', (event) => highlighter?.doubleClick(event));
   // Ctrl+F a trouvé du texte dans une zone repliée, ou dans un bandeau fermé : le navigateur le montre.
   scroller.addEventListener('beforematch', (event) => {

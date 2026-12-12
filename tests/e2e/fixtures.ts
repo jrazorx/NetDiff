@@ -661,6 +661,11 @@ export class NetDiffPage {
     return this.outlineTree.getByRole('button', { name: label, exact: true });
   }
 
+  /** Un bouton de la bascule Base / Après, dans l'en-tête de l'outline : enfoncé, c'est le côté affiché. */
+  outlineSide(name: 'Base' | 'Après'): Locator {
+    return this.outline.getByRole('group', { name: "Côté de l'outline" }).getByRole('button', { name, exact: true });
+  }
+
   /** Les barres des zones inchangées repliées. */
   get folds(): Locator {
     return this.diff.getByRole('button', { name: /cliquer pour déplier$/ });

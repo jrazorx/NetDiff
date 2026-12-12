@@ -196,6 +196,11 @@ export interface OutlineNode {
   readonly parent: number | null;
 }
 
+/** Une différence ou un chevauchement du diff net, par rang : ce dont `placeOn` donne la place d'un côté. */
+export type NetDiffTarget =
+  | { readonly difference: number; readonly overlap?: undefined }
+  | { readonly overlap: number; readonly difference?: undefined };
+
 /** Une chaîne incomplète : un change set auquel il manque un texte, le plus souvent son Après. */
 export interface IncompleteChain {
   /** Le premier change set incomplet, à partir de 1. */
@@ -468,5 +473,13 @@ export interface MovedWorkItemCodeAlert {
  */
 export { computeNetDiff, thirdPartyGapLines } from './chain';
 export { originOf, sideName, splitLines, stateOrigins } from './chain-states';
+/**
+ * Les lectures de l'outline, pour la page et pour les tests : des fonctions sur les objets simples du diff net,
+ * qui passent du Worker à la page sans leurs méthodes.
+ * `deepestNode` : le nœud le plus profond qui contient une ligne d'un côté, ou aucun (avant le premier en-tête).
+ * `placeOn` : la place d'une différence ou d'un chevauchement d'un côté, la ligne de ce côté où l'outline le situe.
+ */
+export { deepestNode } from './outline';
+export { placeOn } from './place';
 /** `SideText` : un côté du diff net, ses lignes et leurs jetons de l'analyseur lexical. */
 export type { SideText } from './line-pairs';

@@ -18,10 +18,19 @@
   import { hasText, netDiffTexts, type Computation, type SourceInput } from './chain-input/source-input';
   import { sourceNaming, type SourceNaming } from './chain-input/source-naming';
   import SourceList, { type SourceItem } from './chain-input/SourceList.svelte';
-  import { mountDiffView, type DiffView, type Selection, type Target, type ViewKind } from './diff-view/diff-view';
+  import {
+    mountDiffView,
+    type Designation,
+    type DiffView,
+    type Selection,
+    type SideKind,
+    type SideLines,
+    type Target,
+    type ViewKind,
+  } from './diff-view/diff-view';
   import { describeHighlight, describeSelection, differenceCount, overlapCount } from './diff-view/texts';
   import { unifiedDiff } from './diff-view/unified-diff';
-  import type { Chain, ComparisonOptions, NetDiff } from './engine';
+  import { deepestNode, type Chain, type ComparisonOptions, type NetDiff } from './engine';
   import { FolderImport } from './folder-import/folder-import.svelte';
   import FolderDrop from './folder-import/FolderDrop.svelte';
   import ImportConfirmation from './folder-import/ImportConfirmation.svelte';
@@ -78,6 +87,9 @@
   let selections = $state.raw<ReadonlyMap<number, Selection>>(new Map());
   let expanded = $state(false);
   let viewKind = $state<ViewKind>('side-by-side');
+  // Le côté que montre l'outline : l'Après à l'ouverture. Gardé d'une source à l'autre et d'une vue à l'autre,
+  // comme la vue, jamais mémorisé (ADR-0002).
+  let side = $state<SideKind>('after');
   // Les toggles de comparaison : désactivés à chaque ouverture, jamais mémorisés (ADR-0002, ADR-0003).
   let ignoreWhitespace = $state(false);
   let ignoreCase = $state(false);
@@ -95,10 +107,11 @@
   // Le diff d'un écart tiers suit le même réglage des guides.
   provideIndentGuides(() => settings.guides);
   /**
-   * Le nœud courant de l'outline, par son rang : celui où un saut a mené. Un nouveau diff net affiché, ou une
-   * autre source, l'efface.
+   * L'endroit où est le relecteur, de chaque côté : la dernière ligne désignée dans le diff, ou l'en-tête où un
+   * saut a mené. L'outline y met en évidence le nœud qui le contient. Le défilement n'y change rien ; un nouveau
+   * diff net affiché, ou une autre source, l'efface.
    */
-  let currentNode = $state<number | null>(null);
+  let place = $state.raw<SideLines | null>(null);
   // Le panneau replié en une bande : déplié à chaque ouverture, l'état replié n'est retenu nulle part.
   let folded = $state(false);
   let foldButton = $state<HTMLButtonElement>();
@@ -129,6 +142,10 @@
   /** Le diff net affiché, qui n'est pas toujours celui du dernier calcul (`netDiff`). */
   const displayedDiff = $derived(current?.displayed?.netDiff ?? null);
   const selectionText = $derived(displayedDiff ? describeSelection(displayedDiff, selection) : '');
+  /** L'outline du côté affiché, null tant qu'il n'y a pas de diff net. */
+  const outline = $derived(displayedDiff && (side === 'base' ? displayedDiff.outlines.reconstructedBase : displayedDiff.outlines.after));
+  /** Le nœud mis en évidence : le plus profond qui contient l'endroit où est le relecteur, du côté affiché. */
+  const highlighted = $derived(outline && place ? deepestNode(outline, place[side]) : null);
 
   // Le volume total collé, sur toute la session : son alerte se pose sur la zone qui le fait dépasser 100 Mo.
   const volume = $derived(volumeAlert(session.sources));
@@ -306,6 +323,7 @@
         onSelect: (next) => (selections = new Map(untrack(() => selections)).set(id, next)),
         onNotice: showNotice,
         onHighlight: (summary) => (highlightText = summary ? describeHighlight(summary) : ''),
+        onDesignate: designate,
       });
       view = mounted;
       // De retour sur une source, sa différence sélectionnée l'est toujours.
@@ -315,9 +333,9 @@
       return () => {
         mounted.destroy();
         view = undefined;
-        // Un nouveau diff net efface la mise en évidence, et le nœud courant de l'outline.
+        // Un nouveau diff net efface la mise en évidence, et celle de l'outline.
         highlightText = '';
-        currentNode = null;
+        place = null;
       };
     };
   }
@@ -339,12 +357,21 @@
     view?.setViewKind(next);
   }
 
-  /** Un clic sur un nom de l'outline : le diff vient sur l'en-tête du nœud, qui devient le nœud courant. */
+  /** Une ligne désignée dans le diff : un clic dans le code d'un côté montre l'outline de ce côté. */
+  function designate(designation: Designation) {
+    if (designation.chosenSide) side = designation.chosenSide;
+    place = designation;
+  }
+
+  /**
+   * Un clic sur un nom de l'outline : le diff vient sur l'en-tête du nœud, du côté affiché, et le nœud devient
+   * celui qui est mis en évidence. L'endroit n'est connu que de ce côté.
+   */
   function jumpTo(node: number) {
-    const target = displayedDiff?.outlines.after[node];
+    const target = outline?.[node];
     if (!target) return;
-    currentNode = node;
-    view?.showLine('after', target.line);
+    place = side === 'base' ? { base: target.line, after: null } : { base: null, after: target.line };
+    view?.showLine(side, target.line);
   }
 
   /** Replie ou rouvre le panneau : le focus passe au bouton qui fait l'inverse, à la place de celui qui disparaît. */
@@ -540,9 +567,9 @@
 </main>
 
 <!-- L'outline (ADR-0008), à droite du diff, sur toute la hauteur : les divisions, les sections et les
-     paragraphes de l'Après. Hors de la région du diff net, que ses noms ne doivent pas remplir. -->
+     paragraphes d'un côté. Hors de la région du diff net, que ses noms ne doivent pas remplir. -->
 <aside class="outline" aria-label="Outline">
-  <Outline outline={displayedDiff?.outlines.after ?? null} side="after" current={currentNode} onJump={jumpTo} />
+  <Outline {outline} {side} current={highlighted} onJump={jumpTo} onSide={(next) => (side = next)} />
 </aside>
 
 <!-- La confirmation d'un import, hors du panneau : elle s'affiche même quand il est replié. -->
