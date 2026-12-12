@@ -117,3 +117,95 @@ test.describe('réduire et développer', () => {
     await expect(app.outlineNode('DEBUT SECTION'), 'la section d’à côté est restée développée').toHaveAttribute('aria-expanded', 'true');
   });
 });
+
+test.describe('au clavier', () => {
+  test('↑/↓ passent d’un nœud visible à l’autre, →/← développent, réduisent, vont à l’enfant ou au parent, Début/Fin au premier et au dernier', async ({
+    app,
+    page,
+  }) => {
+    await app.openChangeSet(BEFORE, AFTER);
+    await app.outlineNode('IDENTIFICATION DIVISION').focus();
+    const press = async (key: string, focused: string) => {
+      await page.keyboard.press(key);
+      await expect(app.outlineNode(focused), `${key} mène à ${focused}`).toBeFocused();
+    };
+
+    await press('ArrowDown', 'DATA DIVISION');
+    await press('ArrowDown', 'WORKING-STORAGE SECTION');
+    await press('ArrowDown', 'PROCEDURE DIVISION');
+    await press('ArrowUp', 'WORKING-STORAGE SECTION');
+    // Sur un nœud sans enfant, ← va au parent ; sur un parent développé, ← le réduit.
+    await press('ArrowLeft', 'DATA DIVISION');
+    await press('ArrowLeft', 'DATA DIVISION');
+    await expect(app.outlineNode('DATA DIVISION')).toHaveAttribute('aria-expanded', 'false');
+    await expect(app.outlineNode('WORKING-STORAGE SECTION')).toBeHidden();
+    // Réduit et sans parent : ← ne fait rien.
+    await press('ArrowLeft', 'DATA DIVISION');
+    await expect(app.outlineNode('DATA DIVISION')).toHaveAttribute('aria-expanded', 'false');
+    // ↓ et ↑ sautent ce que cache un parent réduit.
+    await press('ArrowDown', 'PROCEDURE DIVISION');
+    await press('ArrowUp', 'DATA DIVISION');
+    // Sur un parent réduit, → le développe ; développé, → va à son premier enfant ; sans enfant, → ne fait rien.
+    await press('ArrowRight', 'DATA DIVISION');
+    await expect(app.outlineNode('DATA DIVISION')).toHaveAttribute('aria-expanded', 'true');
+    await press('ArrowRight', 'WORKING-STORAGE SECTION');
+    await press('ArrowRight', 'WORKING-STORAGE SECTION');
+
+    await press('End', '3000-CONTROLER');
+    await press('ArrowDown', '3000-CONTROLER');
+    await press('Home', 'IDENTIFICATION DIVISION');
+    await press('ArrowUp', 'IDENTIFICATION DIVISION');
+    await expect(app.outlineTree.locator('[aria-current]'), 'parcourir l’arbre ne saute pas').toHaveCount(0);
+  });
+
+  test('Tab mène de la bascule à l’arbre, sur son premier nœud ou sur le nœud mis en évidence, et l’arbre n’est qu’un arrêt', async ({
+    app,
+    page,
+  }) => {
+    await app.openChangeSet(BEFORE, AFTER);
+    /** Vrai si le focus est sur un nœud de l'arbre. */
+    const inTree = () => page.evaluate(() => document.activeElement?.closest('[role="tree"]') !== null);
+
+    await app.outlineSide('Après').focus();
+    await page.keyboard.press('Tab');
+    await expect(app.outlineNode('IDENTIFICATION DIVISION')).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Tab');
+    expect(await inTree(), 'Tab quitte l’arbre').toBe(false);
+    await page.keyboard.press('Shift+Tab');
+    await expect(app.outlineNode('IDENTIFICATION DIVISION'), 'pas de mise en évidence : le premier nœud').toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(app.outlineSide('Après')).toBeFocused();
+
+    await app.line('ADD 2 TO WS-CPT.').click();
+    await expect(app.outlineNode('2000-TRAITER')).toHaveAttribute('aria-current', 'true');
+    await app.outlineSide('Après').focus();
+    await page.keyboard.press('Tab');
+
+    await expect(app.outlineNode('2000-TRAITER')).toBeFocused();
+  });
+
+  test('Entrée saute au nœud, le focus restant dans l’outline', async ({ app, page }) => {
+    await app.openChangeSet(BEFORE, AFTER);
+    await app.outlineNode('TRAITEMENT SECTION').focus();
+    await page.keyboard.press('ArrowDown');
+
+    await page.keyboard.press('Enter');
+
+    await expect(app.line('2000-TRAITER.').last()).toBeInViewport();
+    await expect(app.outlineNode('2000-TRAITER')).toHaveAttribute('aria-current', 'true');
+    await expect(app.outlineNode('2000-TRAITER')).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(app.outlineNode('3000-CONTROLER')).toBeFocused();
+  });
+
+  test('Fin va au dernier nœud visible, sous un parent réduit', async ({ app, page }) => {
+    await app.openChangeSet(BEFORE, AFTER);
+    await app.outlineTwisty('TRAITEMENT SECTION').click();
+
+    await app.outlineNode('IDENTIFICATION DIVISION').focus();
+    await page.keyboard.press('End');
+
+    await expect(app.outlineNode('TRAITEMENT SECTION')).toBeFocused();
+  });
+});

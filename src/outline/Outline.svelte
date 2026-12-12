@@ -28,25 +28,23 @@
   /** Le côté dans les textes, avec son article. */
   const sideName = $derived(side === 'base' ? 'la base reconstituée' : "l'Après");
 
-  /** Entrée ou Espace sur un nom : le saut, comme au clic, sans que l'Espace fasse défiler la colonne. */
-  function onKey(event: KeyboardEvent, node: number) {
-    if (event.key !== 'Enter' && event.key !== ' ') return;
-    event.preventDefault();
-    onJump(node);
-  }
-
-  /** La zone où l'arbre défile. */
+  /** La zone où l'arbre défile, et l'arbre : un élément par nœud, dans l'ordre de l'outline. */
   let scroll = $state<HTMLElement>();
+  let tree = $state<HTMLElement>();
 
-  // Le nœud courant défile dans la colonne pour rester visible, au plus près ; s'il l'est déjà, rien ne bouge.
-  $effect(() => {
-    if (!scroll || current === null || !outline) return;
-    const node = scroll.querySelector('[aria-current="true"]');
-    if (!node) return;
-    const box = node.getBoundingClientRect();
+  /** Fait défiler la colonne au plus près pour montrer la ligne de ce nœud ; si elle est visible, rien ne bouge. */
+  function reveal(node: number) {
+    const item = tree?.children[node];
+    if (!scroll || !item) return;
+    const box = item.getBoundingClientRect();
     const view = scroll.getBoundingClientRect();
     if (box.top < view.top) scroll.scrollTop -= view.top - box.top;
     else if (box.bottom > view.bottom) scroll.scrollTop += box.bottom - view.bottom;
+  }
+
+  // Le nœud courant défile dans la colonne pour rester visible.
+  $effect(() => {
+    if (current !== null && outline) reveal(current);
   });
 
   /**
@@ -111,6 +109,86 @@
     if (event.target instanceof Element && event.target.closest('.twisty')) setCollapsed(node, !collapsed.has(node));
     else onJump(node);
   }
+
+  /** Le nœud qui a le focus, tant qu'il est dans l'arbre. */
+  let focused = $state<number | null>(null);
+
+  /**
+   * Le seul nœud où mène Tab : celui qui a le focus ; sinon le nœud mis en évidence (ou son parent visible, s'il a
+   * été réduit depuis) ; sinon le premier.
+   */
+  const tabStop = $derived.by(() => {
+    if (focused !== null && focused < hidden.length) return focused;
+    let node = current;
+    while (node !== null && hidden[node]) node = outline![node]!.parent;
+    return node ?? 0;
+  });
+
+  /** Le nœud d'un élément de l'arbre, s'il en est un. */
+  function nodeOf(target: EventTarget | null): number | null {
+    const node = tree ? Array.prototype.indexOf.call(tree.children, target) : -1;
+    return node < 0 ? null : node;
+  }
+
+  /** Le focus sur le nœud de ce rang, sa ligne visible dans la colonne. */
+  function focusNode(node: number) {
+    const item = tree?.children[node];
+    if (!(item instanceof HTMLElement)) return;
+    item.focus({ preventScroll: true });
+    reveal(node);
+  }
+
+  /** Le nœud visible qui suit (1) ou précède (-1) le rang `from`, exclu ; null s'il n'y en a pas. */
+  function visibleFrom(from: number, direction: 1 | -1): number | null {
+    for (let node = from + direction; node >= 0 && node < hidden.length; node += direction) if (!hidden[node]) return node;
+    return null;
+  }
+
+  /**
+   * Le clavier dans l'arbre, selon le motif d'arbre des ARIA Authoring Practices : ↑/↓ d'un nœud visible à
+   * l'autre ; → développe un nœud réduit, ou va au premier enfant ; ← réduit un nœud développé, ou va au parent ;
+   * Début/Fin au premier et au dernier nœud visibles ; Entrée (ou Espace) saute à l'en-tête, le focus restant
+   * dans l'arbre. Aucune autre touche n'est retenue : pas de recherche à la frappe, et les raccourcis du diff (N,
+   * P, C, F7, Échap), écoutés sur le document, y gardent leur effet.
+   */
+  function onKey(event: KeyboardEvent, node: number) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const parent = outline![node]!.parent;
+    const expandable = shape.parent[node]!;
+    let next: number | null = null;
+    switch (event.key) {
+      case 'ArrowDown':
+        next = visibleFrom(node, 1);
+        break;
+      case 'ArrowUp':
+        next = visibleFrom(node, -1);
+        break;
+      // Le premier enfant d'un nœud le suit : l'outline est dans l'ordre du texte, chaque parent avant ses enfants.
+      case 'ArrowRight':
+        if (expandable && collapsed.has(node)) setCollapsed(node, false);
+        else if (expandable) next = node + 1;
+        break;
+      case 'ArrowLeft':
+        if (expandable && !collapsed.has(node)) setCollapsed(node, true);
+        else next = parent;
+        break;
+      case 'Home':
+        next = 0;
+        break;
+      case 'End':
+        next = visibleFrom(hidden.length, -1);
+        break;
+      case 'Enter':
+      case ' ':
+        onJump(node);
+        break;
+      default:
+        return;
+    }
+    // Ni la colonne ni la page ne défilent d'elles-mêmes.
+    event.preventDefault();
+    if (next !== null) focusNode(next);
+  }
 </script>
 
 <!--
@@ -138,11 +216,20 @@
     avec des milliers de noms, construire le diff deviendrait cent fois plus lent. Son nom est son libellé seul.
   -->
   <div class="scroll" bind:this={scroll}>
-    <ul class="tree" role="tree" aria-label="Outline de {sideName}">
+    <ul
+      class="tree"
+      role="tree"
+      aria-label="Outline de {sideName}"
+      bind:this={tree}
+      onfocusin={(event) => (focused = nodeOf(event.target))}
+      onfocusout={(event) => {
+        if (!tree?.contains(event.relatedTarget as Node | null)) focused = null;
+      }}
+    >
       {#each outline as node, index}
         <li
           role="treeitem"
-          tabindex="0"
+          tabindex={index === tabStop ? 0 : -1}
           class={node.kind}
           aria-label={node.label}
           aria-level={shape.level[index]}
