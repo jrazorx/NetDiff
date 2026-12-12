@@ -56,3 +56,43 @@ test('le bouton replie l’outline en une bande étroite, à droite : le diff pr
   expect(folded.x + folded.width).toBeGreaterThan(column.x);
   expect(folded.x + folded.width).toBeLessThanOrEqual(strip.x);
 });
+
+test('repliée, la bande suit le nœud mis en évidence : chaque clic dans le code la met à jour, d’un côté comme de l’autre', async ({
+  app,
+  page,
+}) => {
+  await app.openChangeSet(PGM0, AFTER);
+
+  await foldButton(page).click();
+
+  // Aucun nœud n'est encore mis en évidence : la bande n'a que son bouton.
+  await expect(band(page)).toHaveText('«');
+  await app.line("MOVE 'E010' TO WS-ERR").click();
+  await expect(band(page).getByText('2000-TRAITER', { exact: true })).toBeVisible();
+  // 1000-INIT n'existe que dans la base : le clic montre la base, même outline repliée.
+  await app.line('MOVE SPACES TO WS-LIB').click();
+  await expect(band(page).getByText('1000-INIT', { exact: true })).toBeVisible();
+  await app.line('GOBACK').last().click();
+  await expect(band(page).getByText('0000-PRINCIPAL', { exact: true })).toBeVisible();
+
+  await unfoldButton(page).click();
+
+  await expect(app.outlineTree).toHaveAccessibleName("Outline de l'Après");
+  await expect(app.outlineNode('0000-PRINCIPAL')).toHaveAttribute('aria-current', 'true');
+});
+
+test('replier puis rouvrir ne change ni le côté ni la mise en évidence', async ({ app, page }) => {
+  await app.openChangeSet(PGM0, AFTER);
+  await app.line('MOVE SPACES TO WS-LIB').click();
+  await expect(app.outlineTree).toHaveAccessibleName('Outline de la base reconstituée');
+  await expect(app.outlineNode('1000-INIT')).toHaveAttribute('aria-current', 'true');
+
+  await foldButton(page).click();
+  await expect(band(page).getByText('1000-INIT', { exact: true })).toBeVisible();
+  await unfoldButton(page).click();
+
+  await expect(app.outlineTree).toHaveAccessibleName('Outline de la base reconstituée');
+  await expect(app.outlineSide('Base')).toHaveAttribute('aria-pressed', 'true');
+  await expect(app.outlineNode('1000-INIT')).toHaveAttribute('aria-current', 'true');
+  await expect(app.outlineTree.locator('[aria-current]')).toHaveCount(1);
+});
