@@ -355,12 +355,17 @@
     color: var(--muted);
   }
 
-  /* L'arbre défile dans la colonne, qui garde la hauteur de la fenêtre. */
+  /*
+    L'arbre défile dans la colonne, qui garde la hauteur de la fenêtre. Ses milliers de nœuds sont isolés du reste
+    de la page : sans ce confinement, chaque frame du défilement du diff les reprenait au pre-paint et à la peinture
+    (6 ms de plus par frame sur 45 000 lignes).
+  */
   .scroll {
     flex: 1 1 0;
     min-height: 0;
     overflow: auto;
     padding: 0 6px 12px;
+    contain: content;
   }
 
   .tree {
