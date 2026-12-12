@@ -4,7 +4,9 @@
 // l'outline suit le motif d'arbre des ARIA Authoring Practices, sans recherche à la frappe : les raccourcis du diff
 // gardent leur effet quand le focus y est. COBOL synthétique uniquement (ADR-0002).
 
+import { OVERLAP_CHAIN } from '../cobol/overlap-chain.ts';
 import { text } from '../cobol/pgm0.ts';
+import { clickWord } from './click-word.ts';
 import { expect, test } from './fixtures.ts';
 
 /** Un programme fictif : une division sans enfant, une autre avec une section, et deux sections de paragraphes. */
@@ -197,6 +199,55 @@ test.describe('au clavier', () => {
     await expect(app.outlineNode('2000-TRAITER')).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(app.outlineNode('3000-CONTROLER')).toBeFocused();
+  });
+
+  test('avec le focus dans l’arbre, N/P, C/⇧C, F7/⇧F7 et Échap gardent leur effet, et une lettre tapée ne déplace pas le focus', async ({
+    app,
+    page,
+  }) => {
+    await app.open();
+    await app.pasteChain(OVERLAP_CHAIN);
+    const differences = app.count(app.differenceNavigation);
+    const overlaps = app.count(app.overlapNavigation);
+    const node = app.outlineNode('1000-INIT');
+    /** Une touche, le focus restant sur le nœud. */
+    const press = async (key: string) => {
+      await page.keyboard.press(key);
+      await expect(node, `${key} laisse le focus en place`).toBeFocused();
+    };
+    await node.focus();
+
+    await press('n');
+    await press('n');
+    await expect(differences).toHaveText('Différence 2 sur 3');
+    await press('p');
+    await expect(differences).toHaveText('Différence 1 sur 3');
+    await press('c');
+    await press('c');
+    await expect(overlaps).toHaveText('Chevauchement 2 sur 4');
+    await press('Shift+C');
+    await expect(overlaps).toHaveText('Chevauchement 1 sur 4');
+    await press('Escape');
+    await expect(differences).toHaveText('3 différences');
+    await expect(overlaps).toHaveText('4 chevauchements');
+
+    // Pas de recherche à la frappe : ni le 9 de 9000-ERREUR, ni une lettre ne déplacent le focus.
+    for (const key of ['9', 'e', 'P', 'x']) await press(key);
+
+    // F7 parcourt les occurrences du mot cliqué dans le code.
+    await clickWord(app, 'ADD 2 TO WS-CPT', 'WS-CPT');
+    const occurrences = app.diff.getByText(/^WS-CPT : /);
+    await expect(occurrences).toHaveText(/^WS-CPT : \d+ occurrences/);
+    await node.focus();
+    await press('F7');
+    const reached = Number(/(\d+) sur/.exec((await occurrences.textContent())!)?.[1]);
+    expect(reached).toBeGreaterThan(0);
+    await press('F7');
+    await expect(occurrences).toHaveText(new RegExp(`^WS-CPT : ${reached + 1} sur `));
+    await press('Shift+F7');
+    await expect(occurrences).toHaveText(new RegExp(`^WS-CPT : ${reached} sur `));
+    await press('Escape');
+    await expect(occurrences).toHaveCount(0);
   });
 
   test('Fin va au dernier nœud visible, sous un parent réduit', async ({ app, page }) => {
