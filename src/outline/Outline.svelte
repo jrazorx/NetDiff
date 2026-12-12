@@ -19,13 +19,18 @@
     side: SideKind;
     /** Le nœud courant, mis en évidence, par son rang dans l'outline, ou null. */
     current: number | null;
+    /**
+     * Le nombre de lignes désignées dans le diff : à chacune, le nœud courant développe ses parents réduits et défile
+     * en vue, même s'il était déjà le nœud courant.
+     */
+    designations: number;
     /** Un clic sur un nom : le saut vers l'en-tête du nœud de ce rang. */
     onJump: (node: number) => void;
     /** La bascule Base / Après : le côté demandé. */
     onSide: (side: SideKind) => void;
   }
 
-  let { outline, side, current, onJump, onSide }: Props = $props();
+  let { outline, side, current, designations, onJump, onSide }: Props = $props();
 
   /** Le nom de chaque repère : son infobulle, et son texte pour un lecteur d'écran. */
   const MARK_NAMES: Readonly<Record<OutlineMark, string>> = { added: 'ajouté', deleted: 'supprimé', modified: 'modifié' };
@@ -47,9 +52,10 @@
     else if (box.bottom > view.bottom) scroll.scrollTop += box.bottom - view.bottom;
   }
 
-  // Le nœud courant défile dans la colonne pour rester visible, une fois le document à jour : ses parents réduits
-  // développés, et aria-current posé sur lui.
+  // Le nœud courant défile dans la colonne pour rester visible, à chaque ligne désignée, une fois le document à
+  // jour : ses parents réduits développés, et aria-current posé sur lui.
   $effect(() => {
+    void designations;
     if (current === null || !outline) return;
     const node = current;
     void tick().then(() => reveal(node));
@@ -115,8 +121,10 @@
   }
 
   // Le nœud mis en évidence développe ses parents réduits, comme avec « Lier à l'éditeur » dans RDz, et ils le
-  // restent ensuite. Avant le rendu : l'effet qui le fait défiler en vue le trouve à sa place.
+  // restent ensuite : à chaque ligne désignée, même dans ce nœud. Avant le rendu : l'effet qui le fait défiler en
+  // vue le trouve à sa place.
   $effect.pre(() => {
+    void designations;
     if (current === null || !outline) return;
     const node = current;
     untrack(() => {
