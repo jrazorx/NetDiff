@@ -7,7 +7,7 @@
 import { OVERLAP_CHAIN } from '../cobol/overlap-chain.ts';
 import { text } from '../cobol/pgm0.ts';
 import { clickWord } from './click-word.ts';
-import { expect, test } from './fixtures.ts';
+import { expect, OUTLINE_WIDTH, test } from './fixtures.ts';
 
 /** Un programme fictif : une division sans enfant, une autre avec une section, et deux sections de paragraphes. */
 const BEFORE_LINES = [
@@ -58,7 +58,7 @@ const LONG_BEFORE = longProgram('FIN');
 const LONG_AFTER = longProgram('FIN DU PROGRAMME');
 
 // Assez large pour les deux colonnes du côte à côte, à côté du panneau et de l'outline.
-test.use({ viewport: { width: 1860, height: 720 } });
+test.use({ viewport: { width: 1600 + OUTLINE_WIDTH, height: 720 } });
 
 test.describe('réduire et développer', () => {
   test('une section, puis une division, se réduisent et se développent d’un clic sur leur triangle, sans saut', async ({ app }) => {

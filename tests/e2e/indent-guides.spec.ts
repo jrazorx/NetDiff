@@ -9,7 +9,7 @@
 // Ce que le relecteur voit : les traits verticaux peints dans chaque cellule de code (guides.ts).
 
 import { PGM0, PGM0_LINES, text as pgm0Text } from '../cobol/pgm0.ts';
-import { expect, test, type NetDiffPage } from './fixtures.ts';
+import { expect, OUTLINE_WIDTH, test, type NetDiffPage } from './fixtures.ts';
 import { AFTER, at, BEFORE, captureRows, expectGuides, text, type Guides } from './guides.ts';
 
 /**
@@ -69,7 +69,7 @@ const UNIFIED: readonly (readonly [Guides])[] = [
 
 // Un écran large : les deux colonnes du côte à côte tiennent en entier entre le panneau ouvert et l'outline
 // (ADR-0006, ADR-0008), avec les guides de chaque côté.
-test.use({ viewport: { width: 1860, height: 1200 } });
+test.use({ viewport: { width: 1600 + OUTLINE_WIDTH, height: 1200 } });
 
 test('côte à côte, chaque ligne a ses guides des deux côtés, différences comprises', async ({ app, page }) => {
   await app.open();

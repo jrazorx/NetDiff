@@ -6,7 +6,7 @@ import type { Locator } from '@playwright/test';
 import { text } from '../cobol/pgm0.ts';
 import { clickBlank, clickWord } from './click-word.ts';
 import { contrastRatio, paintedBackground, parseColor } from './contrast.ts';
-import { expect, test, type NetDiffPage } from './fixtures.ts';
+import { expect, OUTLINE_WIDTH, test, type NetDiffPage } from './fixtures.ts';
 import { lit, litLines } from './lit-occurrences.ts';
 import { hex } from './pixels.ts';
 
@@ -72,8 +72,8 @@ function occurrenceMarkers(app: NetDiffPage): Locator {
 /** Ouvre le diff net du programme fictif. */
 const open = (app: NetDiffPage) => app.openChangeSet(BEFORE, AFTER);
 
-// La colonne du diff garde la même largeur à côté du panneau et de l'outline (260 px, ADR-0008).
-test.use({ viewport: { width: 1660, height: 1300 } });
+// La colonne du diff garde la même largeur à côté du panneau et de l'outline (ADR-0008).
+test.use({ viewport: { width: 1400 + OUTLINE_WIDTH, height: 1300 } });
 
 test.describe('règles de mot', () => {
   test('un clic sur un nom de donnée allume ce nom entier, sans la casse, variable hôte comprise, des deux côtés et en vue unifiée', async ({
@@ -176,7 +176,7 @@ test.describe('règles de mot', () => {
 });
 
 test.describe('ruban et ligne d’état', () => {
-  test.use({ viewport: { width: 1660, height: 420 } });
+  test.use({ viewport: { width: 1400 + OUTLINE_WIDTH, height: 420 } });
 
   test('un repère gris par occurrence ; celui d’une occurrence repliée déplie sa zone et l’amène à l’écran', async ({ app }) => {
     await open(app);

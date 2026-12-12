@@ -9,7 +9,7 @@ import { OVERLAP_CHAIN } from '../cobol/overlap-chain.ts';
 import { PGM0, PGM0_LINES, text } from '../cobol/pgm0.ts';
 import { contrastRatio, lowContrastTexts, paintedBackground, parseColor, shownColors, type Box, type ContrastFailure } from './contrast.ts';
 import { clickWord } from './click-word.ts';
-import { expect, test, type NetDiffPage } from './fixtures.ts';
+import { expect, OUTLINE_WIDTH, test, type NetDiffPage } from './fixtures.ts';
 import { hex } from './pixels.ts';
 
 /** Les lignes de données d'un exemplaire `t` : commentaire, niveaux, marqueur de copy, PIC, littéral, nombre. */
@@ -312,7 +312,7 @@ for (const { theme, name } of THEMES) {
   test.describe(`contraste AA, ${name}`, () => {
     // Assez haute pour montrer tout le diff net sans le faire défiler, et assez large pour ses deux colonnes
     // entre le panneau ouvert et l'outline (ADR-0006, ADR-0008).
-    test.use({ viewport: { width: 1860, height: 1700 } });
+    test.use({ viewport: { width: 1600 + OUTLINE_WIDTH, height: 1700 } });
 
     test('l’assistant de saisie et l’aide : étapes, frise, étiquette compacte, diff d’un écart tiers', async ({ app, page }) => {
       const failures: string[] = [];

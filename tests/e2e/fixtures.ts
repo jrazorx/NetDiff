@@ -17,6 +17,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 export const FILE_URL = pathToFileURL(fileURLToPath(new URL('../../dist/index.html', import.meta.url))).href;
 
 /**
+ * La largeur de la colonne de l'outline, à droite du diff (ADR-0008). Un test qui fixe sa fenêtre pour la largeur
+ * du diff l'élargit d'autant : la colonne du diff y garde la largeur qu'elle avait avant l'outline.
+ */
+export const OUTLINE_WIDTH = 260;
+
+/**
  * Les pages internes du navigateur, servies par le navigateur lui-même et jamais par le réseau, que
  * Playwright rattache pourtant au contexte : le panneau de téléchargements qu'Edge ouvre à chaque
  * téléchargement charge ainsi des dizaines de ressources edge://downloads-hub/.
