@@ -14,6 +14,7 @@ import { diffPrepared, differencesOf, samePrepared, type LineChanges } from './l
 import { NO_TOGGLES } from './line-key';
 import { linePairs } from './line-pairs';
 import { outlineOf } from './outline';
+import { markOutlines } from './outline-marks';
 import { OverlapDetector } from './overlaps';
 import { detectName } from './source-name';
 import { ALIVE, BEFORE_1, changeSetOf, isWorkItem, Weave } from './weave';
@@ -31,6 +32,7 @@ export function computeNetDiff(chain: Chain, options: ComparisonOptions = NO_TOG
   const reconstructedBase = net?.reconstructedBase ?? [];
   const after = net?.after ?? [];
   const differences = net?.differences ?? [];
+  const overlaps = net?.overlaps ?? [];
   const tokens = tokensOf(reconstructedBase, after);
   const checks = inputChecks(states);
   return {
@@ -38,7 +40,7 @@ export function computeNetDiff(chain: Chain, options: ComparisonOptions = NO_TOG
     after,
     differences,
     thirdPartyGaps,
-    overlaps: net?.overlaps ?? [],
+    overlaps,
     alerts: inChainOrder([...(net?.alerts ?? []), ...checks.alerts]),
     notes: checks.notes,
     incomplete: complete < changeSets.length ? incompleteChain(complete + 1) : null,
@@ -49,7 +51,10 @@ export function computeNetDiff(chain: Chain, options: ComparisonOptions = NO_TOG
       { lines: after, tokens: tokens.after },
       options,
     ),
-    outlines: { reconstructedBase: outlineOf(reconstructedBase, tokens.reconstructedBase), after: outlineOf(after, tokens.after) },
+    outlines: markOutlines(
+      { reconstructedBase: outlineOf(reconstructedBase, tokens.reconstructedBase), after: outlineOf(after, tokens.after) },
+      { differences, overlaps },
+    ),
     names: changeSets.map(({ before, after }) => ({ before: nameOf(before), after: nameOf(after) })),
   };
 }
