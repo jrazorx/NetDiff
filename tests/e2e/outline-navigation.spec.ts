@@ -50,6 +50,15 @@ const AFTER_LINES = [
 const BEFORE = text(BEFORE_LINES);
 const AFTER = text(AFTER_LINES);
 
+/**
+ * Ouvre le diff net de PGMNAV et attend son outline, affichée avec la vue du diff : les raccourcis ne partent pas
+ * avant que la vue les écoute.
+ */
+async function openNetDiff(app: NetDiffPage): Promise<void> {
+  await app.openChangeSet(BEFORE, AFTER);
+  await expect(app.outlineNode('1000-AJOUT')).toBeVisible();
+}
+
 /** La ligne de l'Après qui contient exactement `text` : la seconde du côte à côte. */
 function afterLine(app: NetDiffPage, text: string): Locator {
   return app.line(text).last();
@@ -60,7 +69,7 @@ test.use({ viewport: { width: 1860, height: 720 } });
 
 test.describe('la mise en évidence suit la navigation', () => {
   test('N et P mettent en évidence le nœud de la différence sélectionnée, du côté affiché, sans changer de côté', async ({ app, page }) => {
-    await app.openChangeSet(BEFORE, AFTER);
+    await openNetDiff(app);
 
     await page.keyboard.press('n');
     await expect(app.difference(1)).toHaveAttribute('aria-current', 'true');
@@ -89,7 +98,7 @@ test.describe('la mise en évidence suit la navigation', () => {
   test('un clic sur le ruban met en évidence le nœud de la différence ; pour un ajout vu depuis la base, celui de la ligne juste au-dessus', async ({
     app,
   }) => {
-    await app.openChangeSet(BEFORE, AFTER);
+    await openNetDiff(app);
     await app.outlineSide('Base').click();
 
     await app.marker(1).click();
@@ -158,7 +167,7 @@ test.describe('la mise en évidence suit la navigation', () => {
     app,
     page,
   }) => {
-    await app.openChangeSet(BEFORE, AFTER);
+    await openNetDiff(app);
     await app.expandAll.click();
 
     // WS-NB, cliqué dans la base : dans ses données, dans 1000-AJOUT (de l'Après seulement), et à la fin de 9000-ERREUR.
@@ -193,7 +202,7 @@ test.describe('la mise en évidence suit la navigation', () => {
   test('le saut garde le côté, et l’en-tête atteint est connu des deux côtés : la bascule met en évidence son nœud de l’autre côté', async ({
     app,
   }) => {
-    await app.openChangeSet(BEFORE, AFTER);
+    await openNetDiff(app);
 
     await app.outlineNode('1000-AJOUT').click();
     await expect(app.outlineNode('1000-AJOUT')).toHaveAttribute('aria-current', 'true');
@@ -217,7 +226,7 @@ test.describe('la mise en évidence suit la navigation', () => {
     app,
     page,
   }) => {
-    await app.openChangeSet(BEFORE, AFTER);
+    await openNetDiff(app);
     const highlighted = app.outlineTree.locator('[aria-current]');
     await page.keyboard.press('n');
     await expect(app.outlineNode('1000-AJOUT')).toHaveAttribute('aria-current', 'true');
@@ -267,7 +276,7 @@ test.describe('la mise en évidence suit la navigation', () => {
   });
 
   test('après un saut, N part de l’écran si rien n’est sélectionné, sinon de la différence sélectionnée', async ({ app, page }) => {
-    await app.openChangeSet(BEFORE, AFTER);
+    await openNetDiff(app);
 
     // L'en-tête de 9000-ERREUR, en haut de l'écran : la suppression de 3000-CONTROLER est juste au-dessus.
     await app.outlineNode('9000-ERREUR').click();
