@@ -3,10 +3,11 @@
 // un saut y mettent en évidence leur nœud, du côté affiché, sans changer de côté. COBOL synthétique uniquement
 // (ADR-0002).
 
+import type { Locator } from '@playwright/test';
 import { OVERLAP_CHAIN } from '../cobol/overlap-chain.ts';
-import { text } from '../cobol/pgm0.ts';
+import { PGM0, replaceLine, text } from '../cobol/pgm0.ts';
 import { clickWord } from './click-word.ts';
-import { expect, test } from './fixtures.ts';
+import { expect, test, type NetDiffPage } from './fixtures.ts';
 
 /** `count` instructions toutes différentes, en zone B : de quoi remplir un paragraphe. */
 function statements(paragraph: string, count: number): string[] {
@@ -48,6 +49,11 @@ const AFTER_LINES = [
 
 const BEFORE = text(BEFORE_LINES);
 const AFTER = text(AFTER_LINES);
+
+/** La ligne de l'Après qui contient exactement `text` : la seconde du côte à côte. */
+function afterLine(app: NetDiffPage, text: string): Locator {
+  return app.line(text).last();
+}
 
 // Assez large pour les deux colonnes du côte à côte, à côté du panneau et de l'outline.
 test.use({ viewport: { width: 1860, height: 720 } });
@@ -205,5 +211,58 @@ test.describe('la mise en évidence suit la navigation', () => {
     await app.outlineNode('9000-ERREUR').click();
     await app.outlineSide('Base').click();
     await expect(app.outlineNode('9000-ERREUR'), 'la ligne correspondante de son en-tête').toHaveAttribute('aria-current', 'true');
+  });
+
+  test('un toggle efface la mise en évidence ; de retour sur une source, l’outline met en évidence le nœud de sa différence sélectionnée', async ({
+    app,
+    page,
+  }) => {
+    await app.openChangeSet(BEFORE, AFTER);
+    const highlighted = app.outlineTree.locator('[aria-current]');
+    await page.keyboard.press('n');
+    await expect(app.outlineNode('1000-AJOUT')).toHaveAttribute('aria-current', 'true');
+
+    await app.ignoreCase.click();
+
+    await expect(app.selection).toHaveText('Aucune sélection');
+    await expect(highlighted, 'un nouveau diff net').toHaveCount(0);
+
+    // La différence 2 sélectionnée, puis un clic ailleurs : c'est la différence que l'outline retrouve.
+    await page.keyboard.press('n');
+    await page.keyboard.press('n');
+    await expect(app.difference(2)).toHaveAttribute('aria-current', 'true');
+    await afterLine(app, "DISPLAY 'ERREUR 3'").click();
+    await expect(app.outlineNode('9000-ERREUR')).toHaveAttribute('aria-current', 'true');
+    await app.addSource();
+    await app.pasteChangeSet(PGM0, text(replaceLine(17, '           ADD 2 TO WS-CPT')));
+    await expect(app.outlineNode('0000-PRINCIPAL')).toBeVisible();
+    await expect(highlighted, 'une autre source').toHaveCount(0);
+
+    await app.sourceRow('PGMNAV').click();
+
+    await expect(app.difference(2)).toHaveAttribute('aria-current', 'true');
+    await expect(app.outlineNode('2000-TRAITER'), 'la suppression vue depuis l’Après : la ligne juste au-dessus').toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    await app.outlineSide('Base').click();
+    await expect(app.outlineNode('3000-CONTROLER')).toHaveAttribute('aria-current', 'true');
+  });
+
+  test('de retour sur une source, l’outline met en évidence le nœud de son chevauchement sélectionné', async ({ app, page }) => {
+    await app.open();
+    await app.pasteChain(OVERLAP_CHAIN);
+    await expect(app.outlineNode('9000-ERREUR')).toBeVisible();
+    await page.keyboard.press('Shift+C');
+    await expect(app.selection).toHaveText(/^Chevauchement 4 \/ 4 — /);
+    await expect(app.outlineNode('9000-ERREUR')).toHaveAttribute('aria-current', 'true');
+
+    await app.addSource();
+    await app.pasteChangeSet(BEFORE, AFTER);
+    await expect(app.outlineNode('1000-AJOUT')).toBeVisible();
+    await app.sourceRow('Source sans nom').click();
+
+    await expect(app.selection).toHaveText(/^Chevauchement 4 \/ 4 — /);
+    await expect(app.outlineNode('9000-ERREUR')).toHaveAttribute('aria-current', 'true');
   });
 });

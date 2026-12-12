@@ -20,6 +20,7 @@
   import SourceList, { type SourceItem } from './chain-input/SourceList.svelte';
   import {
     mountDiffView,
+    selectedLines,
     type Designation,
     type DiffView,
     type Selection,
@@ -326,10 +327,12 @@
         onDesignate: designate,
       });
       view = mounted;
-      // De retour sur une source, sa différence sélectionnée l'est toujours.
+      // De retour sur une source, sa différence sélectionnée l'est toujours, et l'outline en met le nœud en
+      // évidence. Après le nettoyage de la vue d'avant, qui efface l'endroit.
       const kept = untrack(() => selection);
       if (kept.overlap !== null) mounted.selectOverlap(kept.overlap);
       else mounted.select(kept.difference);
+      place = selectedLines(result, kept);
       return () => {
         mounted.destroy();
         view = undefined;
