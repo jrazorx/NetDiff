@@ -185,6 +185,18 @@
     en évidence des occurrences restent ce qu'elles étaient. Le nœud cliqué devient le nœud mis en évidence. Ctrl+F
     trouve aussi les noms de l'outline.
   </p>
+  <p>
+    Le triangle ▾ d'une division ou d'une section la réduit d'un clic, comme dans RDz, et ▸ la développe : ses
+    nœuds disparaissent de l'outline, et Ctrl+F ne les trouve plus. L'outline est toute développée à chaque nouveau
+    diff net, et ce que tu as réduit n'est retenu nulle part. Le nœud mis en évidence développe ses parents réduits,
+    comme « Lier à l'éditeur » dans RDz.
+  </p>
+  <p>
+    Au clavier, Tab mène à l'outline, sur le nœud mis en évidence, ou à défaut sur le premier. ↑ et ↓ passent d'un
+    nœud à l'autre, → développe un nœud ou va à son premier enfant, ← le réduit ou va à son parent, Début et Fin
+    vont au premier et au dernier nœud. Entrée saute au nœud, le focus restant dans l'outline. Taper une lettre n'y
+    cherche pas de nom : les raccourcis du diff (N, P, C, F7, Échap) y gardent leur effet.
+  </p>
 
   <h3>Ce qu'aucun contrôle ne détecte</h3>
   <p>

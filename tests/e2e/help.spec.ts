@@ -146,6 +146,20 @@ test('l’aide décrit l’outline : ce qu’elle liste, le côté affiché, la 
   await expect(help).toContainText('Le nœud cliqué devient le nœud mis en évidence');
 });
 
+test('l’aide décrit l’arbre de l’outline : réduire et développer un nœud, et le clavier', async ({ app, page }) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help).toContainText("Le triangle ▾ d'une division ou d'une section la réduit d'un clic, comme dans RDz, et ▸ la développe");
+  await expect(help).toContainText("L'outline est toute développée à chaque nouveau diff net, et ce que tu as réduit n'est retenu nulle part");
+  await expect(help).toContainText("Le nœud mis en évidence développe ses parents réduits, comme « Lier à l'éditeur » dans RDz");
+  await expect(help).toContainText("Tab mène à l'outline, sur le nœud mis en évidence, ou à défaut sur le premier");
+  await expect(help).toContainText("↑ et ↓ passent d'un nœud à l'autre, → développe un nœud ou va à son premier enfant, ← le réduit ou va à son parent");
+  await expect(help).toContainText("Entrée saute au nœud, le focus restant dans l'outline");
+  await expect(help).toContainText('les raccourcis du diff (N, P, C, F7, Échap) y gardent leur effet');
+});
+
 test('l’aide dit la limite qu’aucun contrôle ne détecte : un change set oublié', async ({ app, page }) => {
   await app.open();
 
