@@ -172,6 +172,24 @@
     précèdent le premier en-tête ne sont dans aucun nœud.
   </p>
   <p>
+    Chaque nœud porte un repère du diff net, à droite de son nom, de la couleur des repères du ruban, et que son
+    infobulle nomme : ajouté, son nom n'existe que dans l'Après ; supprimé, il n'existe que dans la base reconstituée ;
+    modifié, il existe des deux côtés et le diff net touche ses lignes du côté affiché. Un nœud est reconnu d'un côté à
+    l'autre par son nom, casse ignorée, celui d'un paragraphe qualifié par sa section, comme dans le comparateur
+    d'Eclipse ; deux nœuds de même nom sous le même parent se reconnaissent dans leur ordre. Un paragraphe renommé
+    apparaît donc supprimé sous son ancien nom, dans l'outline de la base, et ajouté sous le nouveau, dans celle de
+    l'Après : pense à vérifier les PERFORM qui l'appellent. Un paragraphe déplacé apparaît modifié des deux côtés.
+  </p>
+  <p>
+    Le repère se pose sur le nœud le plus profond qui contient chaque ligne touchée, avec la portée ci-dessus : la
+    seule modification de la boîte de commentaires d'un paragraphe marque le paragraphe qui précède. Une différence
+    qui n'a aucune ligne du côté affiché marque le nœud de la ligne juste au-dessus de l'endroit où manquent ses
+    lignes. Chaque parent d'un nœud marqué est marqué modifié, sauf s'il est lui-même ajouté ou supprimé : une division
+    ou une section montre ainsi qu'elle contient du travail. Un losange orange marque le nœud qui contient un
+    chevauchement, bandeaux compris, et ses parents. Les repères suivent le diff net affiché, « Ignorer les espaces »
+    et « Ignorer la casse » compris.
+  </p>
+  <p>
     L'outline met en évidence le nœud où tu es : le plus profond qui contient la ligne cliquée, le paragraphe plutôt
     que sa section, la WORKING-STORAGE SECTION pour une ligne de ses données. Dans une différence, c'est le nœud de la
     ligne cliquée ; pour une case vide, celui de la ligne juste au-dessus de l'endroit où manquent les lignes ; avant le

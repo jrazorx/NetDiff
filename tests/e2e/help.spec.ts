@@ -160,6 +160,27 @@ test('l’aide décrit l’arbre de l’outline : réduire et développer un nœ
   await expect(help).toContainText('les raccourcis du diff (N, P, C, F7, Échap) y gardent leur effet');
 });
 
+test('l’aide décrit les repères de l’outline, la règle de portée qu’ils suivent et le cas du renommage', async ({ app, page }) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help).toContainText('Chaque nœud porte un repère du diff net, à droite de son nom, de la couleur des repères du ruban');
+  await expect(help).toContainText("ajouté, son nom n'existe que dans l'Après ; supprimé, il n'existe que dans la base reconstituée");
+  await expect(help).toContainText('modifié, il existe des deux côtés et le diff net touche ses lignes du côté affiché');
+  await expect(help).toContainText("par son nom, casse ignorée, celui d'un paragraphe qualifié par sa section");
+  await expect(help).toContainText(
+    "Un paragraphe renommé apparaît donc supprimé sous son ancien nom, dans l'outline de la base, et ajouté sous le nouveau, dans celle de l'Après",
+  );
+  await expect(help).toContainText('pense à vérifier les PERFORM qui l');
+  await expect(help).toContainText('Un paragraphe déplacé apparaît modifié des deux côtés');
+  await expect(help).toContainText('Le repère se pose sur le nœud le plus profond qui contient chaque ligne touchée');
+  await expect(help).toContainText("la seule modification de la boîte de commentaires d'un paragraphe marque le paragraphe qui précède");
+  await expect(help).toContainText("Chaque parent d'un nœud marqué est marqué modifié, sauf s'il est lui-même ajouté ou supprimé");
+  await expect(help).toContainText('Un losange orange marque le nœud qui contient un chevauchement, bandeaux compris, et ses parents');
+  await expect(help).toContainText('« Ignorer les espaces » et « Ignorer la casse » compris');
+});
+
 test('l’aide dit la limite qu’aucun contrôle ne détecte : un change set oublié', async ({ app, page }) => {
   await app.open();
 

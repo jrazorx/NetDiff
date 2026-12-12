@@ -1,7 +1,7 @@
 // L'accessibilité (spec, story 101) : dans les deux thèmes, un contraste AA pour tout texte coloré sur ses
-// fonds, survol et sélection compris, et 3:1 pour les repères du ruban ; aucune information ne repose sur
-// la seule couleur, hors les deux exceptions assumées de la spec (le type d'un repère dans le ruban, les
-// mots surlignés).
+// fonds, survol et sélection compris, et 3:1 pour les repères du ruban et de l'outline ; aucune information
+// ne repose sur la seule couleur, hors les deux exceptions assumées de la spec (le type d'un repère dans le
+// ruban, les mots surlignés).
 
 import type { Locator, Page } from '@playwright/test';
 import { INVERTED_PAIR } from '../cobol/input-errors.ts';
@@ -529,5 +529,41 @@ for (const { theme, name } of THEMES) {
         expect(failures).toEqual([]);
       });
     }
+
+    test('l’outline de chaque côté : ses noms au repos, survolé et mis en évidence ; ses repères à 3:1', async ({ app, page }) => {
+      const failures: string[] = [];
+      const audit = async (where: string) => failures.push(...listed(where, await lowContrastTexts(page, { root: 'aside[aria-label="Outline"]' })));
+      const seen = new Set<string>();
+      await app.open();
+      await app.useTheme(theme);
+      // Un paragraphe renommé, un supprimé, un ajouté, des modifiés, et deux chevauchements.
+      await app.pasteChain(PALETTE_CHAIN);
+      await expect(app.netDiffStep).not.toHaveAttribute('aria-busy', 'true');
+
+      for (const side of ['Après', 'Base'] as const) {
+        await app.outlineSide(side).click();
+        await page.mouse.move(0, 0);
+        await audit(`outline ${side}, au repos`);
+        await app.outlineNode('1000-traiter-u').hover();
+        await audit(`outline ${side}, nom survolé`);
+        await app.outlineNode('1000-traiter-u').click();
+        await expect(app.outlineNode('1000-traiter-u')).toHaveAttribute('aria-current', 'true');
+        await page.mouse.move(0, 0);
+        await audit(`outline ${side}, nœud mis en évidence`);
+
+        // Les repères, sur le fond de la colonne : 3:1 (WCAG 1.4.11, éléments graphiques).
+        const column = await paintedBackground(page, (await app.outline.boundingBox())!);
+        for (const mark of await app.outlineTree.getByRole('img').all()) {
+          const title = (await mark.getAttribute('title'))!;
+          seen.add(title);
+          const color = parseColor(await mark.evaluate((element) => getComputedStyle(element).backgroundColor)).rgb;
+          const ratio = contrastRatio(color, column);
+          if (ratio < 3) failures.push(`outline ${side}, repère « ${title} » ${hex(color)} sur ${hex(column)} → ${ratio.toFixed(2)}:1`);
+        }
+      }
+
+      expect([...seen].sort()).toEqual(['ajouté', 'chevauchement', 'modifié', 'supprimé']);
+      expect(failures).toEqual([]);
+    });
   });
 }

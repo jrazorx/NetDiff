@@ -666,6 +666,14 @@ export class NetDiffPage {
     return this.outlineNode(label).getByText(/^[▾▸]$/);
   }
 
+  /**
+   * Les repères du nœud de l'outline qui porte exactement ce nom, sans ceux de ses enfants, dans l'ordre : des
+   * images nommées « ajouté », « supprimé », « modifié » ou « chevauchement ».
+   */
+  outlineMarks(label: string): Locator {
+    return this.outlineNode(label).getByRole('img');
+  }
+
   /** Un bouton de la bascule Base / Après, dans l'en-tête de l'outline : enfoncé, c'est le côté affiché. */
   outlineSide(name: 'Base' | 'Après'): Locator {
     return this.outline.getByRole('group', { name: "Côté de l'outline" }).getByRole('button', { name, exact: true });

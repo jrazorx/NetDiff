@@ -24,8 +24,8 @@ interface NodeHeader {
   readonly division?: string;
 }
 
-/** L'outline d'un côté : `lines` et ses jetons `tokens`. */
-export function outlineOf(lines: readonly string[], tokens: SourceTokens): Outline {
+/** L'outline d'un côté : `lines` et ses jetons `tokens`, sans repère encore (`markOutlines` les pose). */
+export function outlineOf(lines: readonly string[], tokens: SourceTokens): MutableNode[] {
   const nodes: MutableNode[] = [];
   const open: number[] = [];
   const words = new LineWords(tokens);
@@ -43,7 +43,7 @@ export function outlineOf(lines: readonly string[], tokens: SourceTokens): Outli
     if (header.kind === 'paragraph' && division !== null && division !== 'PROCEDURE') continue;
     if (header.division !== undefined) division = header.division;
     close(RANK[header.kind], line);
-    nodes.push({ kind: header.kind, label: header.label, line, end: lines.length, parent: open.at(-1) ?? null });
+    nodes.push({ kind: header.kind, label: header.label, line, end: lines.length, parent: open.at(-1) ?? null, mark: null, overlap: false });
     open.push(nodes.length - 1);
   }
   return nodes;
@@ -54,7 +54,8 @@ export function outlineOf(lines: readonly string[], tokens: SourceTokens): Outli
   }
 }
 
-type MutableNode = { -readonly [K in keyof OutlineNode]: OutlineNode[K] };
+/** Un nœud de l'outline en construction : ses repères se posent après coup. */
+export type MutableNode = { -readonly [K in keyof OutlineNode]: OutlineNode[K] };
 
 /**
  * Le nœud le plus profond de `outline` qui contient la ligne `line`, par son rang, ou null : aucune ligne, ou
@@ -63,7 +64,15 @@ type MutableNode = { -readonly [K in keyof OutlineNode]: OutlineNode[K] };
  */
 export function deepestNode(outline: Outline, line: number | null): number | null {
   if (line === null) return null;
-  // Le dernier nœud dont l'en-tête n'est pas après la ligne : les en-têtes sont dans l'ordre du texte.
+  // Le dernier nœud dont l'en-tête n'est pas après la ligne.
+  let node = headersUpTo(outline, line) - 1;
+  // Fermé avant la ligne (des DECLARATIVES, ou une section qu'elles contiennent) : la ligne est à un parent.
+  while (node >= 0 && outline[node]!.end <= line) node = outline[node]!.parent ?? -1;
+  return node >= 0 ? node : null;
+}
+
+/** Le nombre de nœuds de `outline` dont l'en-tête n'est pas après la ligne `line` : les en-têtes sont dans l'ordre du texte. */
+export function headersUpTo(outline: Outline, line: number): number {
   let low = 0;
   let high = outline.length;
   while (low < high) {
@@ -71,10 +80,7 @@ export function deepestNode(outline: Outline, line: number | null): number | nul
     if (outline[middle]!.line <= line) low = middle + 1;
     else high = middle;
   }
-  let node = low - 1;
-  // Fermé avant la ligne (des DECLARATIVES, ou une section qu'elles contiennent) : la ligne est à un parent.
-  while (node >= 0 && outline[node]!.end <= line) node = outline[node]!.parent ?? -1;
-  return node >= 0 ? node : null;
+  return low;
 }
 
 /** L'en-tête que porte la ligne `text`, dont `words` lit les mots, ou null : il commence en zone A d'une ligne de code. */

@@ -1,7 +1,7 @@
 <!--
   L'outline d'un côté du diff net (glossaire, Outline ; ADR-0008) : ses divisions, ses sections et ses
   paragraphes, dans l'ordre du texte, en arbre dont les divisions et les sections se réduisent, tout développé à
-  chaque nouvelle outline. Une bascule Base / Après, dans son en-tête, demande l'autre côté ; un clic sur un nom
+  chaque nouvelle outline, chaque nœud avec ses repères du diff net. Une bascule Base / Après, dans son en-tête, demande l'autre côté ; un clic sur un nom
   demande le saut vers son en-tête ; le nœud courant, celui où l'on est, est marqué, et ses parents réduits se
   développent. Au clavier, l'arbre suit le motif des ARIA Authoring Practices. Le composant ne fait que signaler
   la bascule et le saut : la page change de côté, et amène le diff sur la ligne. Tant qu'il n'y a pas de diff net,
@@ -10,7 +10,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { SideKind } from '../diff-view/diff-view';
-  import type { Outline } from '../engine';
+  import type { Outline, OutlineMark } from '../engine';
 
   interface Props {
     /** L'outline du côté affiché, null tant qu'il n'y a pas de diff net. */
@@ -26,6 +26,9 @@
   }
 
   let { outline, side, current, onJump, onSide }: Props = $props();
+
+  /** Le nom de chaque repère : son infobulle, et son texte pour un lecteur d'écran. */
+  const MARK_NAMES: Readonly<Record<OutlineMark, string>> = { added: 'ajouté', deleted: 'supprimé', modified: 'modifié' };
 
   /** Le côté dans les textes, avec son article. */
   const sideName = $derived(side === 'base' ? 'la base reconstituée' : "l'Après");
@@ -213,10 +216,11 @@
   <p class="empty">Rien à montrer : {sideName} n'a ni division, ni section, ni paragraphe.</p>
 {:else}
   <!--
-    L'arbre, à plat : un nœud par ligne, dans l'ordre du texte, son niveau en retrait. Un nœud n'est pas un
+    L'arbre, à plat : un nœud par ligne, dans l'ordre du texte, son nom en retrait selon son niveau, ses repères à
+    sa droite. Un repère est une image nommée, hors du nom du nœud, qui reste son libellé seul. Un nœud n'est pas un
     <button> : dès que quelqu'un lit les `labels` d'un élément qu'un <label> peut viser (le remplissage
     automatique du navigateur le fait), le document garde une liste vivante qu'il parcourt à chaque insertion ;
-    avec des milliers de noms, construire le diff deviendrait cent fois plus lent. Son nom est son libellé seul.
+    avec des milliers de noms, construire le diff deviendrait cent fois plus lent.
     Le nœud mis en évidence est le nœud courant, et la sélection de l'arbre, comme dans l'outline de RDz qui suit
     l'éditeur.
   -->
@@ -247,11 +251,18 @@
           onclick={(event) => onClick(event, index)}
           onkeydown={(event) => onKey(event, index)}
         >
-          {#if shape.expandable[index]}<span class="twisty" aria-hidden="true">{collapsed.has(index) ? '▸' : '▾'}</span>{/if}<span
-            class="name"
-            title={node.label}
-            >{node.label}</span
+          <span class="node"
+            >{#if shape.expandable[index]}<span class="twisty" aria-hidden="true">{collapsed.has(index) ? '▸' : '▾'}</span>{/if}<span
+              class="name"
+              title={node.label}>{node.label}</span
+            ></span
           >
+          {#if node.mark}
+            <span class="mark {node.mark}" role="img" aria-label={MARK_NAMES[node.mark]} title={MARK_NAMES[node.mark]}></span>
+          {/if}
+          {#if node.overlap}
+            <span class="mark overlap" role="img" aria-label="chevauchement" title="chevauchement"></span>
+          {/if}
         </li>
       {/each}
     </ul>
@@ -326,19 +337,12 @@
     list-style: none;
   }
 
-  /*
-    Un nom par ligne, comme dans la source, abrégé s'il ne tient pas : son infobulle le donne en entier. Chaque
-    niveau le décale de 12 px ; le triangle d'un nœud qui a des enfants se place juste devant son nom.
-  */
+  /* Une ligne par nœud : son nom, puis ses repères, alignés en colonnes à droite. */
   [role='treeitem'] {
-    display: flex;
-    box-sizing: border-box;
-    padding: 1px 6px 1px 20px;
-    font: 12px/18px var(--mono);
-    color: var(--text);
-    white-space: pre;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 10px 12px;
+    align-items: center;
     cursor: pointer;
-    border: 1px solid transparent;
     border-radius: 4px;
   }
 
@@ -347,19 +351,36 @@
     display: none;
   }
 
-  [aria-level='2'] {
+  /*
+    Le nom, comme dans la source, abrégé s'il ne tient pas : son infobulle le donne en entier. Chaque niveau le
+    décale de 12 px ; le triangle d'un nœud qui a des enfants se place juste devant. Le survol et la mise en
+    évidence ne colorent que lui : les repères gardent le fond de la colonne.
+  */
+  .node {
+    display: flex;
+    grid-column: 1;
+    min-width: 0;
+    padding: 1px 6px 1px 20px;
+    font: 12px/18px var(--mono);
+    color: var(--text);
+    white-space: pre;
+    border: 1px solid transparent;
+    border-radius: 4px;
+  }
+
+  [aria-level='2'] > .node {
     padding-left: 32px;
   }
 
-  [aria-level='3'] {
+  [aria-level='3'] > .node {
     padding-left: 44px;
   }
 
-  [aria-level='4'] {
+  [aria-level='4'] > .node {
     padding-left: 56px;
   }
 
-  [role='treeitem']:hover {
+  [role='treeitem']:hover > .node {
     background: var(--panel-2);
     border-color: var(--border);
   }
@@ -377,14 +398,46 @@
     text-overflow: ellipsis;
   }
 
-  .division {
+  .division > .node {
     font-weight: 700;
   }
 
   /* Le nœud courant : celui où l'on est arrivé. */
-  [role='treeitem'][aria-current='true'] {
+  [aria-current='true'] > .node {
     color: var(--accent-text);
     background: var(--accent-bg);
     border-color: var(--accent);
+  }
+
+  /* Le repère d'un nœud : une barre de la couleur de son type, comme les repères des différences du ruban. */
+  .mark {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: center;
+    width: 4px;
+    height: 12px;
+    background: var(--kind);
+    border-radius: 1px;
+  }
+
+  .mark.added {
+    --kind: var(--addition);
+  }
+
+  .mark.deleted {
+    --kind: var(--deletion);
+  }
+
+  .mark.modified {
+    --kind: var(--modification);
+  }
+
+  /* Le losange d'un chevauchement, comme dans le ruban, dans la dernière colonne. */
+  .mark.overlap {
+    --kind: var(--overlap);
+    grid-column: 3;
+    width: 6px;
+    height: 6px;
+    transform: rotate(45deg);
   }
 </style>
