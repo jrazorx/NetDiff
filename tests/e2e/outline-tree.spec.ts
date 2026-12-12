@@ -7,7 +7,7 @@
 import { OVERLAP_CHAIN } from '../cobol/overlap-chain.ts';
 import { text } from '../cobol/pgm0.ts';
 import { clickWord } from './click-word.ts';
-import { expect, OUTLINE_WIDTH, test } from './fixtures.ts';
+import { expect, OUTLINE_WIDTH, scrollerOf, test } from './fixtures.ts';
 
 /** Un programme fictif : une division sans enfant, une autre avec une section, et deux sections de paragraphes. */
 const BEFORE_LINES = [
@@ -259,6 +259,18 @@ test.describe('au clavier', () => {
     await expect(app.outlineNode('2000-TRAITER')).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(app.outlineNode('3000-CONTROLER')).toBeFocused();
+  });
+
+  test('Espace ne saute pas au nœud : comme ailleurs dans la page, il fait défiler l’outline', async ({ app, page }) => {
+    await app.openChangeSet(LONG_BEFORE, LONG_AFTER);
+    const scroll = await scrollerOf(app.outlineTree);
+    await app.outlineNode('DEBUT SECTION').focus();
+
+    await page.keyboard.press(' ');
+
+    await expect.poll(() => scroll.evaluate((element) => element.scrollTop), 'la colonne défile').toBeGreaterThan(0);
+    await expect(app.outlineTree.locator('[aria-current]'), 'aucun saut').toHaveCount(0);
+    await expect(app.outlineNode('DEBUT SECTION')).toBeFocused();
   });
 
   test('avec le focus dans l’arbre, N/P, C/⇧C, F7/⇧F7 et Échap gardent leur effet, et une lettre tapée ne déplace pas le focus', async ({

@@ -218,7 +218,7 @@ test.describe('le saut vers un nœud', () => {
     expect(await fromTop(header)).toBeGreaterThan(40);
   });
 
-  test('au clavier, Entrée ou Espace sur un nom fait le même saut, sans faire défiler la colonne', async ({ app }) => {
+  test('au clavier, Entrée sur un nom fait le même saut, sans faire défiler la colonne', async ({ app }) => {
     await app.openChangeSet(BEFORE, AFTER);
     const scroll = await scrollerOf(app.outlineTree);
 
@@ -230,7 +230,7 @@ test.describe('le saut vers un nœud', () => {
 
     await app.outlineNode('9000-ERREUR').focus();
     const top = await scroll.evaluate((element) => element.scrollTop);
-    await app.page.keyboard.press(' ');
+    await app.page.keyboard.press('Enter');
 
     await expect(afterLine(app, '9000-ERREUR.')).toBeVisible();
     await expect(app.outlineNode('9000-ERREUR')).toHaveAttribute('aria-current', 'true');

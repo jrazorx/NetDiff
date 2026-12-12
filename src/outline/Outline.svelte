@@ -206,9 +206,9 @@
   /**
    * Le clavier dans l'arbre, selon le motif d'arbre des ARIA Authoring Practices : ↑/↓ d'un nœud visible à
    * l'autre ; → développe un nœud réduit, ou va au premier enfant ; ← réduit un nœud développé, ou va au parent ;
-   * Début/Fin au premier et au dernier nœud visibles ; Entrée (ou Espace) saute à l'en-tête, le focus restant
-   * dans l'arbre. Aucune autre touche n'est retenue : pas de recherche à la frappe, et les raccourcis du diff (N,
-   * P, C, F7, Échap), écoutés sur le document, y gardent leur effet.
+   * Début/Fin au premier et au dernier nœud visibles ; Entrée saute à l'en-tête, le focus restant dans l'arbre.
+   * Aucune autre touche n'est retenue : pas de recherche à la frappe, Espace fait défiler la colonne comme ailleurs
+   * dans la page, et les raccourcis du diff (N, P, C, F7, Échap), écoutés sur le document, y gardent leur effet.
    */
   function onKey(event: KeyboardEvent, node: number) {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -238,7 +238,6 @@
         next = visibleFrom(hidden.length, -1);
         break;
       case 'Enter':
-      case ' ':
         onJump(node);
         break;
       default:
