@@ -113,6 +113,23 @@ test('l’aide décrit les boutons de navigation : le compte, le tour, les cheva
   await expect(help).toContainText('Échap désélectionne');
 });
 
+test('l’aide décrit l’outline : ce qu’elle liste, la portée d’un nœud et le saut', async ({ app, page }) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help.getByRole('heading', { name: "L'outline" })).toBeVisible();
+  await expect(help).toContainText(
+    "La colonne « Outline », à droite du diff net, liste dans l'ordre du texte les divisions, les sections et les paragraphes de l'Après",
+  );
+  await expect(help).toContainText('Une copy sans division montre ses sections et ses paragraphes au premier niveau');
+  await expect(help).toContainText('PROGRAM-ID, FILE-CONTROL et les autres paragraphes des deux premières divisions');
+  await expect(help).toContainText("les commentaires placés juste au-dessus d'un en-tête appartiennent au nœud qui précède");
+  await expect(help).toContainText('Un clic sur un nom amène son en-tête à 40 px du haut du diff');
+  await expect(help).toContainText('La différence sélectionnée et la mise en évidence des occurrences restent ce qu');
+  await expect(help).toContainText('Le nœud cliqué devient le nœud courant');
+});
+
 test('l’aide dit la limite qu’aucun contrôle ne détecte : un change set oublié', async ({ app, page }) => {
   await app.open();
 
