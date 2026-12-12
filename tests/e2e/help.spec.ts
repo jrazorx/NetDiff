@@ -146,6 +146,23 @@ test('l’aide décrit l’outline : ce qu’elle liste, le côté affiché, la 
   await expect(help).toContainText('Le nœud cliqué devient le nœud mis en évidence');
 });
 
+test('l’aide dit que l’outline suit la navigation, sans changer de côté', async ({ app, page }) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help).toContainText("L'outline suit aussi la navigation, sans changer de côté");
+  await expect(help).toContainText(
+    "N et P, un clic sur le ruban, C et ⇧C, un clic sur le repère d'un chevauchement ou sur la barre de son bandeau mettent en évidence le nœud de la différence ou du chevauchement sélectionné",
+  );
+  await expect(help).toContainText("la ligne juste au-dessus de l'endroit où manquent ses lignes");
+  await expect(help).toContainText("F7 et ⇧F7, celui de l'occurrence atteinte");
+  await expect(help).toContainText('Seuls un clic dans le code et la bascule Base / Après changent de côté');
+  await expect(help).toContainText('Un nouveau diff net, après un toggle ou un collage, efface la mise en évidence');
+  await expect(help).toContainText("de retour sur une source, l'outline met en évidence le nœud de sa différence ou de son chevauchement encore sélectionné");
+  await expect(help).toContainText("Après un saut vers un nom de l'outline, N et P partent de la différence sélectionnée s'il y en a une, sinon de l'écran");
+});
+
 test('l’aide décrit l’arbre de l’outline : réduire et développer un nœud, et le clavier', async ({ app, page }) => {
   await app.open();
 

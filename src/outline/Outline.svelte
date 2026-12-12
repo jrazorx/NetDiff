@@ -8,7 +8,7 @@
   ou quand le côté n'a aucun nœud, il le dit.
 -->
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import type { SideKind } from '../diff-view/diff-view';
   import type { Outline, OutlineMark } from '../engine';
 
@@ -47,10 +47,33 @@
     else if (box.bottom > view.bottom) scroll.scrollTop += box.bottom - view.bottom;
   }
 
-  // Le nœud courant défile dans la colonne pour rester visible.
+  // Le nœud courant défile dans la colonne pour rester visible, une fois le document à jour : ses parents réduits
+  // développés, et aria-current posé sur lui.
   $effect(() => {
-    if (current !== null && outline) reveal(current);
+    if (current === null || !outline) return;
+    const node = current;
+    void tick().then(() => reveal(node));
   });
+
+  /**
+   * Un drapeau que porte un seul nœud à la fois, celui que donne `of`, nœud par nœud : quand il passe d'un nœud à
+   * l'autre (à chaque pression de N, de C ou de F7 pour le nœud courant), seuls ces deux nœuds se redessinent, au
+   * lieu de comparer chacun des milliers de nœuds d'une longue outline. Posé avant le rendu.
+   */
+  function flag(of: () => number | null): Record<number, boolean> {
+    const flags = $state<Record<number, boolean>>({});
+    let flagged: number | null = null;
+    $effect.pre(() => {
+      const next = of();
+      if (flagged !== null) flags[flagged] = false;
+      flagged = next;
+      if (flagged !== null) flags[flagged] = true;
+    });
+    return flags;
+  }
+
+  /** Le nœud courant, nœud par nœud. */
+  const isCurrent = flag(() => current);
 
   /**
    * Ce que le lecteur d'écran dit de chaque nœud : son niveau dans l'arbre, son rang parmi ceux de son parent et
@@ -121,7 +144,7 @@
 
   /**
    * Le seul nœud où mène Tab : celui qui a le focus ; sinon le nœud mis en évidence (ou son parent visible, s'il a
-   * été réduit depuis) ; sinon le premier.
+   * été réduit depuis) ; sinon le premier. Nœud par nœud, comme le nœud courant, qu'il suit.
    */
   const tabStop = $derived.by(() => {
     if (focused !== null && focused < hidden.length) return focused;
@@ -129,6 +152,7 @@
     while (node !== null && hidden[node]) node = outline![node]!.parent;
     return node ?? 0;
   });
+  const isTabStop = flag(() => tabStop);
 
   /** Le nœud d'un élément de l'arbre, s'il en est un. */
   function nodeOf(target: EventTarget | null): number | null {
@@ -238,15 +262,15 @@
       {#each outline as node, index}
         <li
           role="treeitem"
-          tabindex={index === tabStop ? 0 : -1}
+          tabindex={isTabStop[index] ? 0 : -1}
           class={node.kind}
           aria-label={node.label}
           aria-level={shape.level[index]}
           aria-posinset={shape.position[index]}
           aria-setsize={shape.siblings[index]}
           aria-expanded={shape.expandable[index] ? !collapsed.has(index) : undefined}
-          aria-current={index === current ? 'true' : undefined}
-          aria-selected={index === current ? true : undefined}
+          aria-current={isCurrent[index] ? 'true' : undefined}
+          aria-selected={isCurrent[index] ? true : undefined}
           hidden={hidden[index]}
           onclick={(event) => onClick(event, index)}
           onkeydown={(event) => onKey(event, index)}
