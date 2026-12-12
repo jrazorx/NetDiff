@@ -112,9 +112,12 @@
    * saut a mené. L'outline y met en évidence le nœud qui le contient. Le défilement n'y change rien ; un nouveau
    * diff net affiché, ou une autre source, l'efface.
    */
-  let place = $state.raw<SideLines | null>(null);
-  /** Le nombre de lignes désignées jusqu'ici : chacune montre le nœud mis en évidence, même s'il ne change pas. */
-  let designations = $state(0);
+  let designated = $state.raw<SideLines | null>(null);
+  /**
+   * Le compte des lignes désignées jusqu'ici, qui ne sert qu'à relancer l'outline : à chaque désignation, le nœud mis
+   * en évidence développe ses parents et défile en vue, même s'il ne change pas.
+   */
+  let designationCount = $state(0);
   // Le panneau et l'outline repliés en une bande : ouverts à chaque ouverture, l'état replié n'est retenu nulle
   // part (ADR-0002).
   let folded = $state(false);
@@ -148,7 +151,7 @@
   /** L'outline du côté affiché, null tant qu'il n'y a pas de diff net. */
   const outline = $derived(displayedDiff && ofSide(displayedDiff.outlines, side));
   /** Le nœud mis en évidence : le plus profond qui contient l'endroit où est le relecteur, du côté affiché. */
-  const highlighted = $derived(outline && place ? deepestNode(outline, place[side]) : null);
+  const highlighted = $derived(outline && designated ? deepestNode(outline, designated[side]) : null);
   /** Le nom du nœud mis en évidence : la bande de l'outline repliée le garde. */
   const highlightedLabel = $derived(outline && highlighted !== null ? outline[highlighted]!.label : null);
 
@@ -336,13 +339,13 @@
       const kept = untrack(() => selection);
       if (kept.overlap !== null) mounted.selectOverlap(kept.overlap);
       else mounted.select(kept.difference);
-      place = selectedLines(result, kept);
+      designated = selectedLines(result, kept);
       return () => {
         mounted.destroy();
         view = undefined;
         // Un nouveau diff net efface la mise en évidence, et celle de l'outline.
         highlightText = '';
-        place = null;
+        designated = null;
       };
     };
   }
@@ -370,8 +373,8 @@
    */
   function designate(designation: Designation) {
     if (designation.chosenSide) side = designation.chosenSide;
-    place = designation;
-    designations++;
+    designated = designation;
+    designationCount++;
   }
 
   /**
@@ -553,7 +556,7 @@
      les paragraphes d'un côté. Hors de la région du diff net, que ses noms ne doivent pas remplir. -->
 <aside class="outline" id="outline" aria-label="Outline" hidden={outlineFolded}>
   <!-- Repliée, elle n'a pas de nœud courant à montrer : à la réouverture, le nœud mis en évidence y défile en vue. -->
-  <Outline {outline} {side} current={outlineFolded ? null : highlighted} {designations} onJump={jumpTo} onSide={(next) => (side = next)} />
+  <Outline {outline} {side} current={outlineFolded ? null : highlighted} {designationCount} onJump={jumpTo} onSide={(next) => (side = next)} />
 </aside>
 <!-- Repliée comme le panneau, l'outline laisse une bande qui garde le nom du nœud mis en évidence. Replier ou
      rouvrir ne change ni le côté ni la mise en évidence. -->

@@ -20,21 +20,21 @@
     /** Le nœud courant, mis en évidence, par son rang dans l'outline, ou null. */
     current: number | null;
     /**
-     * Le nombre de lignes désignées dans le diff : à chacune, le nœud courant développe ses parents réduits et défile
+     * Le compte des lignes désignées dans le diff : à chacune, le nœud courant développe ses parents réduits et défile
      * en vue, même s'il était déjà le nœud courant.
      */
-    designations: number;
+    designationCount: number;
     /** Un clic sur un nom : le saut vers l'en-tête du nœud de ce rang. */
     onJump: (node: number) => void;
     /** La bascule Base / Après : le côté demandé. */
     onSide: (side: SideKind) => void;
   }
 
-  let { outline, side, current, designations, onJump, onSide }: Props = $props();
+  let { outline, side, current, designationCount, onJump, onSide }: Props = $props();
 
   /** Chaque côté dans les textes, avec son article. */
   const SIDE_TEXTS: Readonly<Record<SideKind, string>> = { base: 'la base reconstituée', after: "l'Après" };
-  const sideName = $derived(SIDE_TEXTS[side]);
+  const sideText = $derived(SIDE_TEXTS[side]);
 
   /** La zone où l'arbre défile, et l'arbre : un élément par nœud, dans l'ordre de l'outline. */
   let scroll = $state<HTMLElement>();
@@ -53,7 +53,7 @@
   // Le nœud courant défile dans la colonne pour rester visible, à chaque ligne désignée, une fois le document à
   // jour : ses parents réduits développés, et aria-current posé sur lui.
   $effect(() => {
-    void designations;
+    void designationCount;
     if (current === null || !outline) return;
     const node = current;
     void tick().then(() => reveal(node));
@@ -102,7 +102,7 @@
   // restent ensuite : à chaque ligne désignée, même dans ce nœud. Avant le rendu : l'effet qui le fait défiler en
   // vue le trouve à sa place.
   $effect.pre(() => {
-    void designations;
+    void designationCount;
     if (current === null || !outline) return;
     const node = current;
     untrack(() => {
@@ -266,7 +266,7 @@
 {#if !outline}
   <p class="empty">L'outline s'affichera avec le diff net.</p>
 {:else if outline.length === 0}
-  <p class="empty">Rien à montrer : {sideName} n'a ni division, ni section, ni paragraphe.</p>
+  <p class="empty">Rien à montrer : {sideText} n'a ni division, ni section, ni paragraphe.</p>
 {:else}
   <!--
     L'arbre, à plat : un nœud par ligne, dans l'ordre du texte, son nom en retrait selon son niveau, ses repères à
@@ -282,7 +282,7 @@
     <ul
       class="tree"
       role="tree"
-      aria-label="Outline de {sideName}"
+      aria-label="Outline de {sideText}"
       bind:this={tree}
       onfocusin={(event) => (focused = nodeOf(event.target))}
       onfocusout={(event) => {
