@@ -18,12 +18,13 @@
 import type { NetDiff } from '../engine';
 import './diff-view.css';
 import { CodeCells } from './code-cells';
-import { displayItems, overlapPlaces, type DisplayItem, type ViewKind } from './display-items';
+import { displayItems, linePlace, overlapPlaces, type DisplayItem, type ViewKind } from './display-items';
 import { element, ROW_HEIGHT, type RenderedDiff } from './document';
 import { Highlighter } from './highlighter';
 import { applyIndentGuides, DEFAULT_INDENT_GUIDES, type IndentGuides } from './indent-guides';
 import type { Place } from './layout';
 import { step, type Screen } from './navigation';
+import type { SideKind } from './occurrences';
 import { Ribbon } from './ribbon';
 import { shortcut, type Target } from './shortcuts';
 import { renderSideBySide } from './side-by-side';
@@ -34,6 +35,7 @@ export type { ViewKind } from './display-items';
 export type { HighlightSummary, Selection, SideNames } from './texts';
 export { LAST_COLUMN, ZONE_A } from './columns';
 export { DEFAULT_INDENT_GUIDES, type IndentGuides } from './indent-guides';
+export type { SideKind } from './occurrences';
 export type { Target } from './shortcuts';
 
 export interface DiffViewOptions {
@@ -73,6 +75,12 @@ export interface DiffView {
   setViewKind(viewKind: ViewKind): void;
   /** Change le réglage des guides d'indentation (null : aucun guide) : ils se redessinent, sans reconstruire le diff. */
   setIndentGuides(guides: IndentGuides | null): void;
+  /**
+   * Amène la ligne `line` du côté `side` à 40 px du haut de la zone visible, ou aussi près que possible en fin de
+   * document, en dépliant la zone repliée qui la cache, et l'encadre brièvement. La sélection et la mise en
+   * évidence des occurrences restent ce qu'elles sont. Le saut vers un nœud de l'outline.
+   */
+  showLine(side: SideKind, line: number): void;
   destroy(): void;
 }
 
@@ -81,6 +89,12 @@ const NOTHING: Selection = { difference: null, overlap: null };
 
 /** La place qu'occupe le losange d'un chevauchement dans le ruban : un carré de 5 px tourné de 45°. */
 const DIAMOND_SIZE = 7;
+
+/** L'écart, en pixels, entre le haut de la zone visible et ce qu'on amène en haut de l'écran. */
+const TOP_MARGIN = 40;
+
+/** Le temps, en millisecondes, que reste encadrée une ligne amenée à l'écran par `showLine`. */
+const FRAME_DURATION = 1500;
 
 const RENDERERS: Record<ViewKind, (netDiff: NetDiff, items: readonly DisplayItem[], names: SideNames) => RenderedDiff> = {
   'side-by-side': renderSideBySide,
@@ -163,7 +177,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
   const reveal = (index: number) => {
     const top = layout.top(index) * ROW_HEIGHT;
     const height = layout.rows(index) * ROW_HEIGHT;
-    scroller.scrollTop = height > track - 80 ? top - 40 : top + height / 2 - track / 2;
+    scroller.scrollTop = height > track - 80 ? top - TOP_MARGIN : top + height / 2 - track / 2;
   };
 
   /** Amène une rangée au milieu de l'écran. */
@@ -273,6 +287,15 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     });
   };
 
+  // La cellule encadrée par le dernier saut, et l'attente qui lui retire son cadre.
+  let framed: Element | null = null;
+  let frameTimer: ReturnType<typeof setTimeout> | undefined;
+  const unframe = () => {
+    clearTimeout(frameTimer);
+    framed?.classList.remove('framed');
+    framed = null;
+  };
+
   /** Avec l'ouverture des bandeaux, le seul endroit où ce qui est affiché change de hauteur, hors du passage d'une vue à l'autre. */
   const setFolded = (index: number, folded: boolean) => {
     const { bar, body } = folds[index]!;
@@ -351,6 +374,7 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
       viewKind = next;
       hover(null);
       hoverWord(null);
+      unframe();
       cells.keepSelection(() => {
         ({ root, differences, folds, banners, overlaps, layout, sides, items, places } = render(netDiff, viewKind, names));
         indexElements();
@@ -367,7 +391,19 @@ export function mountDiffView(container: HTMLElement, netDiff: NetDiff, options:
     setIndentGuides(guides) {
       applyIndentGuides(frame, guides);
     },
+    showLine(side, line) {
+      const place = linePlace(items, side, line);
+      if (!place) return;
+      if (layout.isCollapsed(place.item)) setFolded(foldOfItem.get(place.item)!, false);
+      // Le navigateur borne le défilement en fin de document : la ligne y vient aussi près que possible.
+      scroller.scrollTop = layout.rowOf(place) * ROW_HEIGHT - TOP_MARGIN;
+      unframe();
+      framed = cells.cellOf({ side, line }) ?? null;
+      framed?.classList.add('framed');
+      frameTimer = setTimeout(unframe, FRAME_DURATION);
+    },
     destroy() {
+      unframe();
       document.removeEventListener('keydown', onKeyDown);
       highlighter?.destroy();
       resize.disconnect();
