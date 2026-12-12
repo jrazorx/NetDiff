@@ -194,7 +194,23 @@ export interface OutlineNode {
   readonly end: number;
   /** Son parent, par son rang dans l'outline, ou null au premier niveau. */
   readonly parent: number | null;
+  /** Son repère du diff net, ou null : aucune ligne de sa portée n'est touchée de ce côté. */
+  readonly mark: OutlineMark | null;
+  /** Vrai s'il contient un chevauchement, bandeaux compris : à sa place de ce côté, ou dans un descendant. */
+  readonly overlap: boolean;
 }
+
+/**
+ * Le repère du diff net d'un nœud de l'outline (ADR-0008). Un nœud est reconnu d'un côté à l'autre par son
+ * genre, son libellé en majuscules, le chemin de ses parents et son rang parmi les homonymes du même parent,
+ * comme dans le comparateur d'Eclipse :
+ * - `added` (ajouté) : il n'existe que dans l'Après ;
+ * - `deleted` (supprimé) : il n'existe que dans la base reconstituée ;
+ * - `modified` (modifié) : il existe des deux côtés, et le diff net touche sa portée de ce côté.
+ * Un paragraphe renommé est donc supprimé sous son ancien nom et ajouté sous le nouveau. Chaque parent d'un
+ * nœud marqué est modifié, sauf s'il est lui-même ajouté ou supprimé.
+ */
+export type OutlineMark = 'added' | 'deleted' | 'modified';
 
 /** Une différence ou un chevauchement du diff net, par rang : ce dont `placeOn` donne la place d'un côté. */
 export type NetDiffTarget =
