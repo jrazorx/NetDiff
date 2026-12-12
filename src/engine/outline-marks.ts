@@ -2,9 +2,10 @@
 // et un losange pour un chevauchement. Ils sont posés une fois, dans le Worker, avec l'outline : la page ne
 // fait que les afficher.
 
-import type { NetDiff, Outline, OutlineMark, SideKind } from './index';
+import type { DifferencesAndOverlaps, Outline, OutlineMark, SideKind } from './index';
 import { deepestNode, headersUpTo, type MutableNode } from './outline';
 import { placeOn } from './place';
+import { ofSide, otherSide } from './sides';
 
 /** Les outlines des deux côtés, telles que `outlineOf` les construit. */
 interface Outlines {
@@ -12,35 +13,30 @@ interface Outlines {
   readonly after: MutableNode[];
 }
 
+/** Le repère d'un nœud dont l'identité n'existe que de son côté : ajouté dans l'Après, supprimé dans la base reconstituée. */
+const ONLY_HERE: Readonly<Record<SideKind, OutlineMark>> = { base: 'deleted', after: 'added' };
+
 /**
  * Pose les repères du diff net `net` sur les outlines des deux côtés, et les rend. Un nœud est ajouté ou
  * supprimé quand son identité n'existe pas de l'autre côté ; sinon, il est modifié quand le diff net touche
  * sa portée de ce côté. Le losange se pose sur le nœud le plus profond qui contient la place d'un chevauchement.
  * « Modifié » et le losange remontent ensuite aux parents.
  */
-export function markOutlines(outlines: Outlines, net: Pick<NetDiff, 'differences' | 'overlaps'>): { reconstructedBase: Outline; after: Outline } {
-  const { reconstructedBase: base, after } = outlines;
-  const baseKeys = identities(base);
-  const afterKeys = identities(after);
-  markSide(base, 'base', 'deleted', new Set(afterKeys), baseKeys, net);
-  markSide(after, 'after', 'added', new Set(baseKeys), afterKeys, net);
-  return { reconstructedBase: base, after };
+export function markOutlines(outlines: Outlines, net: DifferencesAndOverlaps): { reconstructedBase: Outline; after: Outline } {
+  const keys = { base: identities(outlines.reconstructedBase), after: identities(outlines.after) };
+  for (const side of ['base', 'after'] as const) markSide(ofSide(outlines, side), side, keys, net);
+  return outlines;
 }
 
 /**
- * Pose les repères de l'outline `outline` du côté `side` : `own` sur les nœuds dont l'identité (`keys`) n'est
- * pas de l'autre côté (`others`), « modifié » sur les autres que le diff net touche ; puis la remontée aux parents.
+ * Pose les repères de l'outline `outline` du côté `side` : ajouté ou supprimé sur les nœuds dont l'identité
+ * (`keys`, celles des nœuds de chaque côté) n'est pas de l'autre côté, « modifié » sur les autres que le diff net
+ * touche ; puis la remontée aux parents.
  */
-function markSide(
-  outline: MutableNode[],
-  side: SideKind,
-  own: OutlineMark,
-  others: ReadonlySet<string>,
-  keys: readonly string[],
-  net: Pick<NetDiff, 'differences' | 'overlaps'>,
-): void {
+function markSide(outline: MutableNode[], side: SideKind, keys: Readonly<Record<SideKind, readonly string[]>>, net: DifferencesAndOverlaps): void {
+  const others = new Set(keys[otherSide(side)]);
   outline.forEach((node, index) => {
-    if (!others.has(keys[index]!)) node.mark = own;
+    if (!others.has(keys[side][index]!)) node.mark = ONLY_HERE[side];
   });
   const touch = (node: number | null) => {
     if (node !== null && outline[node]!.mark === null) outline[node]!.mark = 'modified';

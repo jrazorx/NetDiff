@@ -221,6 +221,9 @@ export interface OutlineNode {
  */
 export type OutlineMark = 'added' | 'deleted' | 'modified';
 
+/** Les différences et les chevauchements du diff net : ce d'où se tirent leurs places d'un côté, et les repères de l'outline. */
+export type DifferencesAndOverlaps = Pick<NetDiff, 'differences' | 'overlaps'>;
+
 /** Une différence ou un chevauchement du diff net, par rang : ce dont `placeOn` donne la place d'un côté. */
 export type NetDiffTarget =
   | { readonly difference: number; readonly overlap?: undefined }
