@@ -1,9 +1,11 @@
 <!--
   L'outline d'un côté du diff net (glossaire, Outline ; ADR-0008) : ses divisions, ses sections et ses
-  paragraphes, dans l'ordre du texte, en arbre tout développé. Une bascule Base / Après, dans son en-tête, demande
-  l'autre côté ; un clic sur un nom demande le saut vers son en-tête ; le nœud courant, celui où l'on est, est
-  marqué. Le composant ne fait que signaler la bascule et le saut : la page change de côté, et amène le diff sur
-  la ligne. Tant qu'il n'y a pas de diff net, ou quand le côté n'a aucun nœud, il le dit.
+  paragraphes, dans l'ordre du texte, en arbre dont les divisions et les sections se réduisent, tout développé à
+  chaque nouvelle outline. Une bascule Base / Après, dans son en-tête, demande l'autre côté ; un clic sur un nom
+  demande le saut vers son en-tête ; le nœud courant, celui où l'on est, est marqué, et ses parents réduits se
+  développent. Au clavier, l'arbre suit le motif des ARIA Authoring Practices. Le composant ne fait que signaler
+  la bascule et le saut : la page change de côté, et amène le diff sur la ligne. Tant qu'il n'y a pas de diff net,
+  ou quand le côté n'a aucun nœud, il le dit.
 -->
 <script lang="ts">
   import { untrack } from 'svelte';
@@ -66,7 +68,8 @@
       level,
       position,
       siblings: nodes.map(({ parent }) => count.get(parent)!),
-      parent: nodes.map((_, index) => count.has(index)),
+      /** Le nœud a des enfants : il se réduit et se développe. */
+      expandable: nodes.map((_, index) => count.has(index)),
     };
   });
 
@@ -154,7 +157,7 @@
   function onKey(event: KeyboardEvent, node: number) {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const parent = outline![node]!.parent;
-    const expandable = shape.parent[node]!;
+    const expandable = shape.expandable[node]!;
     let next: number | null = null;
     switch (event.key) {
       case 'ArrowDown':
@@ -214,6 +217,8 @@
     <button> : dès que quelqu'un lit les `labels` d'un élément qu'un <label> peut viser (le remplissage
     automatique du navigateur le fait), le document garde une liste vivante qu'il parcourt à chaque insertion ;
     avec des milliers de noms, construire le diff deviendrait cent fois plus lent. Son nom est son libellé seul.
+    Le nœud mis en évidence est le nœud courant, et la sélection de l'arbre, comme dans l'outline de RDz qui suit
+    l'éditeur.
   -->
   <div class="scroll" bind:this={scroll}>
     <ul
@@ -235,14 +240,14 @@
           aria-level={shape.level[index]}
           aria-posinset={shape.position[index]}
           aria-setsize={shape.siblings[index]}
-          aria-expanded={shape.parent[index] ? !collapsed.has(index) : undefined}
+          aria-expanded={shape.expandable[index] ? !collapsed.has(index) : undefined}
           aria-current={index === current ? 'true' : undefined}
           aria-selected={index === current ? true : undefined}
           hidden={hidden[index]}
           onclick={(event) => onClick(event, index)}
           onkeydown={(event) => onKey(event, index)}
         >
-          {#if shape.parent[index]}<span class="twisty" aria-hidden="true">{collapsed.has(index) ? '▸' : '▾'}</span>{/if}<span
+          {#if shape.expandable[index]}<span class="twisty" aria-hidden="true">{collapsed.has(index) ? '▸' : '▾'}</span>{/if}<span
             class="name"
             title={node.label}
             >{node.label}</span
@@ -367,6 +372,7 @@
   }
 
   .name {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
