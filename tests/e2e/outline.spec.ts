@@ -136,37 +136,25 @@ test.describe('la colonne', () => {
     await app.openChangeSet(BEFORE, AFTER);
 
     await expect(app.outlineTree).toHaveAccessibleName("Outline de l'Après");
+    // Un arbre au sens du lecteur d'écran : chaque nœud dit son niveau, et s'il a des enfants, qu'il est développé.
     await expect(app.outlineTree).toMatchAriaSnapshot(`
-      - list:
-        - listitem:
-          - button "IDENTIFICATION DIVISION"
-        - listitem:
-          - button "ENVIRONMENT DIVISION"
-          - list:
-            - listitem:
-              - button "CONFIGURATION SECTION"
-        - listitem:
-          - button "DATA DIVISION"
-          - list:
-            - listitem:
-              - button "WORKING-STORAGE SECTION"
-            - listitem:
-              - button "LINKAGE SECTION"
-        - listitem:
-          - button "PROCEDURE DIVISION"
-          - list:
-            - listitem:
-              - button "0000-DEBUT"
-            - listitem:
-              - button "TRAITEMENT SECTION"
-              - list:
-                - listitem:
-                  - button "2000-TRAITER"
-                - listitem:
-                  - button "3000-CONTROLER"
-                - listitem:
-                  - button "9000-ERREUR"
+      - tree:
+        - treeitem "IDENTIFICATION DIVISION" [level=1]
+        - treeitem "ENVIRONMENT DIVISION" [expanded] [level=1]
+        - treeitem "CONFIGURATION SECTION" [level=2]
+        - treeitem "DATA DIVISION" [expanded] [level=1]
+        - treeitem "WORKING-STORAGE SECTION" [level=2]
+        - treeitem "LINKAGE SECTION" [level=2]
+        - treeitem "PROCEDURE DIVISION" [expanded] [level=1]
+        - treeitem "0000-DEBUT" [level=2]
+        - treeitem "TRAITEMENT SECTION" [expanded] [level=2]
+        - treeitem "2000-TRAITER" [level=3]
+        - treeitem "3000-CONTROLER" [level=3]
+        - treeitem "9000-ERREUR" [level=3]
     `);
+    for (const leaf of ['IDENTIFICATION DIVISION', 'WORKING-STORAGE SECTION', '2000-TRAITER']) {
+      await expect(app.outlineNode(leaf), 'un nœud sans enfant ne se développe pas').not.toHaveAttribute('aria-expanded');
+    }
     await expect(app.outline.getByText('PROGRAM-ID')).toHaveCount(0);
   });
 

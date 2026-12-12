@@ -653,12 +653,17 @@ export class NetDiffPage {
 
   /** L'arbre de l'outline, dans sa colonne : ses nœuds, dans l'ordre du texte. */
   get outlineTree(): Locator {
-    return this.outline.getByRole('list', { name: /^Outline / });
+    return this.outline.getByRole('tree', { name: /^Outline / });
   }
 
   /** Le nœud de l'outline qui porte exactement ce nom : un clic dessus amène le diff sur son en-tête. */
   outlineNode(label: string): Locator {
-    return this.outlineTree.getByRole('button', { name: label, exact: true });
+    return this.outlineTree.getByRole('treeitem', { name: label, exact: true });
+  }
+
+  /** Le triangle d'un nœud de l'outline qui a des enfants, ▾ développé ou ▸ réduit : un clic le réduit ou le développe. */
+  outlineTwisty(label: string): Locator {
+    return this.outlineNode(label).getByText(/^[▾▸]$/);
   }
 
   /**
@@ -666,7 +671,7 @@ export class NetDiffPage {
    * images nommées « ajouté », « supprimé », « modifié » ou « chevauchement ».
    */
   outlineMarks(label: string): Locator {
-    return this.outlineNode(label).locator('xpath=following-sibling::*[@role="img"]');
+    return this.outlineNode(label).getByRole('img');
   }
 
   /** Un bouton de la bascule Base / Après, dans l'en-tête de l'outline : enfoncé, c'est le côté affiché. */

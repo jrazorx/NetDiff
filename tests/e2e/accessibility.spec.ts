@@ -389,6 +389,47 @@ for (const { theme, name } of THEMES) {
       expect(failures).toEqual([]);
     });
 
+    test('l’outline : nœuds et triangles, nœud réduit, survolé, mis en évidence, au focus ; la bascule enfoncée et survolée', async ({
+      app,
+      page,
+    }) => {
+      const failures: string[] = [];
+      const audit = async (where: string) => failures.push(...listed(where, await lowContrastTexts(page, { root: 'aside[aria-label="Outline"]' })));
+      const highlighted = app.outlineTree.locator('[aria-current="true"]');
+      await app.open();
+      await app.useTheme(theme);
+
+      await audit('outline en attente');
+      await app.pasteChain(PALETTE_CHAIN);
+      await expect(app.outlineNode('1000-traiter-u')).toBeVisible();
+      await audit('au repos, tout développé');
+      await app.outlineTwisty('DATA DIVISION').click();
+      await page.mouse.move(0, 0);
+      await audit('une division réduite');
+      await app.outlineNode('1000-traiter-u').hover();
+      await audit('nœud survolé');
+      await app.line('move 2 to ws-sep-2').last().click();
+      await expect(highlighted).toHaveCount(1);
+      await page.mouse.move(0, 0);
+      await audit('nœud mis en évidence');
+      await highlighted.hover();
+      await audit('nœud mis en évidence survolé');
+      await page.mouse.move(0, 0);
+      await app.outlineSide('Après').focus();
+      await page.keyboard.press('Tab');
+      await expect(highlighted).toBeFocused();
+      await audit('nœud mis en évidence, au focus');
+      await page.keyboard.press('ArrowUp');
+      await audit('nœud au focus');
+      await app.outlineSide('Base').hover();
+      await audit('bascule survolée');
+      await app.outlineSide('Base').click();
+      await page.mouse.move(0, 0);
+      await audit('outline de la base');
+
+      expect(failures).toEqual([]);
+    });
+
     for (const view of ['côte à côte', 'unifiée'] as const) {
       test(`le diff net en vue ${view} : au repos, survolé, sélectionné ; les repères du ruban à 3:1`, async ({ app, page }) => {
         // Une capture par rangée survolée et par mot survolé : plus long qu'un test ordinaire.

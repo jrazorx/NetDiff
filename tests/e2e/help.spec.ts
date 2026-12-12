@@ -163,6 +163,20 @@ test('l’aide dit que l’outline suit la navigation, sans changer de côté', 
   await expect(help).toContainText("Après un saut vers un nom de l'outline, N et P partent de la différence sélectionnée s'il y en a une, sinon de l'écran");
 });
 
+test('l’aide décrit l’arbre de l’outline : réduire et développer un nœud, et le clavier', async ({ app, page }) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help).toContainText("Le triangle ▾ d'une division ou d'une section la réduit d'un clic, comme dans RDz, et ▸ la développe");
+  await expect(help).toContainText("L'outline est toute développée à chaque nouveau diff net, et ce que tu as réduit n'est retenu nulle part");
+  await expect(help).toContainText("Le nœud mis en évidence développe ses parents réduits, comme « Lier à l'éditeur » dans RDz");
+  await expect(help).toContainText("Tab mène à l'outline, sur le nœud mis en évidence, ou à défaut sur le premier");
+  await expect(help).toContainText("↑ et ↓ passent d'un nœud à l'autre, → développe un nœud ou va à son premier enfant, ← le réduit ou va à son parent");
+  await expect(help).toContainText("Entrée saute au nœud, le focus restant dans l'outline");
+  await expect(help).toContainText('les raccourcis du diff (N, P, C, F7, Échap) y gardent leur effet');
+});
+
 test('l’aide décrit les repères de l’outline, la règle de portée qu’ils suivent et le cas du renommage', async ({ app, page }) => {
   await app.open();
 
