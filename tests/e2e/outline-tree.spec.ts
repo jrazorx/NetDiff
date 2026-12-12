@@ -40,6 +40,23 @@ const AFTER_LINES = BEFORE_LINES.map((line) =>
 const BEFORE = text(BEFORE_LINES);
 const AFTER = text(AFTER_LINES);
 
+/**
+ * Un long programme fictif : une section de 80 paragraphes, puis une dernière section d'un paragraphe, dont les deux
+ * lignes affichées changent dans l'Après.
+ */
+const longProgram = (last: string) =>
+  text([
+    '       PROCEDURE DIVISION.',
+    '       DEBUT SECTION.',
+    ...Array.from({ length: 80 }, (_, i) => [`       P${String(i + 1).padStart(3, '0')}-TRAITER.`, `           DISPLAY 'P${i + 1}'.`]).flat(),
+    '       FIN SECTION.',
+    '       9000-FIN.',
+    `           DISPLAY '${last}'.`,
+    `           DISPLAY '${last} BIS'.`,
+  ]);
+const LONG_BEFORE = longProgram('FIN');
+const LONG_AFTER = longProgram('FIN DU PROGRAMME');
+
 // Assez large pour les deux colonnes du côte à côte, à côté du panneau et de l'outline.
 test.use({ viewport: { width: 1860, height: 720 } });
 
@@ -97,15 +114,7 @@ test.describe('réduire et développer', () => {
   test('un clic dans le code sur une ligne d’une section réduite la développe, avec sa division, et fait défiler son nœud en vue', async ({
     app,
   }) => {
-    const program = (last: string) => [
-      '       PROCEDURE DIVISION.',
-      '       DEBUT SECTION.',
-      ...Array.from({ length: 80 }, (_, i) => [`       P${String(i + 1).padStart(3, '0')}-TRAITER.`, `           DISPLAY 'P${i + 1}'.`]).flat(),
-      '       FIN SECTION.',
-      '       9000-FIN.',
-      `           DISPLAY '${last}'.`,
-    ];
-    await app.openChangeSet(text(program('FIN')), text(program('FIN DU PROGRAMME')));
+    await app.openChangeSet(LONG_BEFORE, LONG_AFTER);
     await app.outlineTwisty('FIN SECTION').click();
     await app.outlineTwisty('PROCEDURE DIVISION').click();
     await expect(app.outlineNode('FIN SECTION')).toBeHidden();
@@ -117,6 +126,55 @@ test.describe('réduire et développer', () => {
     await expect(app.outlineNode('9000-FIN')).toHaveAttribute('aria-current', 'true');
     await expect(app.outlineNode('9000-FIN')).toBeInViewport();
     await expect(app.outlineNode('DEBUT SECTION'), 'la section d’à côté est restée développée').toHaveAttribute('aria-expanded', 'true');
+  });
+
+  test('un clic sur une autre ligne du nœud mis en évidence, après avoir réduit sa section, la redéveloppe et fait défiler le nœud en vue', async ({
+    app,
+  }) => {
+    await app.openChangeSet(LONG_BEFORE, LONG_AFTER);
+    await app.line("DISPLAY 'FIN DU PROGRAMME'.").click();
+    await expect(app.outlineNode('9000-FIN')).toHaveAttribute('aria-current', 'true');
+    await app.outlineTwisty('FIN SECTION').click();
+    await expect(app.outlineNode('9000-FIN')).toBeHidden();
+
+    // Le nœud mis en évidence ne change pas : la désignation suffit à le montrer.
+    await app.line("DISPLAY 'FIN DU PROGRAMME BIS'.").click();
+
+    await expect(app.outlineNode('FIN SECTION')).toHaveAttribute('aria-expanded', 'true');
+    await expect(app.outlineNode('9000-FIN')).toHaveAttribute('aria-current', 'true');
+    await expect(app.outlineNode('9000-FIN'), 'en entier : sa ligne réapparaît au bas de la colonne').toBeInViewport({ ratio: 1 });
+  });
+
+  test('N, puis P, qui mènent à une autre différence du nœud mis en évidence, après avoir réduit sa section, la redéveloppent', async ({
+    app,
+    page,
+  }) => {
+    // 2000-TRAITER porte deux différences, séparées d'une ligne inchangée.
+    const lines = BEFORE_LINES.flatMap((line) =>
+      line.includes('ADD 1 TO WS-CPT') ? [line, '           DISPLAY WS-CPT.', '           SUBTRACT 1 FROM WS-CPT.'] : [line],
+    );
+    const after = lines.map((line) =>
+      line.replace("DISPLAY 'OUVRIR'", "DISPLAY 'OUVERTURE'").replace('ADD 1', 'ADD 2').replace('SUBTRACT 1', 'SUBTRACT 2'),
+    );
+    await app.openChangeSet(text(lines), text(after));
+    const differences = app.count(app.differenceNavigation);
+    await expect(differences).toHaveText('3 différences');
+    await page.keyboard.press('n');
+    await page.keyboard.press('n');
+    await expect(differences).toHaveText('Différence 2 sur 3');
+    await expect(app.outlineNode('2000-TRAITER')).toHaveAttribute('aria-current', 'true');
+
+    for (const key of ['n', 'p']) {
+      await app.outlineTwisty('TRAITEMENT SECTION').click();
+      await expect(app.outlineNode('2000-TRAITER')).toBeHidden();
+
+      await page.keyboard.press(key);
+
+      await expect(differences).toHaveText(key === 'n' ? 'Différence 3 sur 3' : 'Différence 2 sur 3');
+      await expect(app.outlineNode('TRAITEMENT SECTION'), key).toHaveAttribute('aria-expanded', 'true');
+      await expect(app.outlineNode('2000-TRAITER'), key).toHaveAttribute('aria-current', 'true');
+      await expect(app.outlineNode('2000-TRAITER'), key).toBeVisible();
+    }
   });
 });
 

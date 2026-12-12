@@ -114,6 +114,8 @@
    * diff net affiché, ou une autre source, l'efface.
    */
   let place = $state.raw<SideLines | null>(null);
+  /** Le nombre de lignes désignées jusqu'ici : chacune montre le nœud mis en évidence, même s'il ne change pas. */
+  let designations = $state(0);
   // Le panneau et l'outline repliés en une bande : ouverts à chaque ouverture, l'état replié n'est retenu nulle
   // part (ADR-0002).
   let folded = $state(false);
@@ -370,6 +372,7 @@
   function designate(designation: Designation) {
     if (designation.chosenSide) side = designation.chosenSide;
     place = designation;
+    designations++;
   }
 
   /**
@@ -551,7 +554,7 @@
      les paragraphes d'un côté. Hors de la région du diff net, que ses noms ne doivent pas remplir. -->
 <aside class="outline" id="outline" aria-label="Outline" hidden={outlineFolded}>
   <!-- Repliée, elle n'a pas de nœud courant à montrer : à la réouverture, le nœud mis en évidence y défile en vue. -->
-  <Outline {outline} {side} current={outlineFolded ? null : highlighted} onJump={jumpTo} onSide={(next) => (side = next)} />
+  <Outline {outline} {side} current={outlineFolded ? null : highlighted} {designations} onJump={jumpTo} onSide={(next) => (side = next)} />
 </aside>
 <!-- Repliée comme le panneau, l'outline laisse une bande qui garde le nom du nœud mis en évidence. Replier ou
      rouvrir ne change ni le côté ni la mise en évidence. -->
