@@ -24,6 +24,13 @@
   /** Le côté dans les textes, avec son article. */
   const sideName = $derived(side === 'base' ? 'la base reconstituée' : "l'Après");
 
+  /** Entrée ou Espace sur un nom : le saut, comme au clic, sans que l'Espace fasse défiler la colonne. */
+  function onKey(event: KeyboardEvent, node: number) {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    onJump(node);
+  }
+
   /** Les nœuds du premier niveau, puis les enfants de chaque nœud, dans l'ordre du texte. */
   const tree = $derived.by(() => {
     const roots: number[] = [];
@@ -33,17 +40,24 @@
   });
 </script>
 
-<!-- Les nœuds d'un niveau, et sous chacun ses enfants. -->
+<!--
+  Les nœuds d'un niveau, et sous chacun ses enfants. Un nom n'est pas un <button> : dès que quelqu'un lit les
+  `labels` d'un élément qu'un <label> peut viser (le remplissage automatique du navigateur le fait), le
+  document garde une liste vivante qu'il parcourt à chaque insertion ; avec des milliers de noms, construire
+  le diff deviendrait cent fois plus lent.
+-->
 {#snippet nodes(indexes: readonly number[])}
   {#each indexes as index (index)}
     {@const node = outline![index]!}
     <li>
-      <button
-        type="button"
-        class={node.kind}
+      <span
+        role="button"
+        tabindex="0"
+        class="node {node.kind}"
         title={node.label}
         aria-current={index === current ? 'true' : undefined}
-        onclick={() => onJump(index)}>{node.label}</button
+        onclick={() => onJump(index)}
+        onkeydown={(event) => onKey(event, index)}>{node.label}</span
       >
       {#if tree.children[index]!.length > 0}
         <ul>{@render nodes(tree.children[index]!)}</ul>
@@ -96,7 +110,7 @@
   }
 
   /* Un nom par ligne, comme dans la source, abrégé s'il ne tient pas : son infobulle le donne en entier. */
-  button {
+  .node {
     display: block;
     box-sizing: border-box;
     width: 100%;
@@ -113,7 +127,7 @@
     border-radius: 4px;
   }
 
-  button:hover {
+  .node:hover {
     background: var(--panel-2);
     border-color: var(--border);
   }
@@ -123,7 +137,7 @@
   }
 
   /* Le nœud courant : celui où l'on est arrivé. */
-  button[aria-current='true'] {
+  .node[aria-current='true'] {
     color: var(--accent-text);
     background: var(--accent-bg);
     border-color: var(--accent);

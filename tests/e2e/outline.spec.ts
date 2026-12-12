@@ -217,6 +217,25 @@ test.describe('le saut vers un nœud', () => {
     expect(await fromTop(header)).toBeGreaterThan(40);
   });
 
+  test('au clavier, Entrée ou Espace sur un nom fait le même saut, sans faire défiler la colonne', async ({ app }) => {
+    await app.openChangeSet(BEFORE, AFTER);
+    const scroll = app.outline.locator('.scroll');
+
+    await app.outlineNode('2000-TRAITER').focus();
+    await app.page.keyboard.press('Enter');
+
+    await expect(afterLine(app, '2000-TRAITER.')).toBeVisible();
+    await expect(app.outlineNode('2000-TRAITER')).toHaveAttribute('aria-current', 'true');
+
+    await app.outlineNode('9000-ERREUR').focus();
+    const top = await scroll.evaluate((element) => element.scrollTop);
+    await app.page.keyboard.press(' ');
+
+    await expect(afterLine(app, '9000-ERREUR.')).toBeVisible();
+    await expect(app.outlineNode('9000-ERREUR')).toHaveAttribute('aria-current', 'true');
+    expect(await scroll.evaluate((element) => element.scrollTop)).toBe(top);
+  });
+
   test('le saut ne touche ni à la sélection de la différence, ni à la mise en évidence des occurrences ; le nœud cliqué devient le nœud courant', async ({
     app,
   }) => {
