@@ -70,8 +70,9 @@ function highlightStatus(app: NetDiffPage): Locator {
 /** Ouvre le diff net du programme fictif. */
 const open = (app: NetDiffPage) => app.openChangeSet(text(BEFORE_LINES), text(AFTER_LINES));
 
-// Un écran bas : deux occurrences éloignées ne s'y voient jamais ensemble.
-test.use({ viewport: { width: 1400, height: 420 } });
+// Un écran bas : deux occurrences éloignées ne s'y voient jamais ensemble. La colonne du diff garde la même
+// largeur à côté du panneau et de l'outline (260 px, ADR-0008).
+test.use({ viewport: { width: 1660, height: 420 } });
 
 test('F7 et ⇧F7 passent d’une occurrence à l’autre dans l’ordre du document, et la ligne d’état dit « n sur N »', async ({ app, page }) => {
   await open(app);

@@ -13,6 +13,7 @@ import { inputChecks } from './input-checks';
 import { diffPrepared, differencesOf, samePrepared, type LineChanges } from './line-diff';
 import { NO_TOGGLES } from './line-key';
 import { linePairs } from './line-pairs';
+import { outlineOf } from './outline';
 import { OverlapDetector } from './overlaps';
 import { detectName } from './source-name';
 import { ALIVE, BEFORE_1, changeSetOf, isWorkItem, Weave } from './weave';
@@ -48,6 +49,7 @@ export function computeNetDiff(chain: Chain, options: ComparisonOptions = NO_TOG
       { lines: after, tokens: tokens.after },
       options,
     ),
+    outlines: { reconstructedBase: outlineOf(reconstructedBase, tokens.reconstructedBase), after: outlineOf(after, tokens.after) },
     names: changeSets.map(({ before, after }) => ({ before: nameOf(before), after: nameOf(after) })),
   };
 }

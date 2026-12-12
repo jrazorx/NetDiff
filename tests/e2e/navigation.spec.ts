@@ -20,9 +20,9 @@ const test = base.extend<object, { launchOptions: LaunchOptions }>({
   ],
 });
 
-// Un écran large : le côte à côte (environ 1 150 px) tient en entier à côté du panneau ouvert (ADR-0006),
-// et chaque différence défilée à l'écran s'y voit sur toute sa largeur.
-test.use({ viewport: { width: 1600, height: 720 } });
+// Un écran large : le côte à côte (environ 1 150 px) tient en entier entre le panneau ouvert et l'outline
+// (ADR-0006, ADR-0008), et chaque différence défilée à l'écran s'y voit sur toute sa largeur.
+test.use({ viewport: { width: 1860, height: 720 } });
 
 /**
  * PGM0 dont le change set supprime `MOVE SPACES TO WS-LIB` (ligne 9), remplace `MOVE 'E001'` (ligne 15)

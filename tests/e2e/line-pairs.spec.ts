@@ -6,6 +6,10 @@ import { pgmfact1 } from '../cobol/pgmfact1.ts';
 import { expect, test } from './fixtures.ts';
 import { cssColor, near, pixels, rgb } from './pixels.ts';
 
+// La largeur par défaut (1 280 px), plus la colonne de l'outline (260 px, ADR-0008) : la colonne du diff garde
+// la largeur où les lignes de l'Après se lisent.
+test.use({ viewport: { width: 1540, height: 720 } });
+
 /** Une ligne D insérée au-dessus d'un MOVE modifié : 1 ligne ajoutée, puis 1 modifiée. */
 const DEBUG_LINE_ABOVE_MOVE = {
   before: pgmfact1(['     move ws-mt-ht to ws-edit-mt']),

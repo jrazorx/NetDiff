@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick, untrack } from 'svelte';
+  import { untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import ChainWizard from './chain-input/ChainWizard.svelte';
   import {
@@ -18,14 +18,25 @@
   import { hasText, netDiffTexts, type Computation, type SourceInput } from './chain-input/source-input';
   import { sourceNaming, type SourceNaming } from './chain-input/source-naming';
   import SourceList, { type SourceItem } from './chain-input/SourceList.svelte';
-  import { mountDiffView, type DiffView, type Selection, type Target, type ViewKind } from './diff-view/diff-view';
+  import ColumnFold from './ColumnFold.svelte';
+  import {
+    mountDiffView,
+    type Designation,
+    type DiffView,
+    type Selection,
+    type SideKind,
+    type SideLines,
+    type Target,
+    type ViewKind,
+  } from './diff-view/diff-view';
   import { describeHighlight, describeSelection, differenceCount, overlapCount } from './diff-view/texts';
   import { unifiedDiff } from './diff-view/unified-diff';
-  import type { Chain, ComparisonOptions, NetDiff } from './engine';
+  import { deepestNode, type Chain, type ComparisonOptions, type NetDiff } from './engine';
   import { FolderImport } from './folder-import/folder-import.svelte';
   import FolderDrop from './folder-import/FolderDrop.svelte';
   import ImportConfirmation from './folder-import/ImportConfirmation.svelte';
   import Help from './help/Help.svelte';
+  import Outline from './outline/Outline.svelte';
   import { provideIndentGuides } from './settings/guides-context';
   import { readSettings, rememberSettings, type PageSettings } from './settings/page-settings';
   import Settings from './settings/Settings.svelte';
@@ -77,6 +88,9 @@
   let selections = $state.raw<ReadonlyMap<number, Selection>>(new Map());
   let expanded = $state(false);
   let viewKind = $state<ViewKind>('side-by-side');
+  // Le côté que montre l'outline : l'Après à l'ouverture. Gardé d'une source à l'autre et d'une vue à l'autre,
+  // comme la vue, jamais mémorisé (ADR-0002).
+  let side = $state<SideKind>('after');
   // Les toggles de comparaison : désactivés à chaque ouverture, jamais mémorisés (ADR-0002, ADR-0003).
   let ignoreWhitespace = $state(false);
   let ignoreCase = $state(false);
@@ -93,10 +107,16 @@
   const light = $derived(settings.theme === 'light');
   // Le diff d'un écart tiers suit le même réglage des guides.
   provideIndentGuides(() => settings.guides);
-  // Le panneau replié en une bande : déplié à chaque ouverture, l'état replié n'est retenu nulle part.
+  /**
+   * L'endroit où est le relecteur, de chaque côté : la dernière ligne désignée dans le diff, ou l'en-tête où un
+   * saut a mené. L'outline y met en évidence le nœud qui le contient. Le défilement n'y change rien ; un nouveau
+   * diff net affiché, ou une autre source, l'efface.
+   */
+  let place = $state.raw<SideLines | null>(null);
+  // Le panneau et l'outline repliés en une bande : ouverts à chaque ouverture, l'état replié n'est retenu nulle
+  // part (ADR-0002).
   let folded = $state(false);
-  let foldButton = $state<HTMLButtonElement>();
-  let unfoldButton = $state<HTMLButtonElement>();
+  let outlineFolded = $state(false);
 
   // Les couleurs des deux thèmes sont dans app.css, sous :root et :root[data-theme='light'].
   $effect(() => {
@@ -123,6 +143,12 @@
   /** Le diff net affiché, qui n'est pas toujours celui du dernier calcul (`netDiff`). */
   const displayedDiff = $derived(current?.displayed?.netDiff ?? null);
   const selectionText = $derived(displayedDiff ? describeSelection(displayedDiff, selection) : '');
+  /** L'outline du côté affiché, null tant qu'il n'y a pas de diff net. */
+  const outline = $derived(displayedDiff && (side === 'base' ? displayedDiff.outlines.reconstructedBase : displayedDiff.outlines.after));
+  /** Le nœud mis en évidence : le plus profond qui contient l'endroit où est le relecteur, du côté affiché. */
+  const highlighted = $derived(outline && place ? deepestNode(outline, place[side]) : null);
+  /** Le nom du nœud mis en évidence : la bande de l'outline repliée le garde. */
+  const highlightedLabel = $derived(outline && highlighted !== null ? outline[highlighted]!.label : null);
 
   // Le volume total collé, sur toute la session : son alerte se pose sur la zone qui le fait dépasser 100 Mo.
   const volume = $derived(volumeAlert(session.sources));
@@ -300,6 +326,7 @@
         onSelect: (next) => (selections = new Map(untrack(() => selections)).set(id, next)),
         onNotice: showNotice,
         onHighlight: (summary) => (highlightText = summary ? describeHighlight(summary) : ''),
+        onDesignate: designate,
       });
       view = mounted;
       // De retour sur une source, sa différence sélectionnée l'est toujours.
@@ -309,8 +336,9 @@
       return () => {
         mounted.destroy();
         view = undefined;
-        // Un nouveau diff net efface la mise en évidence.
+        // Un nouveau diff net efface la mise en évidence, et celle de l'outline.
         highlightText = '';
+        place = null;
       };
     };
   }
@@ -332,11 +360,21 @@
     view?.setViewKind(next);
   }
 
-  /** Replie ou rouvre le panneau : le focus passe au bouton qui fait l'inverse, à la place de celui qui disparaît. */
-  async function fold(next: boolean) {
-    folded = next;
-    await tick();
-    (next ? unfoldButton : foldButton)?.focus();
+  /** Une ligne désignée dans le diff : un clic dans le code d'un côté montre l'outline de ce côté. */
+  function designate(designation: Designation) {
+    if (designation.chosenSide) side = designation.chosenSide;
+    place = designation;
+  }
+
+  /**
+   * Un clic sur un nom de l'outline : le diff vient sur l'en-tête du nœud, du côté affiché, et le nœud devient
+   * celui qui est mis en évidence. L'endroit n'est connu que de ce côté.
+   */
+  function jumpTo(node: number) {
+    const target = outline?.[node];
+    if (!target) return;
+    place = side === 'base' ? { base: target.line, after: null } : { base: null, after: target.line };
+    view?.showLine(side, target.line);
   }
 
   // Le presse-papiers est le seul endroit où le code quitte la page, et seulement sur ce clic.
@@ -423,28 +461,9 @@
   </section>
 </div>
 
-<!-- Sous le panneau, le bouton qui le replie ; replié, la bande étroite qui le remplace, sur toute la hauteur.
-     Le diff net prend la largeur libérée. Pas de raccourci clavier : Ctrl+B est pris par Firefox. -->
-{#if folded}
-  <div class="band">
-    <p class="name" title={listedName}>{listedName}</p>
-    <button
-      type="button"
-      aria-label="Rouvrir le panneau"
-      aria-expanded="false"
-      aria-controls="panel"
-      title="Rouvrir le panneau"
-      bind:this={unfoldButton}
-      onclick={() => fold(false)}>»</button
-    >
-  </div>
-{:else}
-  <div class="fold">
-    <button type="button" aria-expanded="true" aria-controls="panel" bind:this={foldButton} onclick={() => fold(true)}>
-      <span aria-hidden="true">«</span> Replier le panneau
-    </button>
-  </div>
-{/if}
+<!-- Sous le panneau, le bouton qui le replie ; replié, la bande étroite qui le remplace, sur toute la hauteur,
+     avec le nom de la source affichée. Le diff net prend la largeur libérée. -->
+<ColumnFold edge="left" column="le panneau" controls="panel" name={listedName} bind:folded />
 
 {#each session.sources as input (input.id)}
   <!-- Ses change sets seuls : une nouvelle valeur seulement quand la chaîne change, pas quand le relecteur
@@ -524,18 +543,29 @@
   </section>
 </main>
 
+<!-- L'outline (ADR-0008), à droite du diff, au-dessus du bouton qui la replie : les divisions, les sections et
+     les paragraphes d'un côté. Hors de la région du diff net, que ses noms ne doivent pas remplir. -->
+<aside class="outline" id="outline" aria-label="Outline" hidden={outlineFolded}>
+  <!-- Repliée, elle n'a pas de nœud courant à montrer : à la réouverture, le nœud mis en évidence y défile en vue. -->
+  <Outline {outline} {side} current={outlineFolded ? null : highlighted} onJump={jumpTo} onSide={(next) => (side = next)} />
+</aside>
+<!-- Repliée comme le panneau, l'outline laisse une bande qui garde le nom du nœud mis en évidence. Replier ou
+     rouvrir ne change ni le côté ni la mise en évidence. -->
+<ColumnFold edge="right" column="l'outline" controls="outline" name={highlightedLabel} bind:folded={outlineFolded} />
+
 <!-- La confirmation d'un import, hors du panneau : elle s'affiche même quand il est replié. -->
 {#if folderImport.confirmation}
   <ImportConfirmation sources={folderImport.confirmation.sources} onAnswer={folderImport.confirmation.answer} />
 {/if}
 
 <style>
-  /* Deux colonnes (ADR-0006) : le panneau, de largeur fixe, et le diff, qui prend le reste. Chacune défile
-     dans son propre cadre : la page, elle, ne défile pas. La colonne du panneau a la largeur de ce qu'elle
-     montre : le panneau et, sous lui, le bouton qui le replie ; ou, replié, la bande étroite. */
+  /* Trois colonnes (ADR-0006, ADR-0008) : le panneau, de largeur fixe, le diff, qui prend le reste, et
+     l'outline, de largeur fixe. Chacune défile dans son propre cadre : la page, elle, ne défile pas. Les colonnes
+     du panneau et de l'outline ont la largeur de ce qu'elles montrent : la colonne et, sous elle, le bouton qui
+     la replie ; ou, repliée, la bande étroite (ColumnFold). */
   :global(#app) {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-rows: minmax(0, 1fr) auto;
     height: 100vh;
     min-height: 400px;
@@ -554,70 +584,6 @@
 
   .panel[hidden] {
     display: none;
-  }
-
-  /* Le bas du panneau : le bouton qui le replie, toujours en vue, quel que soit le défilement du panneau. */
-  .fold {
-    grid-area: 2 / 1;
-    padding: 6px 12px;
-    border-top: 1px solid var(--border);
-    border-right: 1px solid var(--border);
-  }
-
-  .fold button {
-    padding: 2px 8px;
-    font: inherit;
-    font-size: 12.5px;
-    color: var(--muted);
-    cursor: pointer;
-    background: none;
-    border: 1px solid transparent;
-    border-radius: 6px;
-  }
-
-  .fold button:hover {
-    color: var(--text);
-    background: var(--panel-2);
-    border-color: var(--border);
-  }
-
-  /* Le panneau replié : une bande étroite, sur toute la hauteur. En haut, le nom de la source affichée, à
-     lire de haut en bas ; en bas, à la place du bouton qui a replié le panneau, celui qui le rouvre. */
-  .band {
-    display: flex;
-    grid-area: 1 / 1 / 3;
-    flex-direction: column;
-    gap: 8px;
-    align-items: center;
-    justify-content: space-between;
-    box-sizing: border-box;
-    width: 34px;
-    min-height: 0;
-    padding: 12px 0 7px;
-    border-right: 1px solid var(--border);
-  }
-
-  .band .name {
-    min-height: 0;
-    margin: 0;
-    overflow: hidden;
-    font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    writing-mode: vertical-rl;
-  }
-
-  .band button {
-    flex: none;
-    width: 26px;
-    height: 24px;
-    padding: 0;
-    font: 15px/1 var(--sans);
-    color: var(--text);
-    cursor: pointer;
-    background: var(--panel-2);
-    border: 1px solid var(--border);
-    border-radius: 6px;
   }
 
   /* Le titre et la version hors-ligne à gauche, l'aide, le thème et les réglages (⚙) à droite. */
@@ -673,6 +639,22 @@
     min-height: 0;
     padding: 8px 1rem 0.75rem;
     overflow: hidden;
+  }
+
+  /* La colonne de l'outline : environ 260 px, assez pour un nom de 30 caractères au troisième niveau. Sous
+     elle, le bouton qui la replie. */
+  .outline {
+    display: flex;
+    grid-area: 1 / 3;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: 260px;
+    min-height: 0;
+    border-left: 1px solid var(--border);
+  }
+
+  .outline[hidden] {
+    display: none;
   }
 
   .diff {

@@ -9,6 +9,6 @@ La gestion des sources occupe un panneau à gauche du diff. Il contient la liste
 
 ## Consequences
 
-Un côte à côte de 2 × 66 colonnes demande environ 1 150 px. Pour les écrans étroits, le panneau d'environ 280 px se replie d'un clic en une bande qui garde le nom de la source.
+Un côte à côte de 2 × 66 colonnes demande environ 1 150 px. Pour les écrans étroits, le panneau d'environ 280 px se replie d'un clic en une bande qui garde le nom de la source. Depuis l'ADR-0008, l'outline occupe aussi une colonne d'environ 260 px, à droite du diff, repliable de la même façon.
 
 Le diff se reconstruit dès qu'un change set devient complet ou qu'un texte est remplacé, et non plus seulement à l'étape « Diff net ». Un Avant collé seul ne change pas le diff net, donc il ne déclenche pas de reconstruction.

@@ -75,7 +75,7 @@ export class CodeCells {
     change();
     const back = (point: CellPoint | null, node: Node, offset: number): [Node, number] | null => {
       if (!point) return node.isConnected ? [node, offset] : null;
-      const cell = point.line ? this.#cellOf(point.line) : point.cell.isConnected ? point.cell : undefined;
+      const cell = point.line ? this.cellOf(point.line) : point.cell.isConnected ? point.cell : undefined;
       return cell ? domPoint(cell, point.offset) : null;
     };
     const start = back(anchor, anchorNode!, anchorOffset);
@@ -84,7 +84,7 @@ export class CodeCells {
   }
 
   /** La cellule qui montre une ligne : en vue unifiée, une ligne inchangée de la base est montrée par celle de l'Après. */
-  #cellOf({ side, line }: CellLine): Element | undefined {
+  cellOf({ side, line }: CellLine): Element | undefined {
     const { sides, items } = this.#document();
     const cell = sides[side].cells[line];
     if (cell || side === 'after') return cell;

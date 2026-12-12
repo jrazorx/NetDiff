@@ -192,6 +192,58 @@ export function overlapPlaces(netDiff: NetDiff, items: readonly DisplayItem[]): 
   });
 }
 
+/**
+ * La place de la ligne `line` du côté `side` dans les éléments affichés : dans sa zone inchangée, ou à sa rangée
+ * dans sa différence. Null pour une ligne que ce côté n'a pas.
+ */
+export function linePlace(items: readonly DisplayItem[], side: 'base' | 'after', line: number): Place | null {
+  for (const [index, item] of items.entries()) {
+    if (item.kind === 'unchanged') {
+      if (item[side] <= line && line < item[side] + item.length) return { item: index, offset: line - item[side] };
+    } else if (item.kind === 'difference') {
+      const { start, end } = item.difference[side];
+      if (start <= line && line < end) return { item: index, offset: Math.max(0, item.rows.findIndex((row) => row[side] === line)) };
+    }
+  }
+  return null;
+}
+
+/**
+ * Un endroit du diff, de chaque côté : la ligne de ce côté qui y est, ou, quand ce côté n'y a pas de ligne, la
+ * ligne juste au-dessus de l'endroit où manquent les siennes ; null en tête de source.
+ */
+export interface SideLines {
+  readonly base: number | null;
+  readonly after: number | null;
+}
+
+/**
+ * L'endroit de la ligne `line` du côté `side`, de chaque côté : la ligne elle-même ; de l'autre côté, sa ligne
+ * correspondante, pour une ligne inchangée ; pour une ligne d'une différence, la ligne de sa rangée, ou la plus
+ * proche au-dessus d'elle dans la différence, ou la ligne juste au-dessus de la différence. Null pour une ligne
+ * que ce côté n'a pas.
+ */
+export function sideLines(items: readonly DisplayItem[], side: 'base' | 'after', line: number): SideLines | null {
+  const other = side === 'base' ? 'after' : 'base';
+  const lines = (counterpart: number | null): SideLines =>
+    side === 'base' ? { base: line, after: counterpart } : { base: counterpart, after: line };
+  for (const item of items) {
+    if (item.kind === 'unchanged') {
+      if (item[side] <= line && line < item[side] + item.length) return lines(item[other] + line - item[side]);
+    } else if (item.kind === 'difference') {
+      const { start, end } = item.difference[side];
+      if (line < start || end <= line) continue;
+      let counterpart = item.difference[other].start - 1;
+      for (const row of item.rows) {
+        counterpart = row[other] ?? counterpart;
+        if (row[side] === line) break;
+      }
+      return lines(counterpart >= 0 ? counterpart : null);
+    }
+  }
+  return null;
+}
+
 /** Le rang du premier élément de `sorted` qui vérifie `test`, faux pour tous ceux qui le précèdent ; `sorted.length` s'il n'y en a pas. */
 function firstIndex<T>(sorted: readonly T[], test: (value: T) => boolean): number {
   let low = 0;

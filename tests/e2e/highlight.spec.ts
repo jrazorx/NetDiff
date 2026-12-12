@@ -72,7 +72,8 @@ function occurrenceMarkers(app: NetDiffPage): Locator {
 /** Ouvre le diff net du programme fictif. */
 const open = (app: NetDiffPage) => app.openChangeSet(BEFORE, AFTER);
 
-test.use({ viewport: { width: 1400, height: 1300 } });
+// La colonne du diff garde la même largeur à côté du panneau et de l'outline (260 px, ADR-0008).
+test.use({ viewport: { width: 1660, height: 1300 } });
 
 test.describe('règles de mot', () => {
   test('un clic sur un nom de donnée allume ce nom entier, sans la casse, variable hôte comprise, des deux côtés et en vue unifiée', async ({
@@ -175,7 +176,7 @@ test.describe('règles de mot', () => {
 });
 
 test.describe('ruban et ligne d’état', () => {
-  test.use({ viewport: { width: 1400, height: 420 } });
+  test.use({ viewport: { width: 1660, height: 420 } });
 
   test('un repère gris par occurrence ; celui d’une occurrence repliée déplie sa zone et l’amène à l’écran', async ({ app }) => {
     await open(app);
