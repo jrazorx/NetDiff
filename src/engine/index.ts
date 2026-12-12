@@ -116,6 +116,11 @@ export interface NetDiff {
    */
   readonly pairs: readonly (readonly LinePair[])[];
   /**
+   * L'outline de chaque côté (glossaire, Outline ; ADR-0008) : ses divisions, ses sections et ses paragraphes,
+   * dans l'ordre du texte, lus dans les jetons de ce côté.
+   */
+  readonly outlines: { readonly reconstructedBase: Outline; readonly after: Outline };
+  /**
    * Le nom détecté de chaque texte collé, par change set, dans l'ordre de la chaîne entière (partie
    * incomplète comprise). C'est sur eux que la page tire le nom de la source et l'avertissement d'un texte
    * qui porte un autre nom.
@@ -156,6 +161,39 @@ export interface ChangedWords {
   readonly start: number;
   readonly end: number;
   readonly group: number;
+}
+
+/**
+ * L'outline d'un côté du diff net : ses nœuds dans l'ordre du texte, chacun après son parent. Une liste plate
+ * d'objets simples, qui passe du Worker à la page par clonage structuré : ce qu'on en lit passe par des fonctions.
+ */
+export type Outline = readonly OutlineNode[];
+
+/**
+ * Le genre d'un nœud de l'outline : une division ; les DECLARATIVES, nœud de la PROCEDURE DIVISION qui contient
+ * leurs sections ; une section, de n'importe quelle division ; un paragraphe de la PROCEDURE DIVISION, ou d'une
+ * copy sans division.
+ */
+export type OutlineNodeKind = 'division' | 'declaratives' | 'section' | 'paragraph';
+
+/**
+ * Un nœud de l'outline. Il s'étend de son en-tête jusqu'à l'en-tête suivant de même niveau ou de niveau
+ * supérieur, ou jusqu'à la fin de la source : les commentaires placés au-dessus de cet en-tête lui appartiennent
+ * (glossaire, Paragraphe). Les DECLARATIVES, elles, finissent avec leur ligne `END DECLARATIVES`.
+ */
+export interface OutlineNode {
+  readonly kind: OutlineNodeKind;
+  /**
+   * Le libellé, écrit comme dans la source (casse et blancs compris), jusqu'au mot `DIVISION` ou `SECTION`, sans
+   * le point : `PROCEDURE DIVISION` même suivi de `USING`, `WORKING-STORAGE SECTION`, `2000-TRAITER`.
+   */
+  readonly label: string;
+  /** La ligne de son en-tête, en indice à partir de 0. */
+  readonly line: number;
+  /** La fin de sa portée, exclue : la ligne de l'en-tête qui le ferme, ou le nombre de lignes du côté. */
+  readonly end: number;
+  /** Son parent, par son rang dans l'outline, ou null au premier niveau. */
+  readonly parent: number | null;
 }
 
 /** Une chaîne incomplète : un change set auquel il manque un texte, le plus souvent son Après. */

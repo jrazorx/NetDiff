@@ -61,6 +61,8 @@
       overlaps: [],
       // Les noms détectés servent à la saisie, pas au diff d'un écart tiers.
       names: [],
+      // Le diff d'un écart tiers n'a pas d'outline.
+      outlines: { reconstructedBase: [], after: [] },
     },
   );
 
