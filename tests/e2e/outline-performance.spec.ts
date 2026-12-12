@@ -12,6 +12,11 @@ import { expect, scrollerOf, test } from './fixtures.ts';
 /** Un défilement rapide : un écran par frame, pendant 240 frames. */
 const FRAMES = 240;
 
+// La trace d'un échec garde les actions, la console et les captures d'écran, mais pas les instantanés du DOM : sur
+// ces 230 000 éléments, Playwright en prenait avant et après chaque action, sept fois la durée des tests (2,3 min
+// au lieu de 20 s par navigateur), et son traceur gardait lui-même de la mémoire et du travail dans la page mesurée.
+test.use({ trace: { mode: 'retain-on-failure', snapshots: false } });
+
 /**
  * Un programme fictif de 50 000 lignes, ses quatre divisions, 300 sections et plus de 6 000 paragraphes, et la
  * chaîne de deux change sets d'un Work Item qui le retouche tous les 3 paragraphes, sauf entre les lignes 10 000
@@ -113,8 +118,8 @@ test('l’outline d’une source de 50 000 lignes s’affiche avec le diff net, 
   expect(base.tree).toEqual({ name: 'Outline de la base reconstituée', nodes: CHAIN.nodes.reconstructedBase });
   expect(after.tree).toEqual({ name: "Outline de l'Après", nodes: CHAIN.nodes.after });
   expect(unified.tree).toEqual(after.tree);
-  // Mesuré seul (Edge et Chrome) : l'affichage en 1,2 à 1,4 s, comme celui du diff seul (performance.spec.ts,
-  // même budget) ; l'autre côté en 60 à 70 ms, ses 6 500 nœuds repris en place ; la vue unifiée en 0,75 à 1 s.
+  // Mesuré seul (Edge et Chrome) : l'affichage en 1,2 à 1,3 s, comme celui du diff seul (performance.spec.ts,
+  // même budget) ; l'autre côté en 50 ms, ses 6 500 nœuds repris en place ; la vue unifiée en 0,4 s.
   expect(display.ms).toBeLessThan(3_000);
   expect(base.ms).toBeLessThan(200);
   expect(after.ms).toBeLessThan(200);
@@ -129,7 +134,8 @@ test('sur 50 000 lignes, un clic dans le code met en évidence son paragraphe da
   const [changeSet] = CHAIN.changeSets;
   await app.open();
   await app.pasteChangeSet(changeSet!.before, changeSet!.after);
-  await expect(app.outlineNode('PROCEDURE DIVISION')).toBeAttached({ timeout: 30_000 });
+  const division = `${OUTLINE} [role=treeitem][aria-label="PROCEDURE DIVISION"]`;
+  await page.waitForFunction((division) => document.querySelector(division), division, { timeout: 30_000 });
   // Un paragraphe modifié vers la fin de la source, loin du haut de l'outline : sa ligne modifiée, de chaque côté.
   const id = String(CHAIN.modified.at(-10)).padStart(5, '0');
 
@@ -143,7 +149,7 @@ test('sur 50 000 lignes, un clic dans le code met en évidence son paragraphe da
   // Un clic dans le code d'un côté montre l'outline de ce côté, et y met en évidence le paragraphe, en vue.
   expect(after.outline).toEqual({ tree: "Outline de l'Après", current: `P${id}-TRAITER`, inView: true });
   expect(base.outline).toEqual({ tree: 'Outline de la base reconstituée', current: `P${id}-TRAITER`, inView: true });
-  // Mesuré seul (Edge et Chrome) : 85 à 120 ms, en passant à l'autre côté compris.
+  // Mesuré seul (Edge et Chrome) : 70 à 110 ms, en passant à l'autre côté compris.
   expect(after.ms).toBeLessThan(300);
   expect(base.ms).toBeLessThan(300);
 });
@@ -194,7 +200,7 @@ test('un clic sur un paragraphe au milieu d’une zone repliée de 30 000 lignes
   // L'en-tête était replié ; le saut déplie sa zone et l'amène à 40 px du haut, à une rangée près.
   expect(jump).toMatchObject({ folded: true, visible: true, current: 'true' });
   expect(Math.abs(jump.fromTop - 40)).toBeLessThanOrEqual(20);
-  // Mesuré seul (Edge et Chrome) : 125 à 140 ms, la zone dépliée comprise.
+  // Mesuré seul (Edge et Chrome) : 90 à 100 ms, la zone dépliée comprise.
   expect(jump.ms).toBeLessThan(400);
 });
 
@@ -223,8 +229,8 @@ test('les milliers de nœuds de l’outline d’une source de 50 000 lignes pès
   console.log(`Mémoire de l'outline (${test.info().project.name}) : ${JSON.stringify(measures)}`);
   test.info().annotations.push({ type: 'performance', description: JSON.stringify(measures) });
 
-  // Mesuré : 10 Mo (Edge et Chrome), l'outline des deux côtés comprise. Un état réactif par nœud (un {#each} de
-  // Svelte) en gardait 40, que le ramasse-miettes parcourait en construisant la vue unifiée.
+  // Mesuré : 1 à 2,6 Mo (Edge et Chrome), l'outline des deux côtés comprise. Un état réactif par nœud (un {#each}
+  // de Svelte) en gardait 31 à 33, que le ramasse-miettes parcourait en construisant la vue unifiée.
   expect(measures.megabytes).toBeLessThan(20);
 });
 
@@ -244,8 +250,8 @@ test('l’outline ouverte ne ralentit pas le défilement d’une source de 45 00
   console.log(`Défilement et outline (${test.info().project.name}) : ${JSON.stringify(measures)}`);
   test.info().annotations.push({ type: 'performance', description: JSON.stringify(measures) });
 
-  // Mesuré seul (Edge et Chrome) : 10 à 11 ms par frame dans les deux cas. Une outline que chaque frame du diff
-  // redessine en ajoutait 6 (+ 55 %).
+  // Mesuré seul (Edge et Chrome) : 7,5 à 8 ms par frame dans les deux cas. Une outline que chaque frame du diff
+  // redessine en ajoutait plus de la moitié (+ 55 %).
   expect(open.median).toBeLessThan(folded.median * 1.25);
 });
 
