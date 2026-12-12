@@ -1,14 +1,15 @@
 <!--
   L'outline d'un côté du diff net (glossaire, Outline ; ADR-0008) : ses divisions, ses sections et ses
-  paragraphes, dans l'ordre du texte, en arbre tout développé. Une bascule Base / Après, dans son en-tête, demande
-  l'autre côté ; un clic sur un nom demande le saut vers son en-tête ; le nœud courant, celui où l'on est, est
-  marqué. Le composant ne fait que signaler la bascule et le saut : la page change de côté, et amène le diff sur
-  la ligne. Tant qu'il n'y a pas de diff net, ou quand le côté n'a aucun nœud, il le dit.
+  paragraphes, dans l'ordre du texte, en arbre tout développé, chacun avec ses repères du diff net. Une bascule
+  Base / Après, dans son en-tête, demande l'autre côté ; un clic sur un nom demande le saut vers son en-tête ; le
+  nœud courant, celui où l'on est, est marqué. Le composant ne fait que signaler la bascule et le saut : la page
+  change de côté, et amène le diff sur la ligne. Tant qu'il n'y a pas de diff net, ou quand le côté n'a aucun nœud,
+  il le dit.
 -->
 <script lang="ts">
   import { tick } from 'svelte';
   import type { SideKind } from '../diff-view/diff-view';
-  import type { Outline } from '../engine';
+  import type { Outline, OutlineMark } from '../engine';
 
   interface Props {
     /** L'outline du côté affiché, null tant qu'il n'y a pas de diff net. */
@@ -24,6 +25,9 @@
   }
 
   let { outline, side, current, onJump, onSide }: Props = $props();
+
+  /** Le nom de chaque repère : son infobulle, et son texte pour un lecteur d'écran. */
+  const MARK_NAMES: Readonly<Record<OutlineMark, string>> = { added: 'ajouté', deleted: 'supprimé', modified: 'modifié' };
 
   /** Le côté dans les textes, avec son article. */
   const sideName = $derived(side === 'base' ? 'la base reconstituée' : "l'Après");
@@ -74,10 +78,11 @@
 </script>
 
 <!--
-  Les nœuds d'un niveau, et sous chacun ses enfants. Un nom n'est pas un <button> : dès que quelqu'un lit les
-  `labels` d'un élément qu'un <label> peut viser (le remplissage automatique du navigateur le fait), le
-  document garde une liste vivante qu'il parcourt à chaque insertion ; avec des milliers de noms, construire
-  le diff deviendrait cent fois plus lent.
+  Les nœuds d'un niveau : le nom de chacun, ses repères à sa droite, et ses enfants dessous. Un repère est une
+  image nommée, hors du nom, qui garde son seul libellé pour nom accessible. Un nom n'est pas un <button> : dès
+  que quelqu'un lit les `labels` d'un élément qu'un <label> peut viser (le remplissage automatique du navigateur
+  le fait), le document garde une liste vivante qu'il parcourt à chaque insertion ; avec des milliers de noms,
+  construire le diff deviendrait cent fois plus lent.
 -->
 {#snippet nodes(indexes: readonly number[])}
   {#each indexes as index (index)}
@@ -92,6 +97,12 @@
         onclick={() => onJump(index)}
         onkeydown={(event) => onKey(event, index)}>{node.label}</span
       >
+      {#if node.mark}
+        <span class="mark {node.mark}" role="img" aria-label={MARK_NAMES[node.mark]} title={MARK_NAMES[node.mark]}></span>
+      {/if}
+      {#if node.overlap}
+        <span class="mark overlap" role="img" aria-label="chevauchement" title="chevauchement"></span>
+      {/if}
       {#if tree.children[index]!.length > 0}
         <ul>{@render nodes(tree.children[index]!)}</ul>
       {/if}
@@ -189,6 +200,48 @@
 
   .tree {
     padding: 0;
+  }
+
+  /* Un nom et ses repères sur une rangée, les repères alignés en colonnes à droite ; les enfants dessous. */
+  li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 10px 12px;
+    align-items: center;
+  }
+
+  li > ul {
+    grid-column: 1 / -1;
+  }
+
+  /* Le repère d'un nœud : une barre de la couleur de son type, comme les repères des différences du ruban. */
+  .mark {
+    grid-column: 2;
+    justify-self: center;
+    width: 4px;
+    height: 12px;
+    background: var(--kind);
+    border-radius: 1px;
+  }
+
+  .mark.added {
+    --kind: var(--addition);
+  }
+
+  .mark.deleted {
+    --kind: var(--deletion);
+  }
+
+  .mark.modified {
+    --kind: var(--modification);
+  }
+
+  /* Le losange d'un chevauchement, comme dans le ruban, dans la dernière colonne. */
+  .mark.overlap {
+    --kind: var(--overlap);
+    grid-column: 3;
+    width: 6px;
+    height: 6px;
+    transform: rotate(45deg);
   }
 
   /* Un nom par ligne, comme dans la source, abrégé s'il ne tient pas : son infobulle le donne en entier. */
