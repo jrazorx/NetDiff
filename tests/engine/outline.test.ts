@@ -3,7 +3,7 @@
 // que la page en fait : le nœud le plus profond qui contient une ligne, et la place d'une différence ou d'un
 // chevauchement d'un côté.
 // COBOL synthétique uniquement (ADR-0002) : colonnes 1-6 à blanc, indicateur en colonne 7, zone A en
-// colonne 8, zone B en colonne 12.
+// colonne 8, instructions en colonne B (la colonne 12).
 
 import { describe, expect, test } from 'vitest';
 import { computeNetDiff, deepestNode, placeOn, type NetDiff, type NetDiffTarget, type Outline } from '../../src/engine/index.ts';

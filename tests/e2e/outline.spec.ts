@@ -11,7 +11,7 @@ import { clickWord } from './click-word.ts';
 import { expect, test, type NetDiffPage } from './fixtures.ts';
 import { lit } from './lit-occurrences.ts';
 
-/** `count` instructions toutes différentes, en zone B : de quoi remplir un paragraphe. */
+/** `count` instructions toutes différentes, en colonne B : de quoi remplir un paragraphe. */
 function statements(paragraph: string, count: number): string[] {
   return Array.from({ length: count }, (_, i) => `           DISPLAY '${paragraph} ${i + 1}'`);
 }

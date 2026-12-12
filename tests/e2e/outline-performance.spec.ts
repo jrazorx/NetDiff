@@ -197,7 +197,7 @@ test('les milliers de nœuds de l’outline d’une source de 50 000 lignes pès
 }) => {
   test.setTimeout(120_000);
   const [changeSet] = CHAIN.changeSets;
-  // Les mêmes textes, chaque ligne de la zone A décalée en zone B : le même diff net, les mêmes mots, mais aucun
+  // Les mêmes textes, chaque ligne de la zone A décalée en colonne B : le même diff net, les mêmes mots, mais aucun
   // en-tête, donc aucun nœud d'outline.
   const unheaded = (text: string) => text.replace(/^ {7}(?=\S)/gm, ' '.repeat(11));
   await app.open();

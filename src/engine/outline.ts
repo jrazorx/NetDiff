@@ -11,7 +11,7 @@ const RANK: Readonly<Record<OutlineNodeKind, number>> = { division: 0, declarati
 /** Les mots qui précèdent `DIVISION` dans un en-tête de division. */
 const DIVISION_WORDS: ReadonlySet<string> = new Set(['IDENTIFICATION', 'ID', 'ENVIRONMENT', 'DATA', 'PROCEDURE']);
 
-/** Largeur de la zone A, colonnes 8 à 11 : un en-tête y commence. */
+/** Largeur de la zone A, colonnes 8 à 11 : un en-tête y commence, avant la colonne B. */
 const AREA_A_WIDTH = 4;
 
 /** Un en-tête lu sur une ligne, ou la ligne `END DECLARATIVES`, qui ferme les DECLARATIVES. */
@@ -142,9 +142,9 @@ class LineWords {
     this.#take();
     const indicator = this.#kind();
     if (indicator !== 'indicator' && indicator !== 'debug-indicator') return null;
-    const areaB = this.#take() + AREA_A_WIDTH;
+    const columnB = this.#take() + AREA_A_WIDTH;
     while (this.#kind() === 'whitespace') this.#take();
-    return this.#start < areaB ? this.next() : null;
+    return this.#start < columnB ? this.next() : null;
   }
 
   /** Le mot suivant, après les blancs. */

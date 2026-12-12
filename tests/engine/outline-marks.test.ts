@@ -5,7 +5,7 @@
 // repère se pose sur le nœud le plus profond qui contient chaque ligne touchée, puis « modifié » remonte aux
 // parents ; un losange marque le nœud qui contient un chevauchement, et ses parents.
 // COBOL synthétique uniquement (ADR-0002) : colonnes 1-6 à blanc, indicateur en colonne 7, zone A en
-// colonne 8, zone B en colonne 12.
+// colonne 8, instructions en colonne B (la colonne 12).
 
 import { describe, expect, test } from 'vitest';
 import { computeNetDiff, type ComparisonOptions, type Outline, type OutlineMark } from '../../src/engine/index.ts';
