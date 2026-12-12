@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick, untrack } from 'svelte';
+  import { untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import ChainWizard from './chain-input/ChainWizard.svelte';
   import {
@@ -18,6 +18,7 @@
   import { hasText, netDiffTexts, type Computation, type SourceInput } from './chain-input/source-input';
   import { sourceNaming, type SourceNaming } from './chain-input/source-naming';
   import SourceList, { type SourceItem } from './chain-input/SourceList.svelte';
+  import ColumnFold from './ColumnFold.svelte';
   import {
     mountDiffView,
     type Designation,
@@ -114,8 +115,6 @@
   let place = $state.raw<SideLines | null>(null);
   // Le panneau replié en une bande : déplié à chaque ouverture, l'état replié n'est retenu nulle part.
   let folded = $state(false);
-  let foldButton = $state<HTMLButtonElement>();
-  let unfoldButton = $state<HTMLButtonElement>();
 
   // Les couleurs des deux thèmes sont dans app.css, sous :root et :root[data-theme='light'].
   $effect(() => {
@@ -374,13 +373,6 @@
     view?.showLine(side, target.line);
   }
 
-  /** Replie ou rouvre le panneau : le focus passe au bouton qui fait l'inverse, à la place de celui qui disparaît. */
-  async function fold(next: boolean) {
-    folded = next;
-    await tick();
-    (next ? unfoldButton : foldButton)?.focus();
-  }
-
   // Le presse-papiers est le seul endroit où le code quitte la page, et seulement sur ce clic.
   async function copyUnified() {
     if (!displayedDiff) return;
@@ -465,28 +457,9 @@
   </section>
 </div>
 
-<!-- Sous le panneau, le bouton qui le replie ; replié, la bande étroite qui le remplace, sur toute la hauteur.
-     Le diff net prend la largeur libérée. Pas de raccourci clavier : Ctrl+B est pris par Firefox. -->
-{#if folded}
-  <div class="band">
-    <p class="name" title={listedName}>{listedName}</p>
-    <button
-      type="button"
-      aria-label="Rouvrir le panneau"
-      aria-expanded="false"
-      aria-controls="panel"
-      title="Rouvrir le panneau"
-      bind:this={unfoldButton}
-      onclick={() => fold(false)}>»</button
-    >
-  </div>
-{:else}
-  <div class="fold">
-    <button type="button" aria-expanded="true" aria-controls="panel" bind:this={foldButton} onclick={() => fold(true)}>
-      <span aria-hidden="true">«</span> Replier le panneau
-    </button>
-  </div>
-{/if}
+<!-- Sous le panneau, le bouton qui le replie ; replié, la bande étroite qui le remplace, sur toute la hauteur,
+     avec le nom de la source affichée. Le diff net prend la largeur libérée. -->
+<ColumnFold edge="left" column="le panneau" controls="panel" name={listedName} bind:folded />
 
 {#each session.sources as input (input.id)}
   <!-- Ses change sets seuls : une nouvelle valeur seulement quand la chaîne change, pas quand le relecteur
@@ -581,7 +554,7 @@
   /* Trois colonnes (ADR-0006, ADR-0008) : le panneau, de largeur fixe, le diff, qui prend le reste, et
      l'outline, de largeur fixe. Chacune défile dans son propre cadre : la page, elle, ne défile pas. La colonne
      du panneau a la largeur de ce qu'elle montre : le panneau et, sous lui, le bouton qui le replie ; ou,
-     replié, la bande étroite. */
+     replié, la bande étroite (ColumnFold). */
   :global(#app) {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -603,70 +576,6 @@
 
   .panel[hidden] {
     display: none;
-  }
-
-  /* Le bas du panneau : le bouton qui le replie, toujours en vue, quel que soit le défilement du panneau. */
-  .fold {
-    grid-area: 2 / 1;
-    padding: 6px 12px;
-    border-top: 1px solid var(--border);
-    border-right: 1px solid var(--border);
-  }
-
-  .fold button {
-    padding: 2px 8px;
-    font: inherit;
-    font-size: 12.5px;
-    color: var(--muted);
-    cursor: pointer;
-    background: none;
-    border: 1px solid transparent;
-    border-radius: 6px;
-  }
-
-  .fold button:hover {
-    color: var(--text);
-    background: var(--panel-2);
-    border-color: var(--border);
-  }
-
-  /* Le panneau replié : une bande étroite, sur toute la hauteur. En haut, le nom de la source affichée, à
-     lire de haut en bas ; en bas, à la place du bouton qui a replié le panneau, celui qui le rouvre. */
-  .band {
-    display: flex;
-    grid-area: 1 / 1 / 3;
-    flex-direction: column;
-    gap: 8px;
-    align-items: center;
-    justify-content: space-between;
-    box-sizing: border-box;
-    width: 34px;
-    min-height: 0;
-    padding: 12px 0 7px;
-    border-right: 1px solid var(--border);
-  }
-
-  .band .name {
-    min-height: 0;
-    margin: 0;
-    overflow: hidden;
-    font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    writing-mode: vertical-rl;
-  }
-
-  .band button {
-    flex: none;
-    width: 26px;
-    height: 24px;
-    padding: 0;
-    font: 15px/1 var(--sans);
-    color: var(--text);
-    cursor: pointer;
-    background: var(--panel-2);
-    border: 1px solid var(--border);
-    border-radius: 6px;
   }
 
   /* Le titre et la version hors-ligne à gauche, l'aide, le thème et les réglages (⚙) à droite. */
