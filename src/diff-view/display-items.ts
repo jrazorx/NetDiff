@@ -3,7 +3,7 @@
 // hauteur : la position de chaque élément se déduit de cette suite, sans lire le DOM, dans l'une ou
 // l'autre vue.
 
-import { otherSide, type Difference, type LinePair, type NetDiff, type SideKind } from '../engine';
+import { firstIndex, otherSide, type Difference, type LinePair, type NetDiff, type SideKind } from '../engine';
 import type { Place } from './layout';
 
 /** Les lignes inchangées gardées visibles de part et d'autre d'une différence. */
@@ -193,19 +193,29 @@ export function overlapPlaces(netDiff: NetDiff, items: readonly DisplayItem[]): 
 }
 
 /**
+ * L'élément affiché qui montre la ligne `line` du côté `side`, et son rang : sa zone inchangée, ou sa différence.
+ * Null pour une ligne que ce côté n'a pas.
+ */
+function itemOfLine(items: readonly DisplayItem[], side: SideKind, line: number): { index: number; item: UnchangedItem | DifferenceItem } | null {
+  for (const [index, item] of items.entries()) {
+    if (item.kind === 'banner') continue;
+    const start = item.kind === 'unchanged' ? item[side] : item.difference[side].start;
+    const end = item.kind === 'unchanged' ? item[side] + item.length : item.difference[side].end;
+    if (start <= line && line < end) return { index, item };
+  }
+  return null;
+}
+
+/**
  * La place de la ligne `line` du côté `side` dans les éléments affichés : dans sa zone inchangée, ou à sa rangée
  * dans sa différence. Null pour une ligne que ce côté n'a pas.
  */
 export function linePlace(items: readonly DisplayItem[], side: SideKind, line: number): Place | null {
-  for (const [index, item] of items.entries()) {
-    if (item.kind === 'unchanged') {
-      if (item[side] <= line && line < item[side] + item.length) return { item: index, offset: line - item[side] };
-    } else if (item.kind === 'difference') {
-      const { start, end } = item.difference[side];
-      if (start <= line && line < end) return { item: index, offset: Math.max(0, item.rows.findIndex((row) => row[side] === line)) };
-    }
-  }
-  return null;
+  const found = itemOfLine(items, side, line);
+  if (!found) return null;
+  const { index, item } = found;
+  if (item.kind === 'unchanged') return { item: index, offset: line - item[side] };
+  return { item: index, offset: Math.max(0, item.rows.findIndex((row) => row[side] === line)) };
 }
 
 /**
@@ -224,36 +234,21 @@ export interface SideLines {
  * que ce côté n'a pas.
  */
 export function sideLines(items: readonly DisplayItem[], side: SideKind, line: number): SideLines | null {
+  const item = itemOfLine(items, side, line)?.item;
+  if (!item) return null;
   const other = otherSide(side);
-  const lines = (counterpart: number | null): SideLines =>
-    side === 'base' ? { base: line, after: counterpart } : { base: counterpart, after: line };
-  for (const item of items) {
-    if (item.kind === 'unchanged') {
-      if (item[side] <= line && line < item[side] + item.length) return lines(item[other] + line - item[side]);
-    } else if (item.kind === 'difference') {
-      const { start, end } = item.difference[side];
-      if (line < start || end <= line) continue;
-      let counterpart = item.difference[other].start - 1;
-      for (const row of item.rows) {
-        counterpart = row[other] ?? counterpart;
-        if (row[side] === line) break;
-      }
-      return lines(counterpart >= 0 ? counterpart : null);
+  let counterpart: number;
+  if (item.kind === 'unchanged') {
+    counterpart = item[other] + line - item[side];
+  } else {
+    counterpart = item.difference[other].start - 1;
+    for (const row of item.rows) {
+      counterpart = row[other] ?? counterpart;
+      if (row[side] === line) break;
     }
   }
-  return null;
-}
-
-/** Le rang du premier élément de `sorted` qui vérifie `test`, faux pour tous ceux qui le précèdent ; `sorted.length` s'il n'y en a pas. */
-function firstIndex<T>(sorted: readonly T[], test: (value: T) => boolean): number {
-  let low = 0;
-  let high = sorted.length;
-  while (low < high) {
-    const middle = (low + high) >> 1;
-    if (test(sorted[middle]!)) high = middle;
-    else low = middle + 1;
-  }
-  return low;
+  const facing = counterpart >= 0 ? counterpart : null;
+  return side === 'base' ? { base: line, after: facing } : { base: facing, after: line };
 }
 
 /**

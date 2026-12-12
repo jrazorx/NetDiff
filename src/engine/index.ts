@@ -514,5 +514,10 @@ export { placeOn } from './place';
  * `otherSide` : l'autre côté.
  */
 export { ofSide, otherSide } from './sides';
+/**
+ * `firstIndex` : le rang du premier élément d'un tableau trié qui vérifie un test, par dichotomie ; les lignes du
+ * diff net, et ce qui s'y place (différences, nœuds de l'outline, éléments affichés), sont dans l'ordre du texte.
+ */
+export { firstIndex } from './sorted';
 /** `SideText` : un côté du diff net, ses lignes et leurs jetons de l'analyseur lexical. */
 export type { SideText } from './line-pairs';

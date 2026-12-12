@@ -4,6 +4,7 @@
 
 import { TOKEN_KINDS, type SourceTokens, type TokenKind } from '../cobol-lexer';
 import type { Outline, OutlineNode, OutlineNodeKind } from './index';
+import { firstIndex } from './sorted';
 
 /** Le rang de chaque genre de nœud : un en-tête ferme les nœuds ouverts de même rang ou de rang plus profond. */
 const RANK: Readonly<Record<OutlineNodeKind, number>> = { division: 0, declaratives: 1, section: 2, paragraph: 3 };
@@ -73,14 +74,7 @@ export function deepestNode(outline: Outline, line: number | null): number | nul
 
 /** Le nombre de nœuds de `outline` dont l'en-tête n'est pas après la ligne `line` : les en-têtes sont dans l'ordre du texte. */
 export function headersUpTo(outline: Outline, line: number): number {
-  let low = 0;
-  let high = outline.length;
-  while (low < high) {
-    const middle = (low + high) >> 1;
-    if (outline[middle]!.line <= line) low = middle + 1;
-    else high = middle;
-  }
-  return low;
+  return firstIndex(outline, (node) => node.line > line);
 }
 
 /** L'en-tête que porte la ligne `text`, dont `words` lit les mots, ou null : il commence en zone A d'une ligne de code. */

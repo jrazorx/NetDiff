@@ -6,6 +6,7 @@
 // une nouvelle outline reprend les éléments en place et n'y change que ce qui diffère : le focus reste sur le
 // sien, et passer d'un côté à l'autre ne reconstruit pas l'arbre.
 
+import { element } from '../diff-view/document';
 import type { Outline, OutlineMark, OutlineNode } from '../engine';
 
 /** Le nom de chaque repère : son infobulle, et son texte pour un lecteur d'écran. */
@@ -118,13 +119,6 @@ export class TreeItems {
 /** Pose l'attribut, s'il n'a pas déjà cette valeur. */
 function attribute(item: HTMLElement, name: string, value: string): void {
   if (item.getAttribute(name) !== value) item.setAttribute(name, value);
-}
-
-/** Un élément de cette classe. */
-function element(tag: string, className: string): HTMLElement {
-  const element = document.createElement(tag);
-  element.className = className;
-  return element;
 }
 
 /** Un repère, de cette classe : une image nommée. */
