@@ -6,6 +6,7 @@
   la ligne. Tant qu'il n'y a pas de diff net, ou quand le côté n'a aucun nœud, il le dit.
 -->
 <script lang="ts">
+  import { tick } from 'svelte';
   import type { SideKind } from '../diff-view/diff-view';
   import type { Outline } from '../engine';
 
@@ -34,18 +35,33 @@
     onJump(node);
   }
 
+  // Le nœud courant, nœud par nœud : la navigation le change à chaque pression de N, de C ou de F7, et seuls
+  // l'ancien et le nouveau nœud se redessinent alors, au lieu de comparer chacun des milliers de nœuds d'une
+  // longue outline à `current`.
+  const isCurrent = $state<Record<number, boolean>>({});
+  let marked: number | null = null;
+  $effect.pre(() => {
+    if (marked !== null) isCurrent[marked] = false;
+    marked = current;
+    if (marked !== null) isCurrent[marked] = true;
+  });
+
   /** La zone où l'arbre défile. */
   let scroll = $state<HTMLElement>();
 
-  // Le nœud courant défile dans la colonne pour rester visible, au plus près ; s'il l'est déjà, rien ne bouge.
+  // Le nœud courant défile dans la colonne pour rester visible, au plus près ; s'il l'est déjà, rien ne bouge. Une
+  // fois le document à jour : aria-current est alors sur le nouveau nœud.
   $effect(() => {
     if (!scroll || current === null || !outline) return;
-    const node = scroll.querySelector('[aria-current="true"]');
-    if (!node) return;
-    const box = node.getBoundingClientRect();
-    const view = scroll.getBoundingClientRect();
-    if (box.top < view.top) scroll.scrollTop -= view.top - box.top;
-    else if (box.bottom > view.bottom) scroll.scrollTop += box.bottom - view.bottom;
+    const area = scroll;
+    void tick().then(() => {
+      const node = area.querySelector('[aria-current="true"]');
+      if (!node) return;
+      const box = node.getBoundingClientRect();
+      const view = area.getBoundingClientRect();
+      if (box.top < view.top) area.scrollTop -= view.top - box.top;
+      else if (box.bottom > view.bottom) area.scrollTop += box.bottom - view.bottom;
+    });
   });
 
   /** Les nœuds du premier niveau, puis les enfants de chaque nœud, dans l'ordre du texte. */
@@ -72,7 +88,7 @@
         tabindex="0"
         class="node {node.kind}"
         title={node.label}
-        aria-current={index === current ? 'true' : undefined}
+        aria-current={isCurrent[index] ? 'true' : undefined}
         onclick={() => onJump(index)}
         onkeydown={(event) => onKey(event, index)}>{node.label}</span
       >
