@@ -152,11 +152,19 @@
   <h3>L'outline</h3>
   <p>
     La colonne « Outline », à droite du diff net, liste dans l'ordre du texte les divisions, les sections et les
-    paragraphes de l'Après, comme la vue Outline de RDz : toutes les sections, celles de l'ENVIRONMENT et de la DATA
-    DIVISION comprises, les DECLARATIVES avec leurs sections, et les paragraphes de la PROCEDURE DIVISION, sous leur
-    section ou sous leur division. Une copy sans division montre ses sections et ses paragraphes au premier niveau. Les
-    articles de données, les COPY, PROGRAM-ID, FILE-CONTROL et les autres paragraphes des deux premières divisions n'y
-    sont pas. Chaque nom est écrit comme dans la source, jusqu'au mot DIVISION ou SECTION.
+    paragraphes d'un côté du diff net, comme la vue Outline de RDz : toutes les sections, celles de l'ENVIRONMENT et
+    de la DATA DIVISION comprises, les DECLARATIVES avec leurs sections, et les paragraphes de la PROCEDURE DIVISION,
+    sous leur section ou sous leur division. Une copy sans division montre ses sections et ses paragraphes au premier
+    niveau. Les articles de données, les COPY, PROGRAM-ID, FILE-CONTROL et les autres paragraphes des deux premières
+    divisions n'y sont pas. Chaque nom est écrit comme dans la source, jusqu'au mot DIVISION ou SECTION.
+  </p>
+  <p>
+    L'outline montre un côté à la fois, l'Après à l'ouverture. Un clic dans le code de la colonne de gauche montre
+    l'outline de la base reconstituée, un clic dans celle de droite l'outline de l'Après ; la bascule Base / Après de
+    son en-tête fait de même. En vue unifiée, une ligne de la base montre la base, une ligne de l'Après l'Après, et une
+    ligne inchangée garde le côté affiché. En vue côte à côte, un clic sur la case vide d'une rangée, en face d'un ajout
+    ou d'une suppression, montre le côté de cette case. Le côté est gardé d'une source à l'autre et d'une vue à
+    l'autre, comme le choix de la vue, mais pas d'une ouverture de NetDiff à l'autre.
   </p>
   <p>
     Un nœud s'étend de son en-tête jusqu'à l'en-tête suivant (paragraphe, section ou division), ou jusqu'à la fin de
@@ -164,10 +172,18 @@
     précèdent le premier en-tête ne sont dans aucun nœud.
   </p>
   <p>
-    Un clic sur un nom amène son en-tête à 40 px du haut du diff, ou aussi près que possible en fin de source, en
-    dépliant au besoin la zone repliée qui le cache, et l'encadre un court instant. La différence sélectionnée et la
-    mise en évidence des occurrences restent ce qu'elles étaient. Le nœud cliqué devient le nœud courant, marqué dans
-    l'outline. Ctrl+F trouve aussi les noms de l'outline.
+    L'outline met en évidence le nœud où tu es : le plus profond qui contient la ligne cliquée, le paragraphe plutôt
+    que sa section, la WORKING-STORAGE SECTION pour une ligne de ses données. Dans une différence, c'est le nœud de la
+    ligne cliquée ; pour une case vide, celui de la ligne juste au-dessus de l'endroit où manquent les lignes ; avant le
+    premier en-tête, aucun. Le nœud mis en évidence défile dans l'outline pour rester visible. Faire défiler le diff ne
+    le déplace pas, et passer d'une vue à l'autre le garde.
+  </p>
+  <p>
+    Un clic sur un nom amène son en-tête, du côté affiché, à 40 px du haut du diff, ou aussi près que possible en fin
+    de source, en dépliant au besoin la zone repliée qui le cache, et l'encadre un court instant : depuis l'outline de
+    la base, c'est la ligne de la base, même l'en-tête d'un paragraphe supprimé. La différence sélectionnée et la mise
+    en évidence des occurrences restent ce qu'elles étaient. Le nœud cliqué devient le nœud mis en évidence. Ctrl+F
+    trouve aussi les noms de l'outline.
   </p>
 
   <h3>Ce qu'aucun contrôle ne détecte</h3>
