@@ -166,6 +166,9 @@ export interface ChangedWords {
 /**
  * L'outline d'un côté du diff net : ses nœuds dans l'ordre du texte, chacun après son parent. Une liste plate
  * d'objets simples, qui passe du Worker à la page par clonage structuré : ce qu'on en lit passe par des fonctions.
+ * Des objets, et non les tableaux typés que recommande docs/research/stack-technique.md (§3.3) pour les échanges
+ * avec le Worker : quelques milliers de nœuds, dont le calcul et le clonage tiennent dans le budget du diff net
+ * (mesuré sur 50 000 lignes par tests/e2e/outline-performance.spec.ts).
  */
 export type Outline = readonly OutlineNode[];
 
