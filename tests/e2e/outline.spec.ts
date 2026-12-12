@@ -261,6 +261,29 @@ test.describe('le saut vers un nœud', () => {
     expect(await scroll.evaluate((element) => element.scrollTop)).toBe(top);
   });
 
+  for (const view of ['côte à côte', 'unifiée'] as const) {
+    test(`en vue ${view}, depuis l’outline de la base, le saut va sur la ligne de la base : l’en-tête d’un paragraphe supprimé`, async ({
+      app,
+    }) => {
+      await app.openChangeSet(BEFORE, DELETION);
+      if (view === 'unifiée') await app.unified.click();
+      await app.outlineSide('Base').click();
+      // Le diff défile jusqu'à sa fin, loin de l'en-tête supprimé.
+      await app.line("DISPLAY 'DEBUT 1'").first().hover();
+      await app.page.mouse.wheel(0, 5000);
+      const header = app.line('3000-CONTROLER.');
+      await expect(header).not.toBeInViewport();
+
+      await app.outlineNode('3000-CONTROLER').click();
+
+      await expect(header).toBeInViewport();
+      expect(Math.abs((await fromTop(header)) - 40), 'à une rangée près').toBeLessThanOrEqual(20);
+      await expect(header, 'la ligne est encadrée').not.toHaveCSS('box-shadow', 'none');
+      await expect(app.outlineNode('3000-CONTROLER')).toHaveAttribute('aria-current', 'true');
+      await expect(app.outlineTree, 'le saut garde le côté').toHaveAccessibleName('Outline de la base reconstituée');
+    });
+  }
+
   test('le saut ne touche ni à la sélection de la différence, ni à la mise en évidence des occurrences ; le nœud cliqué devient le nœud courant', async ({
     app,
   }) => {
