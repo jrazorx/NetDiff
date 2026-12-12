@@ -96,3 +96,21 @@ test('replier puis rouvrir ne change ni le côté ni la mise en évidence', asyn
   await expect(app.outlineNode('1000-INIT')).toHaveAttribute('aria-current', 'true');
   await expect(app.outlineTree.locator('[aria-current]')).toHaveCount(1);
 });
+
+test('rouverte, une longue outline montre le nœud mis en évidence pendant qu’elle était repliée', async ({ app, page }) => {
+  const paragraphs = (last: string) => [
+    '       PROCEDURE DIVISION.',
+    ...Array.from({ length: 80 }, (_, i) => [`       P${String(i + 1).padStart(3, '0')}-TRAITER.`, `           DISPLAY 'P${i + 1}'.`]).flat(),
+    `           DISPLAY '${last}'.`,
+  ];
+  await app.openChangeSet(text(paragraphs('FIN')), text(paragraphs('FIN DU PROGRAMME')));
+  await expect(app.outlineNode('P080-TRAITER')).not.toBeInViewport();
+
+  await foldButton(page).click();
+  await app.line("DISPLAY 'FIN DU PROGRAMME'.").click();
+  await expect(band(page).getByText('P080-TRAITER', { exact: true })).toBeVisible();
+  await unfoldButton(page).click();
+
+  await expect(app.outlineNode('P080-TRAITER')).toHaveAttribute('aria-current', 'true');
+  await expect(app.outlineNode('P080-TRAITER')).toBeInViewport();
+});

@@ -546,7 +546,8 @@
 <!-- L'outline (ADR-0008), à droite du diff, sur toute la hauteur : les divisions, les sections et les
      paragraphes d'un côté. Hors de la région du diff net, que ses noms ne doivent pas remplir. -->
 <aside class="outline" id="outline" aria-label="Outline" hidden={outlineFolded}>
-  <Outline {outline} {side} current={highlighted} onJump={jumpTo} onSide={(next) => (side = next)} />
+  <!-- Repliée, elle n'a pas de nœud courant à montrer : à la réouverture, le nœud mis en évidence y défile en vue. -->
+  <Outline {outline} {side} current={outlineFolded ? null : highlighted} onJump={jumpTo} onSide={(next) => (side = next)} />
 </aside>
 <!-- Repliée comme le panneau, l'outline laisse une bande qui garde le nom du nœud mis en évidence. Replier ou
      rouvrir ne change ni le côté ni la mise en évidence. -->
