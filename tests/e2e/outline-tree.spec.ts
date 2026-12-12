@@ -167,6 +167,8 @@ test.describe('au clavier', () => {
     await app.openChangeSet(BEFORE, AFTER);
     /** Vrai si le focus est sur un nœud de l'arbre. */
     const inTree = () => page.evaluate(() => document.activeElement?.closest('[role="tree"]') !== null);
+    // Le diff net arrive du Worker après le collage : l'arbre aussi.
+    await expect(app.outlineNode('IDENTIFICATION DIVISION')).toBeVisible();
 
     await app.outlineSide('Après').focus();
     await page.keyboard.press('Tab');
