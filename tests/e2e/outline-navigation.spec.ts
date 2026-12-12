@@ -265,4 +265,22 @@ test.describe('la mise en évidence suit la navigation', () => {
     await expect(app.selection).toHaveText(/^Chevauchement 4 \/ 4 — /);
     await expect(app.outlineNode('9000-ERREUR')).toHaveAttribute('aria-current', 'true');
   });
+
+  test('après un saut, N part de l’écran si rien n’est sélectionné, sinon de la différence sélectionnée', async ({ app, page }) => {
+    await app.openChangeSet(BEFORE, AFTER);
+
+    // L'en-tête de 9000-ERREUR, en haut de l'écran : la suppression de 3000-CONTROLER est juste au-dessus.
+    await app.outlineNode('9000-ERREUR').click();
+    await expect(afterLine(app, '9000-ERREUR.')).toBeInViewport();
+    await page.keyboard.press('n');
+    await expect(app.difference(3), 'la première différence à l’écran ou plus bas').toHaveAttribute('aria-current', 'true');
+    await expect(app.outlineNode('9000-ERREUR')).toHaveAttribute('aria-current', 'true');
+
+    await app.marker(1).click();
+    await app.outlineNode('9000-ERREUR').click();
+    await expect(afterLine(app, '9000-ERREUR.')).toBeInViewport();
+    await page.keyboard.press('n');
+    await expect(app.difference(2), 'la suivante de la différence sélectionnée').toHaveAttribute('aria-current', 'true');
+    await expect(app.outlineNode('2000-TRAITER')).toHaveAttribute('aria-current', 'true');
+  });
 });
