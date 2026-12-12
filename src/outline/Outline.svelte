@@ -1,7 +1,8 @@
 <!--
   L'outline d'un côté du diff net (glossaire, Outline ; ADR-0008) : ses divisions, ses sections et ses
-  paragraphes, dans l'ordre du texte, en arbre tout développé. Un clic sur un nom demande le saut vers son
-  en-tête ; le nœud courant est marqué. Le composant ne fait que signaler le saut : la page amène le diff sur
+  paragraphes, dans l'ordre du texte, en arbre tout développé. Une bascule Base / Après, dans son en-tête, demande
+  l'autre côté ; un clic sur un nom demande le saut vers son en-tête ; le nœud courant, celui où l'on est, est
+  marqué. Le composant ne fait que signaler la bascule et le saut : la page change de côté, et amène le diff sur
   la ligne. Tant qu'il n'y a pas de diff net, ou quand le côté n'a aucun nœud, il le dit.
 -->
 <script lang="ts">
@@ -17,9 +18,11 @@
     current: number | null;
     /** Un clic sur un nom : le saut vers l'en-tête du nœud de ce rang. */
     onJump: (node: number) => void;
+    /** La bascule Base / Après : le côté demandé. */
+    onSide: (side: SideKind) => void;
   }
 
-  let { outline, side, current, onJump }: Props = $props();
+  let { outline, side, current, onJump, onSide }: Props = $props();
 
   /** Le côté dans les textes, avec son article. */
   const sideName = $derived(side === 'base' ? 'la base reconstituée' : "l'Après");
@@ -66,7 +69,16 @@
   {/each}
 {/snippet}
 
-<h2>Outline</h2>
+<!-- L'en-tête : le titre, et la bascule du côté affiché, comme celle de la vue du diff. -->
+<div class="head">
+  <h2>Outline</h2>
+  <div class="sides" role="group" aria-label="Côté de l'outline">
+    <button type="button" title="Outline de la base reconstituée" aria-pressed={side === 'base'} onclick={() => onSide('base')}>
+      Base
+    </button>
+    <button type="button" title="Outline de l'Après" aria-pressed={side === 'after'} onclick={() => onSide('after')}>Après</button>
+  </div>
+</div>
 {#if !outline}
   <p class="empty">L'outline s'affichera avec le diff net.</p>
 {:else if outline.length === 0}
@@ -78,11 +90,51 @@
 {/if}
 
 <style>
-  h2 {
+  .head {
+    display: flex;
     flex: none;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px 6px;
+  }
+
+  h2 {
     margin: 0;
-    padding: 10px 12px 6px;
     font-size: 0.95rem;
+  }
+
+  /* Les deux boutons, accolés : un seul est enfoncé. */
+  .sides {
+    display: flex;
+  }
+
+  .sides button {
+    padding: 2px 10px;
+    font: inherit;
+    font-size: 12.5px;
+    color: inherit;
+    cursor: pointer;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+
+  .sides button:first-child {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+  }
+
+  .sides button + button {
+    margin-left: -1px;
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+  }
+
+  .sides button[aria-pressed='true'] {
+    color: var(--accent-text);
+    background: var(--accent-bg);
+    border-color: var(--accent);
   }
 
   .empty {

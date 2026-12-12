@@ -1,6 +1,8 @@
-// L'outline (spec #46, stories 1 à 7, 10 à 14, 37 à 41 et 69 ; ADR-0008) : une colonne à droite du diff
-// net liste les divisions, les sections et les paragraphes de l'Après, dans l'ordre du texte, en arbre tout
-// développé. Un clic sur un nom amène le diff sur son en-tête. COBOL synthétique uniquement (ADR-0002).
+// L'outline (spec #46, stories 1 à 7, 10 à 20, 22 à 26, 30, 32, 34, 37 à 42 et 69 ; ADR-0008) : une colonne
+// à droite du diff net liste les divisions, les sections et les paragraphes d'un côté, dans l'ordre du texte, en
+// arbre tout développé. Un clic dans le code d'un côté montre l'outline de ce côté et y met en évidence le nœud
+// qui contient la ligne cliquée. Un clic sur un nom amène le diff sur son en-tête. COBOL synthétique uniquement
+// (ADR-0002).
 
 import type { Locator } from '@playwright/test';
 import { OVERLAP_CHAIN } from '../cobol/overlap-chain.ts';
@@ -19,6 +21,7 @@ function statements(paragraph: string, count: number): string[] {
  * paragraphes assez longs pour que leurs en-têtes soient repliés loin de la différence.
  */
 const BEFORE_LINES = [
+  '      * PGMOUT : PROGRAMME FICTIF',
   '       IDENTIFICATION DIVISION.',
   '       PROGRAM-ID. PGMOUT.',
   '       ENVIRONMENT DIVISION.',
@@ -51,6 +54,17 @@ const AFTER_LINES = BEFORE_LINES.map((line) => (line === '           ADD 1 TO WS
 
 const BEFORE = text(BEFORE_LINES);
 const AFTER = text(AFTER_LINES);
+
+/**
+ * Un autre Après : `DISPLAY 'AJOUT'` ajouté au début de 0000-DEBUT, et, d'un seul bloc, la dernière ligne de
+ * 2000-TRAITER et tout 3000-CONTROLER supprimés.
+ */
+const DELETION = text([
+  ...BEFORE_LINES.slice(0, BEFORE_LINES.indexOf('       0000-DEBUT.') + 1),
+  "           DISPLAY 'AJOUT'",
+  ...BEFORE_LINES.slice(BEFORE_LINES.indexOf('       0000-DEBUT.') + 1, BEFORE_LINES.indexOf('           ADD 1 TO WS-CPT.')),
+  ...BEFORE_LINES.slice(BEFORE_LINES.indexOf('      * 9000-ERREUR : DERNIER PARAGRAPHE')),
+]);
 
 test.use({ viewport: { width: 1600, height: 720 } });
 
@@ -260,5 +274,54 @@ test.describe('le saut vers un nœud', () => {
     await expect(app.outlineNode('0000-DEBUT')).toHaveAttribute('aria-current', 'true');
     await expect(app.outlineNode('2000-TRAITER')).not.toHaveAttribute('aria-current');
     await expect(app.outlineTree.locator('[aria-current]')).toHaveCount(1);
+  });
+});
+
+test.describe('le côté affiché', () => {
+  test('l’outline montre l’Après à l’ouverture ; un clic dans le code de gauche montre la base reconstituée, à droite l’Après', async ({
+    app,
+  }) => {
+    await app.openChangeSet(BEFORE, DELETION);
+
+    await expect(app.outlineTree).toHaveAccessibleName("Outline de l'Après");
+    await expect(app.outlineSide('Après')).toHaveAttribute('aria-pressed', 'true');
+    await expect(app.outlineSide('Base')).toHaveAttribute('aria-pressed', 'false');
+    await expect(app.outlineNode('3000-CONTROLER'), 'supprimé de l’Après').toHaveCount(0);
+
+    await app.line("DISPLAY 'TRAITER 40'").first().click();
+
+    await expect(app.outlineTree).toHaveAccessibleName('Outline de la base reconstituée');
+    await expect(app.outlineSide('Base')).toHaveAttribute('aria-pressed', 'true');
+    await expect(app.outlineSide('Après')).toHaveAttribute('aria-pressed', 'false');
+    await expect(app.outlineNode('3000-CONTROLER')).toBeVisible();
+
+    await afterLine(app, "DISPLAY 'TRAITER 40'").click();
+
+    await expect(app.outlineTree).toHaveAccessibleName("Outline de l'Après");
+    await expect(app.outlineSide('Après')).toHaveAttribute('aria-pressed', 'true');
+    await expect(app.outlineNode('3000-CONTROLER')).toHaveCount(0);
+  });
+
+  test('la bascule Base / Après de l’en-tête change de côté, à la souris comme au clavier', async ({ app, page }) => {
+    await app.openChangeSet(BEFORE, DELETION);
+
+    await app.outlineSide('Base').click();
+
+    await expect(app.outlineTree).toHaveAccessibleName('Outline de la base reconstituée');
+    await expect(app.outlineSide('Base')).toHaveAttribute('aria-pressed', 'true');
+    await expect(app.outlineNode('3000-CONTROLER')).toBeVisible();
+
+    await app.outlineSide('Base').focus();
+    await page.keyboard.press('Tab');
+    await expect(app.outlineSide('Après')).toBeFocused();
+    await page.keyboard.press('Enter');
+
+    await expect(app.outlineTree).toHaveAccessibleName("Outline de l'Après");
+    await expect(app.outlineSide('Après')).toHaveAttribute('aria-pressed', 'true');
+
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Space');
+
+    await expect(app.outlineTree).toHaveAccessibleName('Outline de la base reconstituée');
   });
 });
