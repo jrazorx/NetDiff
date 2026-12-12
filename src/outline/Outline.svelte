@@ -48,42 +48,34 @@
     else if (box.bottom > view.bottom) scroll.scrollTop += box.bottom - view.bottom;
   });
 
-  /** Les nœuds du premier niveau, puis les enfants de chaque nœud, dans l'ordre du texte. */
-  const tree = $derived.by(() => {
-    const roots: number[] = [];
-    const children: number[][] = (outline ?? []).map(() => []);
-    outline?.forEach(({ parent }, index) => (parent === null ? roots : children[parent]!).push(index));
-    return { roots, children };
+  /**
+   * Ce que le lecteur d'écran dit de chaque nœud : son niveau dans l'arbre, son rang parmi ceux de son parent et
+   * leur nombre, et s'il a des enfants. L'arbre est rendu à plat, un nœud par ligne : ces propriétés portent
+   * l'imbrication. Un parent précède ses enfants dans l'outline.
+   */
+  const shape = $derived.by(() => {
+    const nodes = outline ?? [];
+    const level: number[] = [];
+    const position: number[] = [];
+    const count = new Map<number | null, number>();
+    nodes.forEach(({ parent }, index) => {
+      level[index] = parent === null ? 1 : level[parent]! + 1;
+      position[index] = (count.get(parent) ?? 0) + 1;
+      count.set(parent, position[index]!);
+    });
+    return {
+      level,
+      position,
+      siblings: nodes.map(({ parent }) => count.get(parent)!),
+      parent: nodes.map((_, index) => count.has(index)),
+    };
   });
 </script>
 
 <!--
-  Les nœuds d'un niveau, et sous chacun ses enfants. Un nom n'est pas un <button> : dès que quelqu'un lit les
-  `labels` d'un élément qu'un <label> peut viser (le remplissage automatique du navigateur le fait), le
-  document garde une liste vivante qu'il parcourt à chaque insertion ; avec des milliers de noms, construire
-  le diff deviendrait cent fois plus lent.
+  L'en-tête : le titre, et la bascule du côté affiché, comme celle de la vue du diff. Elle précède l'arbre dans
+  l'ordre de Tab.
 -->
-{#snippet nodes(indexes: readonly number[])}
-  {#each indexes as index (index)}
-    {@const node = outline![index]!}
-    <li>
-      <span
-        role="button"
-        tabindex="0"
-        class="node {node.kind}"
-        title={node.label}
-        aria-current={index === current ? 'true' : undefined}
-        onclick={() => onJump(index)}
-        onkeydown={(event) => onKey(event, index)}>{node.label}</span
-      >
-      {#if tree.children[index]!.length > 0}
-        <ul>{@render nodes(tree.children[index]!)}</ul>
-      {/if}
-    </li>
-  {/each}
-{/snippet}
-
-<!-- L'en-tête : le titre, et la bascule du côté affiché, comme celle de la vue du diff. -->
 <div class="head">
   <h2>Outline</h2>
   <div class="sides" role="group" aria-label="Côté de l'outline">
@@ -98,8 +90,35 @@
 {:else if outline.length === 0}
   <p class="empty">Rien à montrer : {sideName} n'a ni division, ni section, ni paragraphe.</p>
 {:else}
+  <!--
+    L'arbre, à plat : un nœud par ligne, dans l'ordre du texte, son niveau en retrait. Un nœud n'est pas un
+    <button> : dès que quelqu'un lit les `labels` d'un élément qu'un <label> peut viser (le remplissage
+    automatique du navigateur le fait), le document garde une liste vivante qu'il parcourt à chaque insertion ;
+    avec des milliers de noms, construire le diff deviendrait cent fois plus lent. Son nom est son libellé seul.
+  -->
   <div class="scroll" bind:this={scroll}>
-    <ul class="tree" aria-label="Outline de {sideName}">{@render nodes(tree.roots)}</ul>
+    <ul class="tree" role="tree" aria-label="Outline de {sideName}">
+      {#each outline as node, index}
+        <li
+          role="treeitem"
+          tabindex="0"
+          class={node.kind}
+          aria-label={node.label}
+          aria-level={shape.level[index]}
+          aria-posinset={shape.position[index]}
+          aria-setsize={shape.siblings[index]}
+          aria-expanded={shape.parent[index] ? true : undefined}
+          aria-current={index === current ? 'true' : undefined}
+          aria-selected={index === current ? true : undefined}
+          onclick={() => onJump(index)}
+          onkeydown={(event) => onKey(event, index)}
+        >
+          {#if shape.parent[index]}<span class="twisty" aria-hidden="true">▾</span>{/if}<span class="name" title={node.label}
+            >{node.label}</span
+          >
+        </li>
+      {/each}
+    </ul>
   </div>
 {/if}
 
@@ -165,37 +184,55 @@
     padding: 0 6px 12px;
   }
 
-  ul {
+  .tree {
     margin: 0;
-    padding: 0 0 0 12px;
+    padding: 0;
     list-style: none;
   }
 
-  .tree {
-    padding: 0;
-  }
-
-  /* Un nom par ligne, comme dans la source, abrégé s'il ne tient pas : son infobulle le donne en entier. */
-  .node {
-    display: block;
+  /*
+    Un nom par ligne, comme dans la source, abrégé s'il ne tient pas : son infobulle le donne en entier. Chaque
+    niveau le décale de 12 px ; le triangle d'un nœud qui a des enfants se place juste devant son nom.
+  */
+  [role='treeitem'] {
+    display: flex;
     box-sizing: border-box;
-    width: 100%;
-    padding: 1px 6px;
-    overflow: hidden;
+    padding: 1px 6px 1px 20px;
     font: 12px/18px var(--mono);
     color: var(--text);
-    text-align: left;
-    text-overflow: ellipsis;
     white-space: pre;
     cursor: pointer;
-    background: none;
     border: 1px solid transparent;
     border-radius: 4px;
   }
 
-  .node:hover {
+  [aria-level='2'] {
+    padding-left: 32px;
+  }
+
+  [aria-level='3'] {
+    padding-left: 44px;
+  }
+
+  [aria-level='4'] {
+    padding-left: 56px;
+  }
+
+  [role='treeitem']:hover {
     background: var(--panel-2);
     border-color: var(--border);
+  }
+
+  .twisty {
+    flex: none;
+    width: 14px;
+    margin-left: -14px;
+    color: var(--muted);
+  }
+
+  .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .division {
@@ -203,7 +240,7 @@
   }
 
   /* Le nœud courant : celui où l'on est arrivé. */
-  .node[aria-current='true'] {
+  [role='treeitem'][aria-current='true'] {
     color: var(--accent-text);
     background: var(--accent-bg);
     border-color: var(--accent);
