@@ -17,7 +17,10 @@ function changeSets(states: readonly (readonly string[])[]): { before: string; a
 /** PGM0 dont `MOVE 'E001' TO WS-ERR` (ligne 15) devient `MOVE 'E010' TO WS-ERR`. */
 const E010 = text(replaceLine(14, "              MOVE 'E010' TO WS-ERR"));
 
-test('deux colonnes, sans en-tête pleine largeur : le haut du panneau à gauche, le diff en haut de la fenêtre', async ({ app, page }) => {
+test('trois colonnes, sans en-tête pleine largeur : le haut du panneau à gauche, le diff en haut de la fenêtre, l’outline à droite', async ({
+  app,
+  page,
+}) => {
   await app.open();
   await app.pasteChangeSet(PGM0, E010);
   await expect(app.line("MOVE 'E010' TO WS-ERR")).toBeVisible();
@@ -38,6 +41,7 @@ test('deux colonnes, sans en-tête pleine largeur : le haut du panneau à gauche
   // entière, de sa première commande à sa navigation.
   const diff = (await app.diff.boundingBox())!;
   expect(diff.x).toBeGreaterThanOrEqual(banner.x + banner.width);
+  expect((await app.outline.boundingBox())!.x).toBeGreaterThanOrEqual(diff.x + diff.width);
   const controls = [app.sideBySide, app.unified, app.expandAll, app.ignoreWhitespace, app.ignoreCase, app.copyUnified, app.differenceNavigation];
   const toolbar = await Promise.all(controls.map(async (control) => (await control.boundingBox())!));
   expect(Math.min(...toolbar.map(({ y }) => y))).toBeLessThan(12);

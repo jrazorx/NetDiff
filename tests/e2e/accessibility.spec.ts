@@ -310,9 +310,9 @@ function colorOf(app: NetDiffPage, line: string, word: string): Promise<string> 
 
 for (const { theme, name } of THEMES) {
   test.describe(`contraste AA, ${name}`, () => {
-    // Assez haute pour montrer tout le diff net sans le faire défiler, et assez large pour ses deux colonnes à
-    // côté du panneau ouvert (ADR-0006).
-    test.use({ viewport: { width: 1600, height: 1700 } });
+    // Assez haute pour montrer tout le diff net sans le faire défiler, et assez large pour ses deux colonnes
+    // entre le panneau ouvert et l'outline (ADR-0006, ADR-0008).
+    test.use({ viewport: { width: 1860, height: 1700 } });
 
     test('l’assistant de saisie et l’aide : étapes, frise, étiquette compacte, diff d’un écart tiers', async ({ app, page }) => {
       const failures: string[] = [];
