@@ -551,6 +551,11 @@
   box-shadow: inset 0 0 0 2px var(--overlap);
 }
 
+/* La ligne amenée à l'écran par un saut depuis l'outline, encadrée un court instant. */
+.diff-row > .code.framed {
+  box-shadow: inset 0 0 0 2px var(--selection);
+}
+
 /* Bandeau de chevauchement : une barre orangée de 20 px, et, ouvert, ses lignes barrées côté base. */
 .diff-banner-bar {
   position: relative;

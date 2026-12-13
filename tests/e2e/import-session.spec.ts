@@ -318,8 +318,10 @@ test('au clavier : la confirmation s’ouvre sur « Annuler » et Échap la refu
   await expect(app.summary).toHaveCount(0);
   await expect(app.sourceRow('PGMVIEUX')).toBeFocused();
 
-  // La ✕ du résumé, au clavier, le ferme sans rien changer à la session importée.
+  // La ✕ du résumé, au clavier, le ferme sans rien changer à la session importée. Tab attend la fin de l'import :
+  // avant, le résumé n'est pas encore là, et le focus se perd dans la page que l'import redessine.
   await app.importFolder(FOLDER, { confirm: true });
+  await expect(app.summary).toContainText('2 sources et 3 change sets importés.');
   await app.importButton.focus();
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');

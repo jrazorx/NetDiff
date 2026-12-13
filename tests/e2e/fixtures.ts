@@ -7,7 +7,7 @@
 // et erreurs non rattrapées.
 // À la fin du test, tout doit être vide. Un test qui provoque exprès un signal le relève avec `drain()`.
 
-import { test as base, expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { test as base, expect, type BrowserContext, type ElementHandle, type Locator, type Page } from '@playwright/test';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -15,6 +15,24 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 /** Le fichier construit, ouvert comme par un double-clic. */
 export const FILE_URL = pathToFileURL(fileURLToPath(new URL('../../dist/index.html', import.meta.url))).href;
+
+/**
+ * La largeur de la colonne de l'outline, à droite du diff (ADR-0008). Un test qui fixe sa fenêtre pour la largeur
+ * du diff l'élargit d'autant : la colonne du diff y garde la largeur qu'elle avait avant l'outline.
+ */
+export const OUTLINE_WIDTH = 260;
+
+/**
+ * La zone qui défile autour de l'élément de `locator` : son plus proche ancêtre qui défile en hauteur. Celle du
+ * diff pour une ligne ou une différence, celle de l'arbre pour l'outline.
+ */
+export function scrollerOf(locator: Locator): Promise<ElementHandle<HTMLElement>> {
+  return locator.evaluateHandle((element) => {
+    let scroller = element.parentElement!;
+    while (getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement!;
+    return scroller;
+  });
+}
 
 /**
  * Les pages internes du navigateur, servies par le navigateur lui-même et jamais par le réseau, que
@@ -644,6 +662,39 @@ export class NetDiffPage {
       };
       return { base: frame('::before'), after: frame('::after') };
     });
+  }
+
+  /** La colonne de l'outline, à droite du diff net (ADR-0008). */
+  get outline(): Locator {
+    return this.page.getByRole('complementary', { name: 'Outline', exact: true });
+  }
+
+  /** L'arbre de l'outline, dans sa colonne : ses nœuds, dans l'ordre du texte. */
+  get outlineTree(): Locator {
+    return this.outline.getByRole('tree', { name: /^Outline / });
+  }
+
+  /** Le nœud de l'outline qui porte exactement ce nom : un clic dessus amène le diff sur son en-tête. */
+  outlineNode(label: string): Locator {
+    return this.outlineTree.getByRole('treeitem', { name: label, exact: true });
+  }
+
+  /** Le triangle d'un nœud de l'outline qui a des enfants, ▾ développé ou ▸ réduit : un clic le réduit ou le développe. */
+  outlineTwisty(label: string): Locator {
+    return this.outlineNode(label).getByText(/^[▾▸]$/);
+  }
+
+  /**
+   * Les repères du nœud de l'outline qui porte exactement ce nom, sans ceux de ses enfants, dans l'ordre : des
+   * images nommées « ajouté », « supprimé », « modifié » ou « chevauchement ».
+   */
+  outlineMarks(label: string): Locator {
+    return this.outlineNode(label).getByRole('img');
+  }
+
+  /** Un bouton de la bascule Base / Après, dans l'en-tête de l'outline : enfoncé, c'est le côté affiché. */
+  outlineSide(name: 'Base' | 'Après'): Locator {
+    return this.outline.getByRole('group', { name: "Côté de l'outline" }).getByRole('button', { name, exact: true });
   }
 
   /** Les barres des zones inchangées repliées. */

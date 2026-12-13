@@ -5,14 +5,14 @@
 // collé n'y vont jamais. Rien n'est stocké dans le navigateur.
 
 import type { Page } from '@playwright/test';
-import { expect, FILE_URL, NetDiffPage, test } from './fixtures.ts';
+import { expect, FILE_URL, NetDiffPage, OUTLINE_WIDTH, test } from './fixtures.ts';
 import { AFTER, at, BEFORE, captureRows, expectGuides, text, type Guides } from './guides.ts';
 import { lowContrastTexts, shownColors } from './contrast.ts';
 import { cssColor } from './pixels.ts';
 
 // Un écran large et haut : les deux colonnes du côte à côte et les premières rangées du diff tiennent à
-// l'écran, à côté du panneau ouvert.
-test.use({ viewport: { width: 1600, height: 900 } });
+// l'écran, entre le panneau ouvert et l'outline.
+test.use({ viewport: { width: 1600 + OUTLINE_WIDTH, height: 900 } });
 
 /**
  * Côte à côte, tout déplié, les neuf premières rangées de la source des guides, avec un guide tous les

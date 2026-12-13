@@ -149,6 +149,90 @@
     bandeaux compris, comme ⇧C et C. Échap désélectionne.
   </p>
 
+  <h3>L'outline</h3>
+  <p>
+    La colonne « Outline », à droite du diff net, liste dans l'ordre du texte les divisions, les sections et les
+    paragraphes d'un côté du diff net, comme la vue Outline de RDz : toutes les sections, celles de l'ENVIRONMENT et
+    de la DATA DIVISION comprises, les DECLARATIVES avec leurs sections, et les paragraphes de la PROCEDURE DIVISION,
+    sous leur section ou sous leur division. Une copy sans division montre ses sections et ses paragraphes au premier
+    niveau. Les articles de données, les COPY, PROGRAM-ID, FILE-CONTROL et les autres paragraphes des deux premières
+    divisions n'y sont pas. Chaque nom est écrit comme dans la source, jusqu'au mot DIVISION ou SECTION.
+  </p>
+  <p>
+    L'outline montre un côté à la fois, l'Après à l'ouverture. Un clic dans le code de la colonne de gauche montre
+    l'outline de la base reconstituée, un clic dans celle de droite l'outline de l'Après ; la bascule Base / Après de
+    son en-tête fait de même. En vue unifiée, une ligne de la base montre la base, une ligne de l'Après l'Après, et une
+    ligne inchangée garde le côté affiché. En vue côte à côte, un clic sur la case vide d'une rangée, en face d'un ajout
+    ou d'une suppression, montre le côté de cette case. Le côté est gardé d'une source à l'autre et d'une vue à
+    l'autre, comme le choix de la vue, mais pas d'une ouverture de NetDiff à l'autre.
+  </p>
+  <p>
+    Un nœud s'étend de son en-tête jusqu'à l'en-tête suivant (paragraphe, section ou division), ou jusqu'à la fin de
+    la source : les commentaires placés juste au-dessus d'un en-tête appartiennent au nœud qui précède. Les lignes qui
+    précèdent le premier en-tête ne sont dans aucun nœud.
+  </p>
+  <p>
+    Chaque nœud porte un repère du diff net, à droite de son nom, de la couleur des repères du ruban, et que son
+    infobulle nomme : ajouté, son nom n'existe que dans l'Après ; supprimé, il n'existe que dans la base reconstituée ;
+    modifié, il existe des deux côtés et le diff net touche ses lignes du côté affiché. Un nœud est reconnu d'un côté à
+    l'autre par son nom, casse ignorée, celui d'un paragraphe qualifié par sa section, comme dans le comparateur
+    d'Eclipse ; deux nœuds de même nom sous le même parent se reconnaissent dans leur ordre. Un paragraphe renommé
+    apparaît donc supprimé sous son ancien nom, dans l'outline de la base, et ajouté sous le nouveau, dans celle de
+    l'Après : pense à vérifier les PERFORM qui l'appellent. Un paragraphe déplacé apparaît modifié des deux côtés.
+  </p>
+  <p>
+    Le repère se pose sur le nœud le plus profond qui contient chaque ligne touchée, avec la portée ci-dessus : la
+    seule modification de la boîte de commentaires d'un paragraphe marque le paragraphe qui précède. Une différence
+    qui n'a aucune ligne du côté affiché marque le nœud de la ligne juste au-dessus de l'endroit où manquent ses
+    lignes. Chaque parent d'un nœud marqué est marqué modifié, sauf s'il est lui-même ajouté ou supprimé : une division
+    ou une section montre ainsi qu'elle contient du travail. Un losange orange marque le nœud qui contient un
+    chevauchement, bandeaux compris, et ses parents. Les repères suivent le diff net affiché, « Ignorer les espaces »
+    et « Ignorer la casse » compris.
+  </p>
+  <p>
+    L'outline met en évidence le nœud où tu es : le plus profond qui contient la ligne cliquée, le paragraphe plutôt
+    que sa section, la WORKING-STORAGE SECTION pour une ligne de ses données. Dans une différence, c'est le nœud de la
+    ligne cliquée ; pour une case vide, celui de la ligne juste au-dessus de l'endroit où manquent les lignes ; avant le
+    premier en-tête, aucun. Le nœud mis en évidence défile dans l'outline pour rester visible. Faire défiler le diff ne
+    le déplace pas, et passer d'une vue à l'autre le garde.
+  </p>
+  <p>
+    L'outline suit aussi la navigation, sans changer de côté : N et P, un clic sur le ruban ou sur le numéro d'une
+    ligne d'une différence, C et ⇧C, un clic sur le repère d'un chevauchement ou sur la barre de son bandeau mettent
+    en évidence le nœud de la différence ou du chevauchement sélectionné, celui de sa première ligne du côté affiché
+    ou, s'il n'en a aucune de ce côté, celui de la ligne juste au-dessus de l'endroit où manquent ses lignes ; F7 et
+    ⇧F7, celui de l'occurrence atteinte. Seuls un clic dans le code et la bascule Base / Après changent de côté. Un
+    nouveau diff net, après un toggle ou un collage, efface la mise en évidence ; de retour sur une source, l'outline
+    met en évidence le nœud de sa différence ou de son chevauchement encore sélectionné. Après un saut vers un nom de
+    l'outline, N et P partent de la différence sélectionnée s'il y en a une, sinon de l'écran.
+  </p>
+  <p>
+    Un clic sur un nom amène son en-tête, du côté affiché, à 40 px du haut du diff, ou aussi près que possible en fin
+    de source, en dépliant au besoin la zone repliée qui le cache, et l'encadre un court instant : depuis l'outline de
+    la base, c'est la ligne de la base, même l'en-tête d'un paragraphe supprimé. La différence sélectionnée et la mise
+    en évidence des occurrences restent ce qu'elles étaient. Le nœud cliqué devient le nœud mis en évidence. Ctrl+F
+    trouve aussi les noms de l'outline.
+  </p>
+  <p>
+    Le triangle ▾ d'une division ou d'une section la réduit d'un clic, comme dans RDz, et ▸ la développe : ses
+    nœuds disparaissent de l'outline, et Ctrl+F ne les trouve plus. L'outline est toute développée à chaque nouveau
+    diff net, et quand tu passes à l'autre côté ou à une autre source ; ce que tu as réduit n'est retenu nulle part.
+    Le nœud mis en évidence développe ses parents réduits, comme « Lier à l'éditeur » dans RDz.
+  </p>
+  <p>
+    Au clavier, Tab mène à l'outline, sur le nœud mis en évidence, ou à défaut sur le premier. ↑ et ↓ passent d'un
+    nœud à l'autre, → développe un nœud ou va à son premier enfant, ← le réduit ou va à son parent, Début et Fin
+    vont au premier et au dernier nœud. Entrée saute au nœud, le focus restant dans l'outline. Taper une lettre n'y
+    cherche pas de nom : les raccourcis du diff (N, P, C, F7, Échap) y gardent leur effet.
+  </p>
+  <p>
+    Le bouton « Replier l'outline », en bas de sa colonne, la réduit à une bande étroite qui garde, écrit de haut en
+    bas, le nom du nœud mis en évidence : le diff net prend la largeur libérée. Repliée, l'outline suit toujours
+    l'endroit où tu es, et la bande change de nom avec lui. Le bouton de la bande la rouvre ; replier ou rouvrir
+    l'outline ne change ni le côté affiché, ni le nœud mis en évidence. Replie aussi le panneau pour donner toute la
+    largeur au diff. NetDiff s'ouvre toujours avec l'outline ouverte.
+  </p>
+
   <h3>Ce qu'aucun contrôle ne détecte</h3>
   <p>
     Un change set oublié est compté comme écart tiers : son travail passe pour celui d'un autre Work Item et

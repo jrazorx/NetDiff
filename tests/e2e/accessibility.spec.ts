@@ -1,7 +1,7 @@
 // L'accessibilité (spec, story 101) : dans les deux thèmes, un contraste AA pour tout texte coloré sur ses
-// fonds, survol et sélection compris, et 3:1 pour les repères du ruban ; aucune information ne repose sur
-// la seule couleur, hors les deux exceptions assumées de la spec (le type d'un repère dans le ruban, les
-// mots surlignés).
+// fonds, survol et sélection compris, et 3:1 pour les repères du ruban et de l'outline ; aucune information
+// ne repose sur la seule couleur, hors les deux exceptions assumées de la spec (le type d'un repère dans le
+// ruban, les mots surlignés).
 
 import type { Locator, Page } from '@playwright/test';
 import { INVERTED_PAIR } from '../cobol/input-errors.ts';
@@ -9,7 +9,7 @@ import { OVERLAP_CHAIN } from '../cobol/overlap-chain.ts';
 import { PGM0, PGM0_LINES, text } from '../cobol/pgm0.ts';
 import { contrastRatio, lowContrastTexts, paintedBackground, parseColor, shownColors, type Box, type ContrastFailure } from './contrast.ts';
 import { clickWord } from './click-word.ts';
-import { expect, test, type NetDiffPage } from './fixtures.ts';
+import { expect, OUTLINE_WIDTH, test, type NetDiffPage } from './fixtures.ts';
 import { hex } from './pixels.ts';
 
 /** Les lignes de données d'un exemplaire `t` : commentaire, niveaux, marqueur de copy, PIC, littéral, nombre. */
@@ -310,9 +310,9 @@ function colorOf(app: NetDiffPage, line: string, word: string): Promise<string> 
 
 for (const { theme, name } of THEMES) {
   test.describe(`contraste AA, ${name}`, () => {
-    // Assez haute pour montrer tout le diff net sans le faire défiler, et assez large pour ses deux colonnes à
-    // côté du panneau ouvert (ADR-0006).
-    test.use({ viewport: { width: 1600, height: 1700 } });
+    // Assez haute pour montrer tout le diff net sans le faire défiler, et assez large pour ses deux colonnes
+    // entre le panneau ouvert et l'outline (ADR-0006, ADR-0008).
+    test.use({ viewport: { width: 1600 + OUTLINE_WIDTH, height: 1700 } });
 
     test('l’assistant de saisie et l’aide : étapes, frise, étiquette compacte, diff d’un écart tiers', async ({ app, page }) => {
       const failures: string[] = [];
@@ -385,6 +385,47 @@ for (const { theme, name } of THEMES) {
       await audit('✕ survolée', 'nav[aria-label="Sources"]');
       await app.removeSource('Nouvelle source');
       await audit('source retirée, « Annuler »', 'nav[aria-label="Sources"]');
+
+      expect(failures).toEqual([]);
+    });
+
+    test('l’outline : nœuds et triangles, nœud réduit, survolé, mis en évidence, au focus ; la bascule enfoncée et survolée', async ({
+      app,
+      page,
+    }) => {
+      const failures: string[] = [];
+      const audit = async (where: string) => failures.push(...listed(where, await lowContrastTexts(page, { root: 'aside[aria-label="Outline"]' })));
+      const highlighted = app.outlineTree.locator('[aria-current="true"]');
+      await app.open();
+      await app.useTheme(theme);
+
+      await audit('outline en attente');
+      await app.pasteChain(PALETTE_CHAIN);
+      await expect(app.outlineNode('1000-traiter-u')).toBeVisible();
+      await audit('au repos, tout développé');
+      await app.outlineTwisty('DATA DIVISION').click();
+      await page.mouse.move(0, 0);
+      await audit('une division réduite');
+      await app.outlineNode('1000-traiter-u').hover();
+      await audit('nœud survolé');
+      await app.line('move 2 to ws-sep-2').last().click();
+      await expect(highlighted).toHaveCount(1);
+      await page.mouse.move(0, 0);
+      await audit('nœud mis en évidence');
+      await highlighted.hover();
+      await audit('nœud mis en évidence survolé');
+      await page.mouse.move(0, 0);
+      await app.outlineSide('Après').focus();
+      await page.keyboard.press('Tab');
+      await expect(highlighted).toBeFocused();
+      await audit('nœud mis en évidence, au focus');
+      await page.keyboard.press('ArrowUp');
+      await audit('nœud au focus');
+      await app.outlineSide('Base').hover();
+      await audit('bascule survolée');
+      await app.outlineSide('Base').click();
+      await page.mouse.move(0, 0);
+      await audit('outline de la base');
 
       expect(failures).toEqual([]);
     });
@@ -488,5 +529,41 @@ for (const { theme, name } of THEMES) {
         expect(failures).toEqual([]);
       });
     }
+
+    test('l’outline de chaque côté : ses noms au repos, survolé et mis en évidence ; ses repères à 3:1', async ({ app, page }) => {
+      const failures: string[] = [];
+      const audit = async (where: string) => failures.push(...listed(where, await lowContrastTexts(page, { root: 'aside[aria-label="Outline"]' })));
+      const seen = new Set<string>();
+      await app.open();
+      await app.useTheme(theme);
+      // Un paragraphe renommé, un supprimé, un ajouté, des modifiés, et deux chevauchements.
+      await app.pasteChain(PALETTE_CHAIN);
+      await expect(app.netDiffStep).not.toHaveAttribute('aria-busy', 'true');
+
+      for (const side of ['Après', 'Base'] as const) {
+        await app.outlineSide(side).click();
+        await page.mouse.move(0, 0);
+        await audit(`outline ${side}, au repos`);
+        await app.outlineNode('1000-traiter-u').hover();
+        await audit(`outline ${side}, nom survolé`);
+        await app.outlineNode('1000-traiter-u').click();
+        await expect(app.outlineNode('1000-traiter-u')).toHaveAttribute('aria-current', 'true');
+        await page.mouse.move(0, 0);
+        await audit(`outline ${side}, nœud mis en évidence`);
+
+        // Les repères, sur le fond de la colonne : 3:1 (WCAG 1.4.11, éléments graphiques).
+        const column = await paintedBackground(page, (await app.outline.boundingBox())!);
+        for (const mark of await app.outlineTree.getByRole('img').all()) {
+          const title = (await mark.getAttribute('title'))!;
+          seen.add(title);
+          const color = parseColor(await mark.evaluate((element) => getComputedStyle(element).backgroundColor)).rgb;
+          const ratio = contrastRatio(color, column);
+          if (ratio < 3) failures.push(`outline ${side}, repère « ${title} » ${hex(color)} sur ${hex(column)} → ${ratio.toFixed(2)}:1`);
+        }
+      }
+
+      expect([...seen].sort()).toEqual(['ajouté', 'chevauchement', 'modifié', 'supprimé']);
+      expect(failures).toEqual([]);
+    });
   });
 }

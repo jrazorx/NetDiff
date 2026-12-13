@@ -22,6 +22,14 @@ _Avoid_: fichier, membre, objet, copybook
 La colonne 12 d'une ligne COBOL, où commencent les instructions. C'est le nom que lui donne RDz.
 _Avoid_: zone B, Area B
 
+**Paragraphe** (Paragraph):
+Un paragraphe de la PROCEDURE DIVISION : son en-tête, un nom suivi d'un point écrit avant la colonne B, et toutes les lignes jusqu'à l'en-tête suivant (paragraphe, section ou division), y compris les commentaires placés juste au-dessus de cet en-tête. PROGRAM-ID, FILE-CONTROL et les autres paragraphes des deux premières divisions n'en sont pas.
+_Avoid_: label, routine
+
+**Outline** (Outline):
+La liste, dans l'ordre du texte, des divisions, des sections et des paragraphes d'un côté du diff net : la base reconstituée ou l'Après. C'est le nom de la vue de RDz qui fait la même chose.
+_Avoid_: plan, structure
+
 ### La chaîne de change sets
 
 **Change set** (Change set):

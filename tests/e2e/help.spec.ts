@@ -113,6 +113,93 @@ test('l’aide décrit les boutons de navigation : le compte, le tour, les cheva
   await expect(help).toContainText('Échap désélectionne');
 });
 
+test('l’aide décrit l’outline : ce qu’elle liste, le côté affiché, la portée d’un nœud, la mise en évidence et le saut', async ({
+  app,
+  page,
+}) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help.getByRole('heading', { name: "L'outline" })).toBeVisible();
+  await expect(help).toContainText(
+    "La colonne « Outline », à droite du diff net, liste dans l'ordre du texte les divisions, les sections et les paragraphes d'un côté du diff net",
+  );
+  await expect(help).toContainText('Une copy sans division montre ses sections et ses paragraphes au premier niveau');
+  await expect(help).toContainText('PROGRAM-ID, FILE-CONTROL et les autres paragraphes des deux premières divisions');
+  await expect(help).toContainText("les commentaires placés juste au-dessus d'un en-tête appartiennent au nœud qui précède");
+  await expect(help).toContainText("L'outline montre un côté à la fois, l'Après à l'ouverture");
+  await expect(help).toContainText(
+    "Un clic dans le code de la colonne de gauche montre l'outline de la base reconstituée, un clic dans celle de droite l'outline de l'Après",
+  );
+  await expect(help).toContainText('la bascule Base / Après de son en-tête fait de même');
+  await expect(help).toContainText('une ligne inchangée garde le côté affiché');
+  await expect(help).toContainText("un clic sur la case vide d'une rangée, en face d'un ajout ou d'une suppression, montre le côté de cette case");
+  await expect(help).toContainText("Le côté est gardé d'une source à l'autre et d'une vue à l'autre");
+  await expect(help).toContainText("L'outline met en évidence le nœud où tu es : le plus profond qui contient la ligne cliquée");
+  await expect(help).toContainText("Dans une différence, c'est le nœud de la ligne cliquée");
+  await expect(help).toContainText("pour une case vide, celui de la ligne juste au-dessus de l'endroit où manquent les lignes");
+  await expect(help).toContainText('Faire défiler le diff ne le déplace pas');
+  await expect(help).toContainText('Un clic sur un nom amène son en-tête, du côté affiché, à 40 px du haut du diff');
+  await expect(help).toContainText("depuis l'outline de la base, c'est la ligne de la base, même l'en-tête d'un paragraphe supprimé");
+  await expect(help).toContainText('La différence sélectionnée et la mise en évidence des occurrences restent ce qu');
+  await expect(help).toContainText('Le nœud cliqué devient le nœud mis en évidence');
+});
+
+test('l’aide dit que l’outline suit la navigation, sans changer de côté', async ({ app, page }) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help).toContainText("L'outline suit aussi la navigation, sans changer de côté");
+  await expect(help).toContainText(
+    "N et P, un clic sur le ruban ou sur le numéro d'une ligne d'une différence, C et ⇧C, un clic sur le repère d'un chevauchement ou sur la barre de son bandeau mettent en évidence le nœud de la différence ou du chevauchement sélectionné",
+  );
+  await expect(help).toContainText("la ligne juste au-dessus de l'endroit où manquent ses lignes");
+  await expect(help).toContainText("F7 et ⇧F7, celui de l'occurrence atteinte");
+  await expect(help).toContainText('Seuls un clic dans le code et la bascule Base / Après changent de côté');
+  await expect(help).toContainText('Un nouveau diff net, après un toggle ou un collage, efface la mise en évidence');
+  await expect(help).toContainText("de retour sur une source, l'outline met en évidence le nœud de sa différence ou de son chevauchement encore sélectionné");
+  await expect(help).toContainText("Après un saut vers un nom de l'outline, N et P partent de la différence sélectionnée s'il y en a une, sinon de l'écran");
+});
+
+test('l’aide décrit l’arbre de l’outline : réduire et développer un nœud, et le clavier', async ({ app, page }) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help).toContainText("Le triangle ▾ d'une division ou d'une section la réduit d'un clic, comme dans RDz, et ▸ la développe");
+  await expect(help).toContainText(
+    "L'outline est toute développée à chaque nouveau diff net, et quand tu passes à l'autre côté ou à une autre source ; ce que tu as réduit n'est retenu nulle part",
+  );
+  await expect(help).toContainText("Le nœud mis en évidence développe ses parents réduits, comme « Lier à l'éditeur » dans RDz");
+  await expect(help).toContainText("Tab mène à l'outline, sur le nœud mis en évidence, ou à défaut sur le premier");
+  await expect(help).toContainText("↑ et ↓ passent d'un nœud à l'autre, → développe un nœud ou va à son premier enfant, ← le réduit ou va à son parent");
+  await expect(help).toContainText("Entrée saute au nœud, le focus restant dans l'outline");
+  await expect(help).toContainText('les raccourcis du diff (N, P, C, F7, Échap) y gardent leur effet');
+});
+
+test('l’aide décrit les repères de l’outline, la règle de portée qu’ils suivent et le cas du renommage', async ({ app, page }) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help).toContainText('Chaque nœud porte un repère du diff net, à droite de son nom, de la couleur des repères du ruban');
+  await expect(help).toContainText("ajouté, son nom n'existe que dans l'Après ; supprimé, il n'existe que dans la base reconstituée");
+  await expect(help).toContainText('modifié, il existe des deux côtés et le diff net touche ses lignes du côté affiché');
+  await expect(help).toContainText("par son nom, casse ignorée, celui d'un paragraphe qualifié par sa section");
+  await expect(help).toContainText(
+    "Un paragraphe renommé apparaît donc supprimé sous son ancien nom, dans l'outline de la base, et ajouté sous le nouveau, dans celle de l'Après",
+  );
+  await expect(help).toContainText('pense à vérifier les PERFORM qui l');
+  await expect(help).toContainText('Un paragraphe déplacé apparaît modifié des deux côtés');
+  await expect(help).toContainText('Le repère se pose sur le nœud le plus profond qui contient chaque ligne touchée');
+  await expect(help).toContainText("la seule modification de la boîte de commentaires d'un paragraphe marque le paragraphe qui précède");
+  await expect(help).toContainText("Chaque parent d'un nœud marqué est marqué modifié, sauf s'il est lui-même ajouté ou supprimé");
+  await expect(help).toContainText('Un losange orange marque le nœud qui contient un chevauchement, bandeaux compris, et ses parents');
+  await expect(help).toContainText('« Ignorer les espaces » et « Ignorer la casse » compris');
+});
+
 test('l’aide dit la limite qu’aucun contrôle ne détecte : un change set oublié', async ({ app, page }) => {
   await app.open();
 
@@ -134,6 +221,23 @@ test('l’aide décrit le repli du panneau : la bande qui garde le nom de la sou
   await expect(help).toContainText('qui garde le nom de la source affichée');
   await expect(help).toContainText("Le bouton » de la bande rouvre le panneau tel qu'il était");
   await expect(help).toContainText("NetDiff s'ouvre toujours avec le panneau déplié");
+});
+
+test('l’aide décrit le repli de l’outline : la bande qui garde le nom du nœud mis en évidence, le côté gardé, l’outline ouverte à chaque ouverture', async ({
+  app,
+  page,
+}) => {
+  await app.open();
+
+  const help = await openHelp(page);
+
+  await expect(help).toContainText(
+    "Le bouton « Replier l'outline », en bas de sa colonne, la réduit à une bande étroite qui garde, écrit de haut en bas, le nom du nœud mis en évidence",
+  );
+  await expect(help).toContainText('la bande change de nom avec lui');
+  await expect(help).toContainText("replier ou rouvrir l'outline ne change ni le côté affiché, ni le nœud mis en évidence");
+  await expect(help).toContainText('Replie aussi le panneau pour donner toute la largeur au diff');
+  await expect(help).toContainText("NetDiff s'ouvre toujours avec l'outline ouverte");
 });
 
 test('l’aide rappelle la confidentialité : rien ne quitte le navigateur, rien n’est conservé', async ({ app, page }) => {

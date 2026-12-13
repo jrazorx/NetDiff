@@ -15,7 +15,7 @@
 // Ses occurrences ont leur voie sur le ruban et leur compte dans la ligne d'état. F7 et ⇧F7 passent de
 // l'une à l'autre, par la navigation des différences, depuis le mot cliqué ou le texte sélectionné.
 
-import type { NetDiff } from '../engine';
+import type { NetDiff, SideKind } from '../engine';
 import { characterAt, domPoint, type CellLine, type CodeCells } from './code-cells';
 import { visibleRange } from './columns';
 import type { DisplayItem } from './display-items';
@@ -23,7 +23,7 @@ import { ROW_HEIGHT, type Side } from './document';
 import { countedRank, drawSearch, placeSearch, type PlacedOccurrences } from './highlight';
 import type { Layout } from './layout';
 import { step, type Screen } from './navigation';
-import { TextIndex, WordIndex, wordAround, type Search, type SideKind, type Word } from './occurrences';
+import { TextIndex, WordIndex, wordAround, type Search, type Word } from './occurrences';
 import type { OccurrenceLane, Ribbon } from './ribbon';
 import { occurrenceMarkerTitle, type HighlightSummary, type SideNames } from './texts';
 
@@ -71,6 +71,8 @@ export interface HighlightHost {
   unfold(item: number): void;
   /** Un avis passager, quand F7 fait le tour. */
   notice(message: string): void;
+  /** Une occurrence amenée à l'écran par F7, ⇧F7 ou le ruban : la ligne `line` du côté `side`. */
+  reached(side: SideKind, line: number): void;
   /** Appelé à chaque changement de la mise en évidence ou de son compte, avec ce qu'en dit la ligne d'état (null : plus rien). */
   report(summary: HighlightSummary | null): void;
 }
@@ -129,6 +131,8 @@ export class Highlighter {
     this.#host.center(layout.rowOf(place));
     this.#current = index;
     this.#report();
+    const { side, line } = this.#active!.placed.occurrences[index]!;
+    this.#host.reached(side, line);
   }
 
   /**

@@ -5,7 +5,7 @@ import type { LaunchOptions, Locator } from '@playwright/test';
 import { OVERLAP_CHAIN } from '../cobol/overlap-chain.ts';
 import { PGM0_LINES, insertBefore, text } from '../cobol/pgm0.ts';
 import { syntheticChangeSet } from '../cobol/volume.ts';
-import { expect, test as base, type NetDiffPage } from './fixtures.ts';
+import { expect, OUTLINE_WIDTH, test as base, type NetDiffPage } from './fixtures.ts';
 import { cssColor, hex, pixels } from './pixels.ts';
 import { ribbonMismatches } from './ribbon.ts';
 
@@ -20,9 +20,9 @@ const test = base.extend<object, { launchOptions: LaunchOptions }>({
   ],
 });
 
-// Un écran large : le côte à côte (environ 1 150 px) tient en entier à côté du panneau ouvert (ADR-0006),
-// et chaque différence défilée à l'écran s'y voit sur toute sa largeur.
-test.use({ viewport: { width: 1600, height: 720 } });
+// Un écran large : le côte à côte (environ 1 150 px) tient en entier entre le panneau ouvert et l'outline
+// (ADR-0006, ADR-0008), et chaque différence défilée à l'écran s'y voit sur toute sa largeur.
+test.use({ viewport: { width: 1600 + OUTLINE_WIDTH, height: 720 } });
 
 /**
  * PGM0 dont le change set supprime `MOVE SPACES TO WS-LIB` (ligne 9), remplace `MOVE 'E001'` (ligne 15)
