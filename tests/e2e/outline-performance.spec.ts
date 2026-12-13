@@ -12,6 +12,9 @@ import { expect, scrollerOf, test } from './fixtures.ts';
 /** Un défilement rapide : un écran par frame, pendant 240 frames. */
 const FRAMES = 240;
 
+/** Le défilement avec et sans l'outline se mesure en huit tours alternés, de FRAMES / ROUNDS frames chacun. */
+const ROUNDS = 8;
+
 // La trace d'un échec garde les actions, la console et les captures d'écran, mais pas les instantanés du DOM : sur
 // ces 230 000 éléments, Playwright en prenait avant et après chaque action, sept fois la durée des tests (2,3 min
 // au lieu de 20 s par navigateur), et son traceur gardait lui-même de la mémoire et du travail dans la page mesurée.
@@ -241,18 +244,29 @@ test('l’outline ouverte ne ralentit pas le défilement d’une source de 45 00
   await app.pasteChangeSet(changeSet.before, changeSet.after);
   await expect(app.difference(changeSet.differences)).toBeAttached({ timeout: 30_000 });
 
-  // Le même défilement, l'outline ouverte, puis repliée en sa bande : seule la colonne de l'outline change.
-  const open = await renderingCost(page);
-  await page.getByRole('button', { name: "Replier l'outline" }).click();
-  const folded = await renderingCost(page);
+  // Le même défilement, l'outline ouverte, puis repliée en sa bande : seule la colonne de l'outline change. Les deux
+  // états alternent, huit fois chacun : mesurés une fois chacun et toujours dans le même ordre, la dérive de la
+  // machine pendant le test (ramasse-miettes, runner partagé de la CI) tombait sur l'un des deux, et l'écart entre
+  // eux allait de − 16 % à + 29 % sur la CI pour un même commit.
+  // Le bouton qui replie l'outline, puis celui de la bande qui la rouvre, trouvés par la colonne qu'ils commandent :
+  // un sélecteur de rôle parcourrait les 230 000 éléments du diff à chaque clic.
+  const foldButton = page.locator('button[aria-controls="outline"]');
+  const scroller = await diffScroller(page);
+  const durations = { open: [] as number[], folded: [] as number[] };
+  for (let round = 0; round < ROUNDS; round++) {
+    durations.open.push(...(await frameDurations(scroller, FRAMES / ROUNDS)));
+    await foldButton.click();
+    durations.folded.push(...(await frameDurations(scroller, FRAMES / ROUNDS)));
+    await foldButton.click();
+  }
 
-  const measures = { open, folded };
+  const measures = { open: frameStats(durations.open), folded: frameStats(durations.folded) };
   console.log(`Défilement et outline (${test.info().project.name}) : ${JSON.stringify(measures)}`);
   test.info().annotations.push({ type: 'performance', description: JSON.stringify(measures) });
 
-  // Mesuré seul (Edge et Chrome) : 7,5 à 8 ms par frame dans les deux cas. Une outline que chaque frame du diff
-  // redessine en ajoutait plus de la moitié (+ 55 %).
-  expect(open.median).toBeLessThan(folded.median * 1.25);
+  // Mesuré seul (Edge et Chrome) : 8 à 11 ms par frame, et moins de 3 % d'écart entre les deux états. Une outline
+  // que chaque frame du diff redessine en ajoutait plus de la moitié (+ 55 %).
+  expect(measures.open.median).toBeLessThan(measures.folded.median * 1.25);
 });
 
 /** Ce que montre l'outline après un clic : le nom de l'arbre, le nœud mis en évidence, et s'il est en entier en vue. */
@@ -381,9 +395,8 @@ async function retained(page: Page): Promise<{ heap: number; nodes: number }> {
  * (styles, mise en page, peinture). Contrairement à l'écart entre deux frames, cette durée ne dépend pas de la
  * fréquence de l'écran.
  */
-async function renderingCost(page: Page): Promise<{ median: number; p95: number }> {
-  const scroller = await diffScroller(page);
-  return page.evaluate(async ({ frames, scroller }) => {
+async function frameDurations(scroller: ElementHandle<HTMLElement>, frames: number): Promise<number[]> {
+  return scroller.evaluate(async (scroller, frames) => {
     scroller.scrollTop = 0;
     await new Promise(requestAnimationFrame);
     const channel = new MessageChannel();
@@ -404,8 +417,13 @@ async function renderingCost(page: Page): Promise<{ median: number; p95: number 
       durations.push(duration);
     }
     channel.port1.close();
-    const sorted = [...durations].sort((a, b) => a - b);
-    const round = (ms: number) => Math.round(ms * 10) / 10;
-    return { median: round(sorted[Math.floor(sorted.length / 2)]!), p95: round(sorted[Math.floor(sorted.length * 0.95)]!) };
-  }, { frames: FRAMES, scroller });
+    return durations;
+  }, frames);
+}
+
+/** La médiane et le 95e centile des durées de frame, au dixième de milliseconde. */
+function frameStats(durations: readonly number[]): { median: number; p95: number } {
+  const sorted = [...durations].sort((a, b) => a - b);
+  const round = (ms: number) => Math.round(ms * 10) / 10;
+  return { median: round(sorted[Math.floor(sorted.length / 2)]!), p95: round(sorted[Math.floor(sorted.length * 0.95)]!) };
 }
