@@ -5,7 +5,7 @@
 import type { Locator } from '@playwright/test';
 import { text } from '../cobol/pgm0.ts';
 import { clickWord } from './click-word.ts';
-import { expect, test, type NetDiffPage } from './fixtures.ts';
+import { expect, OUTLINE_WIDTH, test, type NetDiffPage } from './fixtures.ts';
 import { selectText } from './select-text.ts';
 
 /** Des lignes de remplissage, toutes différentes : assez pour éloigner deux occurrences de plus d'un écran. */
@@ -71,8 +71,8 @@ function highlightStatus(app: NetDiffPage): Locator {
 const open = (app: NetDiffPage) => app.openChangeSet(text(BEFORE_LINES), text(AFTER_LINES));
 
 // Un écran bas : deux occurrences éloignées ne s'y voient jamais ensemble. La colonne du diff garde la même
-// largeur à côté du panneau et de l'outline (260 px, ADR-0008).
-test.use({ viewport: { width: 1660, height: 420 } });
+// largeur à côté du panneau et de l'outline (ADR-0008).
+test.use({ viewport: { width: 1400 + OUTLINE_WIDTH, height: 420 } });
 
 test('F7 et ⇧F7 passent d’une occurrence à l’autre dans l’ordre du document, et la ligne d’état dit « n sur N »', async ({ app, page }) => {
   await open(app);

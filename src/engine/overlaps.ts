@@ -15,6 +15,7 @@
 
 import type { Difference, LineRange, Overlap, OverlapEvent, OverlapEventKind, OverlapNature, OverlapPlace } from './index';
 import { differencesOf, type LineChanges } from './line-diff';
+import { firstIndex } from './sorted';
 import { ALIVE, BEFORE_1, changeSetOf, isWorkItem, type Weave } from './weave';
 
 /** Une modification qui fait chevauchement, en lignes du weave. */
@@ -471,12 +472,5 @@ class Places {
  * la contient ou la suit ; `differences.length` s'il n'y en a pas. Les plages se suivent dans l'ordre.
  */
 function firstEndingAfter(differences: readonly Difference[], line: number, range: (difference: Difference) => LineRange): number {
-  let low = 0;
-  let high = differences.length;
-  while (low < high) {
-    const middle = (low + high) >> 1;
-    if (range(differences[middle]!).end > line) high = middle;
-    else low = middle + 1;
-  }
-  return low;
+  return firstIndex(differences, (difference) => range(difference).end > line);
 }

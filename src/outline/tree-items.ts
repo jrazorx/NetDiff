@@ -6,6 +6,7 @@
 // une nouvelle outline reprend les éléments en place et n'y change que ce qui diffère : le focus reste sur le
 // sien, et passer d'un côté à l'autre ne reconstruit pas l'arbre.
 
+import { element } from '../diff-view/document';
 import type { Outline, OutlineMark, OutlineNode } from '../engine';
 
 /** Le nom de chaque repère : son infobulle, et son texte pour un lecteur d'écran. */
@@ -58,11 +59,15 @@ export class TreeItems {
         added.append(item);
       }
       attribute(item, 'class', node.kind);
+      // Son nom est son libellé seul ; ses repères, des images nommées, en sont la description.
       attribute(item, 'aria-label', node.label);
+      const marks = [...(node.mark ? [markId(index)] : []), ...(node.overlap ? [overlapId(index)] : [])];
+      if (marks.length > 0) attribute(item, 'aria-describedby', marks.join(' '));
+      else item.removeAttribute('aria-describedby');
       attribute(item, 'aria-level', String(shape.level[index]));
       attribute(item, 'aria-posinset', String(shape.position[index]));
       attribute(item, 'aria-setsize', String(shape.siblings[index]));
-      this.#shown[index] = this.#fill(item, node, shape.expandable[index]!, this.#shown[index]);
+      this.#shown[index] = this.#fill(item, node, index, shape.expandable[index]!, this.#shown[index]);
     });
     for (const item of this.#items.splice(outline.length)) item.remove();
     this.#shown.length = outline.length;
@@ -89,7 +94,7 @@ export class TreeItems {
    * Le contenu de l'élément d'un nœud : repris de ce qu'il montrait, `before`, s'il a les mêmes repères et le même
    * triangle, sinon refait.
    */
-  #fill(item: HTMLElement, node: OutlineNode, expandable: boolean, before: Shown | undefined): Shown {
+  #fill(item: HTMLElement, node: OutlineNode, index: number, expandable: boolean, before: Shown | undefined): Shown {
     if (before && !!before.twisty === expandable && before.node.mark === node.mark && before.node.overlap === node.overlap) {
       if (before.node.label !== node.label) {
         before.name.title = node.label;
@@ -109,8 +114,8 @@ export class TreeItems {
     line.append(name);
     item.replaceChildren(line);
     // Un repère est une image nommée, hors du nom du nœud, qui reste son libellé seul.
-    if (node.mark) item.append(mark(node.mark, MARK_NAMES[node.mark]));
-    if (node.overlap) item.append(mark('overlap', 'chevauchement'));
+    if (node.mark) item.append(mark(node.mark, MARK_NAMES[node.mark], markId(index)));
+    if (node.overlap) item.append(mark('overlap', 'chevauchement', overlapId(index)));
     return { node, name, twisty };
   }
 }
@@ -120,16 +125,19 @@ function attribute(item: HTMLElement, name: string, value: string): void {
   if (item.getAttribute(name) !== value) item.setAttribute(name, value);
 }
 
-/** Un élément de cette classe. */
-function element(tag: string, className: string): HTMLElement {
-  const element = document.createElement(tag);
-  element.className = className;
-  return element;
+// Les identifiants des repères du nœud de ce rang, son repère du diff net et son losange : uniques dans la page, où
+// l'arbre de l'outline n'est qu'une fois.
+function markId(index: number): string {
+  return `outline-mark-${index}`;
+}
+function overlapId(index: number): string {
+  return `outline-overlap-${index}`;
 }
 
-/** Un repère, de cette classe : une image nommée. */
-function mark(kind: string, name: string): HTMLElement {
+/** Un repère, de cette classe : une image nommée, que désigne l'identifiant `id`. */
+function mark(kind: string, name: string, id: string): HTMLElement {
   const mark = element('span', `mark ${kind}`);
+  mark.id = id;
   mark.setAttribute('role', 'img');
   mark.setAttribute('aria-label', name);
   mark.title = name;

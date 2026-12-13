@@ -197,14 +197,14 @@
     le déplace pas, et passer d'une vue à l'autre le garde.
   </p>
   <p>
-    L'outline suit aussi la navigation, sans changer de côté : N et P, un clic sur le ruban, C et ⇧C, un clic sur le
-    repère d'un chevauchement ou sur la barre de son bandeau mettent en évidence le nœud de la différence ou du
-    chevauchement sélectionné, celui de sa première ligne du côté affiché ou, s'il n'en a aucune de ce côté, celui de
-    la ligne juste au-dessus de l'endroit où manquent ses lignes ; F7 et ⇧F7, celui de l'occurrence atteinte. Seuls un
-    clic dans le code et la bascule Base / Après changent de côté. Un nouveau diff net, après un toggle ou un collage,
-    efface la mise en évidence ; de retour sur une source, l'outline met en évidence le nœud de sa différence ou de son
-    chevauchement encore sélectionné. Après un saut vers un nom de l'outline, N et P partent de la différence
-    sélectionnée s'il y en a une, sinon de l'écran.
+    L'outline suit aussi la navigation, sans changer de côté : N et P, un clic sur le ruban ou sur le numéro d'une
+    ligne d'une différence, C et ⇧C, un clic sur le repère d'un chevauchement ou sur la barre de son bandeau mettent
+    en évidence le nœud de la différence ou du chevauchement sélectionné, celui de sa première ligne du côté affiché
+    ou, s'il n'en a aucune de ce côté, celui de la ligne juste au-dessus de l'endroit où manquent ses lignes ; F7 et
+    ⇧F7, celui de l'occurrence atteinte. Seuls un clic dans le code et la bascule Base / Après changent de côté. Un
+    nouveau diff net, après un toggle ou un collage, efface la mise en évidence ; de retour sur une source, l'outline
+    met en évidence le nœud de sa différence ou de son chevauchement encore sélectionné. Après un saut vers un nom de
+    l'outline, N et P partent de la différence sélectionnée s'il y en a une, sinon de l'écran.
   </p>
   <p>
     Un clic sur un nom amène son en-tête, du côté affiché, à 40 px du haut du diff, ou aussi près que possible en fin
@@ -216,8 +216,8 @@
   <p>
     Le triangle ▾ d'une division ou d'une section la réduit d'un clic, comme dans RDz, et ▸ la développe : ses
     nœuds disparaissent de l'outline, et Ctrl+F ne les trouve plus. L'outline est toute développée à chaque nouveau
-    diff net, et ce que tu as réduit n'est retenu nulle part. Le nœud mis en évidence développe ses parents réduits,
-    comme « Lier à l'éditeur » dans RDz.
+    diff net, et quand tu passes à l'autre côté ou à une autre source ; ce que tu as réduit n'est retenu nulle part.
+    Le nœud mis en évidence développe ses parents réduits, comme « Lier à l'éditeur » dans RDz.
   </p>
   <p>
     Au clavier, Tab mène à l'outline, sur le nœud mis en évidence, ou à défaut sur le premier. ↑ et ↓ passent d'un

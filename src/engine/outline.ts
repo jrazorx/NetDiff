@@ -4,6 +4,7 @@
 
 import { TOKEN_KINDS, type SourceTokens, type TokenKind } from '../cobol-lexer';
 import type { Outline, OutlineNode, OutlineNodeKind } from './index';
+import { firstIndex } from './sorted';
 
 /** Le rang de chaque genre de nœud : un en-tête ferme les nœuds ouverts de même rang ou de rang plus profond. */
 const RANK: Readonly<Record<OutlineNodeKind, number>> = { division: 0, declaratives: 1, section: 2, paragraph: 3 };
@@ -11,7 +12,7 @@ const RANK: Readonly<Record<OutlineNodeKind, number>> = { division: 0, declarati
 /** Les mots qui précèdent `DIVISION` dans un en-tête de division. */
 const DIVISION_WORDS: ReadonlySet<string> = new Set(['IDENTIFICATION', 'ID', 'ENVIRONMENT', 'DATA', 'PROCEDURE']);
 
-/** Largeur de la zone A, colonnes 8 à 11 : un en-tête y commence. */
+/** Largeur de la zone A, colonnes 8 à 11 : un en-tête y commence, avant la colonne B. */
 const AREA_A_WIDTH = 4;
 
 /** Un en-tête lu sur une ligne, ou la ligne `END DECLARATIVES`, qui ferme les DECLARATIVES. */
@@ -73,14 +74,7 @@ export function deepestNode(outline: Outline, line: number | null): number | nul
 
 /** Le nombre de nœuds de `outline` dont l'en-tête n'est pas après la ligne `line` : les en-têtes sont dans l'ordre du texte. */
 export function headersUpTo(outline: Outline, line: number): number {
-  let low = 0;
-  let high = outline.length;
-  while (low < high) {
-    const middle = (low + high) >> 1;
-    if (outline[middle]!.line <= line) low = middle + 1;
-    else high = middle;
-  }
-  return low;
+  return firstIndex(outline, (node) => node.line > line);
 }
 
 /** L'en-tête que porte la ligne `text`, dont `words` lit les mots, ou null : il commence en zone A d'une ligne de code. */
@@ -142,9 +136,9 @@ class LineWords {
     this.#take();
     const indicator = this.#kind();
     if (indicator !== 'indicator' && indicator !== 'debug-indicator') return null;
-    const areaB = this.#take() + AREA_A_WIDTH;
+    const columnB = this.#take() + AREA_A_WIDTH;
     while (this.#kind() === 'whitespace') this.#take();
-    return this.#start < areaB ? this.next() : null;
+    return this.#start < columnB ? this.next() : null;
   }
 
   /** Le mot suivant, après les blancs. */

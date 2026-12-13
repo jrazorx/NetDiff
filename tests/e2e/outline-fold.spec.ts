@@ -5,7 +5,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { PGM0, PGM0_LINES, text } from '../cobol/pgm0.ts';
 import { lowContrastTexts } from './contrast.ts';
-import { expect, test, type NetDiffPage } from './fixtures.ts';
+import { expect, scrollerOf, test, type NetDiffPage } from './fixtures.ts';
 
 /**
  * L'Après de PGM0 : `MOVE 'E001' TO WS-ERR` devient `MOVE 'E010' TO WS-ERR`, dans 2000-TRAITER, et 1000-INIT
@@ -145,12 +145,9 @@ test.describe('le panneau et l’outline repliés ensemble', () => {
   test.use({ viewport: { width: 1440, height: 720 } });
 
   /** La largeur visible de la zone qui défile du diff, et celle de son document. */
-  function scrollerWidths(app: NetDiffPage): Promise<{ visible: number; document: number }> {
-    return app.difference(1).evaluate((difference) => {
-      let scroller = difference.parentElement!;
-      while (getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement!;
-      return { visible: scroller.clientWidth, document: scroller.scrollWidth };
-    });
+  async function scrollerWidths(app: NetDiffPage): Promise<{ visible: number; document: number }> {
+    const scroller = await scrollerOf(app.difference(1));
+    return scroller.evaluate((scroller) => ({ visible: scroller.clientWidth, document: scroller.scrollWidth }));
   }
 
   test('le diff prend toute la largeur, d’une bande à l’autre : le côte à côte y tient en entier', async ({ app, page }) => {

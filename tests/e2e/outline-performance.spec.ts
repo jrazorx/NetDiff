@@ -5,12 +5,17 @@
 // Playwright parcourt les 230 000 éléments du diff et coûte lui-même plusieurs secondes. Étiquette @perf : ces
 // mesures tournent à part, un seul worker à la fois (script test:e2e).
 
-import type { Locator, Page } from '@playwright/test';
+import type { ElementHandle, Locator, Page } from '@playwright/test';
 import { outlineChain, syntheticChangeSet } from '../cobol/volume.ts';
-import { expect, test } from './fixtures.ts';
+import { expect, scrollerOf, test } from './fixtures.ts';
 
 /** Un défilement rapide : un écran par frame, pendant 240 frames. */
 const FRAMES = 240;
+
+// La trace d'un échec garde les actions, la console et les captures d'écran, mais pas les instantanés du DOM : sur
+// ces 230 000 éléments, Playwright en prenait avant et après chaque action, sept fois la durée des tests (2,3 min
+// au lieu de 20 s par navigateur), et son traceur gardait lui-même de la mémoire et du travail dans la page mesurée.
+test.use({ trace: { mode: 'retain-on-failure', snapshots: false } });
 
 /**
  * Un programme fictif de 50 000 lignes, ses quatre divisions, 300 sections et plus de 6 000 paragraphes, et la
@@ -21,6 +26,14 @@ const CHAIN = outlineChain(50_000, 3, { from: 10_000, to: 40_000 });
 
 /** La colonne de l'outline : ses boutons Base et Après, et son arbre. */
 const OUTLINE = 'aside[aria-label="Outline"]';
+
+/**
+ * La zone qui défile du diff, trouvée depuis sa première différence par un sélecteur CSS : un sélecteur de rôle
+ * parcourrait les 230 000 éléments du diff.
+ */
+function diffScroller(page: Page): Promise<ElementHandle<HTMLElement>> {
+  return scrollerOf(page.locator('[role=group][aria-label^="Différence"]').first());
+}
 
 test('le diff net d’une chaîne de 50 000 lignes se calcule avec ses outlines et leurs repères en moins de 1,5 s dans le Worker', { tag: '@perf' }, async ({
   app,
@@ -105,8 +118,8 @@ test('l’outline d’une source de 50 000 lignes s’affiche avec le diff net, 
   expect(base.tree).toEqual({ name: 'Outline de la base reconstituée', nodes: CHAIN.nodes.reconstructedBase });
   expect(after.tree).toEqual({ name: "Outline de l'Après", nodes: CHAIN.nodes.after });
   expect(unified.tree).toEqual(after.tree);
-  // Mesuré seul (Edge et Chrome) : l'affichage en 1,2 à 1,4 s, comme celui du diff seul (performance.spec.ts,
-  // même budget) ; l'autre côté en 60 à 70 ms, ses 6 500 nœuds repris en place ; la vue unifiée en 0,75 à 1 s.
+  // Mesuré seul (Edge et Chrome) : l'affichage en 1,2 à 1,3 s, comme celui du diff seul (performance.spec.ts,
+  // même budget) ; l'autre côté en 50 ms, ses 6 500 nœuds repris en place ; la vue unifiée en 0,4 s.
   expect(display.ms).toBeLessThan(3_000);
   expect(base.ms).toBeLessThan(200);
   expect(after.ms).toBeLessThan(200);
@@ -121,7 +134,8 @@ test('sur 50 000 lignes, un clic dans le code met en évidence son paragraphe da
   const [changeSet] = CHAIN.changeSets;
   await app.open();
   await app.pasteChangeSet(changeSet!.before, changeSet!.after);
-  await expect(app.outlineNode('PROCEDURE DIVISION')).toBeAttached({ timeout: 30_000 });
+  const division = `${OUTLINE} [role=treeitem][aria-label="PROCEDURE DIVISION"]`;
+  await page.waitForFunction((division) => document.querySelector(division), division, { timeout: 30_000 });
   // Un paragraphe modifié vers la fin de la source, loin du haut de l'outline : sa ligne modifiée, de chaque côté.
   const id = String(CHAIN.modified.at(-10)).padStart(5, '0');
 
@@ -135,7 +149,7 @@ test('sur 50 000 lignes, un clic dans le code met en évidence son paragraphe da
   // Un clic dans le code d'un côté montre l'outline de ce côté, et y met en évidence le paragraphe, en vue.
   expect(after.outline).toEqual({ tree: "Outline de l'Après", current: `P${id}-TRAITER`, inView: true });
   expect(base.outline).toEqual({ tree: 'Outline de la base reconstituée', current: `P${id}-TRAITER`, inView: true });
-  // Mesuré seul (Edge et Chrome) : 85 à 120 ms, en passant à l'autre côté compris.
+  // Mesuré seul (Edge et Chrome) : 70 à 110 ms, en passant à l'autre côté compris.
   expect(after.ms).toBeLessThan(300);
   expect(base.ms).toBeLessThan(300);
 });
@@ -149,10 +163,9 @@ test('un clic sur un paragraphe au milieu d’une zone repliée de 30 000 lignes
   await app.pasteChangeSet(changeSet!.before, changeSet!.after);
   const node = `${OUTLINE} [role=treeitem][aria-label="${paragraph}"]`;
   await page.waitForFunction((node) => document.querySelector(node), node, { timeout: 30_000 });
+  const scroller = await diffScroller(page);
 
-  const jump = await page.evaluate(async (paragraph) => {
-    let scroller = document.querySelector('[role=group][aria-label^="Différence"]')!.parentElement!;
-    while (getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement!;
+  const jump = await page.evaluate(async ({ paragraph, scroller }) => {
     // Son en-tête, dans le côté Après du diff : une ligne de la zone repliée, absente ou cachée avant le saut.
     const header = () => {
       const walker = document.createTreeWalker(scroller, NodeFilter.SHOW_TEXT);
@@ -179,7 +192,7 @@ test('un clic sur un paragraphe au milieu d’une zone repliée de 30 000 lignes
       fromTop: Math.round(shown.getBoundingClientRect().top - scroller.getBoundingClientRect().top),
       current: item.getAttribute('aria-current'),
     };
-  }, paragraph);
+  }, { paragraph, scroller });
 
   console.log(`Saut dans une zone repliée (${test.info().project.name}) : ${JSON.stringify(jump)}`);
   test.info().annotations.push({ type: 'performance', description: JSON.stringify({ ms: jump.ms }) });
@@ -187,7 +200,7 @@ test('un clic sur un paragraphe au milieu d’une zone repliée de 30 000 lignes
   // L'en-tête était replié ; le saut déplie sa zone et l'amène à 40 px du haut, à une rangée près.
   expect(jump).toMatchObject({ folded: true, visible: true, current: 'true' });
   expect(Math.abs(jump.fromTop - 40)).toBeLessThanOrEqual(20);
-  // Mesuré seul (Edge et Chrome) : 125 à 140 ms, la zone dépliée comprise.
+  // Mesuré seul (Edge et Chrome) : 90 à 100 ms, la zone dépliée comprise.
   expect(jump.ms).toBeLessThan(400);
 });
 
@@ -197,12 +210,12 @@ test('les milliers de nœuds de l’outline d’une source de 50 000 lignes pès
 }) => {
   test.setTimeout(120_000);
   const [changeSet] = CHAIN.changeSets;
-  // Les mêmes textes, chaque ligne de la zone A décalée en zone B : le même diff net, les mêmes mots, mais aucun
+  // Les mêmes textes, chaque ligne de la zone A décalée en colonne B : le même diff net, les mêmes mots, mais aucun
   // en-tête, donc aucun nœud d'outline.
   const unheaded = (text: string) => text.replace(/^ {7}(?=\S)/gm, ' '.repeat(11));
   await app.open();
   await app.pasteChangeSet(unheaded(changeSet!.before), unheaded(changeSet!.after));
-  const empty = (outline: string) => document.querySelector(`${outline} .empty`)?.textContent?.startsWith('Rien à montrer');
+  const empty = (outline: string) => document.querySelector(outline)?.textContent?.includes("Rien à montrer : l'Après n'a ni division");
   await page.waitForFunction(empty, OUTLINE, { timeout: 30_000 });
   const without = await retained(page);
 
@@ -216,8 +229,8 @@ test('les milliers de nœuds de l’outline d’une source de 50 000 lignes pès
   console.log(`Mémoire de l'outline (${test.info().project.name}) : ${JSON.stringify(measures)}`);
   test.info().annotations.push({ type: 'performance', description: JSON.stringify(measures) });
 
-  // Mesuré : 10 Mo (Edge et Chrome), l'outline des deux côtés comprise. Un état réactif par nœud (un {#each} de
-  // Svelte) en gardait 40, que le ramasse-miettes parcourait en construisant la vue unifiée.
+  // Mesuré : 1 à 2,6 Mo (Edge et Chrome), l'outline des deux côtés comprise. Un état réactif par nœud (un {#each}
+  // de Svelte) en gardait 31 à 33, que le ramasse-miettes parcourait en construisant la vue unifiée.
   expect(measures.megabytes).toBeLessThan(20);
 });
 
@@ -237,8 +250,8 @@ test('l’outline ouverte ne ralentit pas le défilement d’une source de 45 00
   console.log(`Défilement et outline (${test.info().project.name}) : ${JSON.stringify(measures)}`);
   test.info().annotations.push({ type: 'performance', description: JSON.stringify(measures) });
 
-  // Mesuré seul (Edge et Chrome) : 10 à 11 ms par frame dans les deux cas. Une outline que chaque frame du diff
-  // redessine en ajoutait 6 (+ 55 %).
+  // Mesuré seul (Edge et Chrome) : 7,5 à 8 ms par frame dans les deux cas. Une outline que chaque frame du diff
+  // redessine en ajoutait plus de la moitié (+ 55 %).
   expect(open.median).toBeLessThan(folded.median * 1.25);
 });
 
@@ -295,10 +308,10 @@ async function pasteAndWait(zone: Locator, text: string, nodes: number): Promise
  * l'outline : le nom de l'arbre, le nœud mis en évidence, et s'il est en entier dans la zone où l'arbre défile.
  */
 async function clickAndHighlight(page: Page, word: string): Promise<{ ms: number; outline: HighlightedNode }> {
-  return page.evaluate(async (word) => {
+  const scroller = await diffScroller(page);
+  const treeScroller = await scrollerOf(page.locator(`${OUTLINE} [role=tree]`));
+  return page.evaluate(async ({ word, scroller, treeScroller }) => {
     const nextPaint = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
-    let scroller = document.querySelector('[role=group][aria-label^="Différence"]')!.parentElement!;
-    while (getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement!;
     const walker = document.createTreeWalker(scroller, NodeFilter.SHOW_TEXT);
     let node = walker.nextNode();
     while (node && !node.textContent!.includes(word)) node = walker.nextNode();
@@ -321,7 +334,7 @@ async function clickAndHighlight(page: Page, word: string): Promise<{ ms: number
     const tree = document.querySelector('aside[aria-label="Outline"] [role=tree]')!;
     const current = tree.querySelector('[aria-current="true"]');
     const item = current?.getBoundingClientRect();
-    const view = tree.parentElement!.getBoundingClientRect();
+    const view = treeScroller.getBoundingClientRect();
     return {
       ms,
       outline: {
@@ -330,7 +343,7 @@ async function clickAndHighlight(page: Page, word: string): Promise<{ ms: number
         inView: !!item && item.top >= view.top && item.bottom <= view.bottom,
       },
     };
-  }, word);
+  }, { word, scroller, treeScroller });
 }
 
 /**
@@ -369,9 +382,8 @@ async function retained(page: Page): Promise<{ heap: number; nodes: number }> {
  * fréquence de l'écran.
  */
 async function renderingCost(page: Page): Promise<{ median: number; p95: number }> {
-  return page.evaluate(async (frames) => {
-    let scroller = document.querySelector('[role=group][aria-label^="Différence"]')!.parentElement!;
-    while (getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement!;
+  const scroller = await diffScroller(page);
+  return page.evaluate(async ({ frames, scroller }) => {
     scroller.scrollTop = 0;
     await new Promise(requestAnimationFrame);
     const channel = new MessageChannel();
@@ -395,5 +407,5 @@ async function renderingCost(page: Page): Promise<{ median: number; p95: number 
     const sorted = [...durations].sort((a, b) => a - b);
     const round = (ms: number) => Math.round(ms * 10) / 10;
     return { median: round(sorted[Math.floor(sorted.length / 2)]!), p95: round(sorted[Math.floor(sorted.length * 0.95)]!) };
-  }, FRAMES);
+  }, { frames: FRAMES, scroller });
 }

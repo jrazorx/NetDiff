@@ -6,7 +6,7 @@ import type { LaunchOptions, Page } from '@playwright/test';
 import { PGM0, replaceLine, text } from '../cobol/pgm0.ts';
 import { syntheticChangeSet } from '../cobol/volume.ts';
 import { lowContrastTexts } from './contrast.ts';
-import { expect, test as base, type NetDiffPage } from './fixtures.ts';
+import { expect, OUTLINE_WIDTH, test as base, type NetDiffPage } from './fixtures.ts';
 import { colorsIn } from './pixels.ts';
 import { ribbonMismatches } from './ribbon.ts';
 
@@ -22,10 +22,9 @@ const test = base.extend<object, { launchOptions: LaunchOptions }>({
   ],
 });
 
-// Un écran de portable, plus la colonne de l'outline (260 px, ADR-0008) : le côte à côte (environ 1 150 px)
-// ne tient pas en entier entre le panneau ouvert et l'outline, mais tient entre la bande du panneau replié et
-// l'outline.
-test.use({ viewport: { width: 1626, height: 720 } });
+// Un écran de portable, plus la colonne de l'outline (ADR-0008) : le côte à côte (environ 1 150 px) ne tient
+// pas en entier entre le panneau ouvert et l'outline, mais tient entre la bande du panneau replié et l'outline.
+test.use({ viewport: { width: 1366 + OUTLINE_WIDTH, height: 720 } });
 
 /** PGM0 dont `MOVE 'E001' TO WS-ERR` (ligne 15) devient `MOVE 'E010' TO WS-ERR`. */
 const E010 = text(replaceLine(14, "              MOVE 'E010' TO WS-ERR"));

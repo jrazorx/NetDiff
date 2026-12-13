@@ -3,16 +3,11 @@
 // un saut y mettent en évidence leur nœud, du côté affiché, sans changer de côté. COBOL synthétique uniquement
 // (ADR-0002).
 
-import type { Locator } from '@playwright/test';
 import { OVERLAP_CHAIN } from '../cobol/overlap-chain.ts';
 import { PGM0, replaceLine, text } from '../cobol/pgm0.ts';
 import { clickWord } from './click-word.ts';
-import { expect, test, type NetDiffPage } from './fixtures.ts';
-
-/** `count` instructions toutes différentes, en zone B : de quoi remplir un paragraphe. */
-function statements(paragraph: string, count: number): string[] {
-  return Array.from({ length: count }, (_, i) => `           DISPLAY '${paragraph} ${i + 1}'`);
-}
+import { expect, OUTLINE_WIDTH, test, type NetDiffPage } from './fixtures.ts';
+import { afterLine, statements } from './outline-helpers.ts';
 
 /** Un programme fictif : une donnée, WS-NB, et quatre paragraphes assez longs pour être repliés. */
 const BEFORE_LINES = [
@@ -59,13 +54,8 @@ async function openNetDiff(app: NetDiffPage): Promise<void> {
   await expect(app.outlineNode('1000-AJOUT')).toBeVisible();
 }
 
-/** La ligne de l'Après qui contient exactement `text` : la seconde du côte à côte. */
-function afterLine(app: NetDiffPage, text: string): Locator {
-  return app.line(text).last();
-}
-
 // Assez large pour les deux colonnes du côte à côte, à côté du panneau et de l'outline.
-test.use({ viewport: { width: 1860, height: 720 } });
+test.use({ viewport: { width: 1600 + OUTLINE_WIDTH, height: 720 } });
 
 test.describe('la mise en évidence suit la navigation', () => {
   test('N et P mettent en évidence le nœud de la différence sélectionnée, du côté affiché, sans changer de côté', async ({ app, page }) => {
@@ -120,6 +110,28 @@ test.describe('la mise en évidence suit la navigation', () => {
     await app.marker(1).click();
     await expect(app.outlineNode('1000-AJOUT')).toHaveAttribute('aria-current', 'true');
     await expect(app.outlineTree).toHaveAccessibleName("Outline de l'Après");
+  });
+
+  test('un clic sur le numéro d’une ligne d’une différence la sélectionne, et met en évidence le nœud de sa première ligne du côté affiché, sans changer de côté', async ({
+    app,
+  }) => {
+    await openNetDiff(app);
+    await afterLine(app, "DISPLAY 'DEBUT 18'").click();
+    await expect(app.outlineNode('0000-DEBUT')).toHaveAttribute('aria-current', 'true');
+    // Une ligne de 3000-CONTROLER, supprimé en entier : la différence 2 n'a aucune ligne dans l'Après.
+    const deleted = app.line("DISPLAY 'CONTROLER 5'");
+    await deleted.scrollIntoViewIfNeeded();
+    const box = (await deleted.boundingBox())!;
+    expect(await app.lineNumber(deleted), 'le clic tombe sur son numéro').not.toBe('');
+
+    await app.page.mouse.click(box.x - 8, box.y + box.height / 2);
+
+    await expect(app.difference(2)).toHaveAttribute('aria-current', 'true');
+    await expect(app.outlineTree, 'un numéro n’est pas du code : le côté reste').toHaveAccessibleName("Outline de l'Après");
+    await expect(app.outlineNode('2000-TRAITER'), 'une suppression vue depuis l’Après : la ligne juste au-dessus').toHaveAttribute(
+      'aria-current',
+      'true',
+    );
   });
 
   test('C et ⇧C, un clic sur le repère d’un chevauchement, sur la barre de son bandeau ou sur son losange mettent en évidence son nœud', async ({

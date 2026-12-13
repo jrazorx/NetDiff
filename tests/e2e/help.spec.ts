@@ -153,7 +153,7 @@ test('l’aide dit que l’outline suit la navigation, sans changer de côté', 
 
   await expect(help).toContainText("L'outline suit aussi la navigation, sans changer de côté");
   await expect(help).toContainText(
-    "N et P, un clic sur le ruban, C et ⇧C, un clic sur le repère d'un chevauchement ou sur la barre de son bandeau mettent en évidence le nœud de la différence ou du chevauchement sélectionné",
+    "N et P, un clic sur le ruban ou sur le numéro d'une ligne d'une différence, C et ⇧C, un clic sur le repère d'un chevauchement ou sur la barre de son bandeau mettent en évidence le nœud de la différence ou du chevauchement sélectionné",
   );
   await expect(help).toContainText("la ligne juste au-dessus de l'endroit où manquent ses lignes");
   await expect(help).toContainText("F7 et ⇧F7, celui de l'occurrence atteinte");
@@ -169,7 +169,9 @@ test('l’aide décrit l’arbre de l’outline : réduire et développer un nœ
   const help = await openHelp(page);
 
   await expect(help).toContainText("Le triangle ▾ d'une division ou d'une section la réduit d'un clic, comme dans RDz, et ▸ la développe");
-  await expect(help).toContainText("L'outline est toute développée à chaque nouveau diff net, et ce que tu as réduit n'est retenu nulle part");
+  await expect(help).toContainText(
+    "L'outline est toute développée à chaque nouveau diff net, et quand tu passes à l'autre côté ou à une autre source ; ce que tu as réduit n'est retenu nulle part",
+  );
   await expect(help).toContainText("Le nœud mis en évidence développe ses parents réduits, comme « Lier à l'éditeur » dans RDz");
   await expect(help).toContainText("Tab mène à l'outline, sur le nœud mis en évidence, ou à défaut sur le premier");
   await expect(help).toContainText("↑ et ↓ passent d'un nœud à l'autre, → développe un nœud ou va à son premier enfant, ← le réduit ou va à son parent");

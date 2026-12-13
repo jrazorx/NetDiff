@@ -7,7 +7,7 @@
 // et erreurs non rattrapées.
 // À la fin du test, tout doit être vide. Un test qui provoque exprès un signal le relève avec `drain()`.
 
-import { test as base, expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { test as base, expect, type BrowserContext, type ElementHandle, type Locator, type Page } from '@playwright/test';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -15,6 +15,24 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 /** Le fichier construit, ouvert comme par un double-clic. */
 export const FILE_URL = pathToFileURL(fileURLToPath(new URL('../../dist/index.html', import.meta.url))).href;
+
+/**
+ * La largeur de la colonne de l'outline, à droite du diff (ADR-0008). Un test qui fixe sa fenêtre pour la largeur
+ * du diff l'élargit d'autant : la colonne du diff y garde la largeur qu'elle avait avant l'outline.
+ */
+export const OUTLINE_WIDTH = 260;
+
+/**
+ * La zone qui défile autour de l'élément de `locator` : son plus proche ancêtre qui défile en hauteur. Celle du
+ * diff pour une ligne ou une différence, celle de l'arbre pour l'outline.
+ */
+export function scrollerOf(locator: Locator): Promise<ElementHandle<HTMLElement>> {
+  return locator.evaluateHandle((element) => {
+    let scroller = element.parentElement!;
+    while (getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement!;
+    return scroller;
+  });
+}
 
 /**
  * Les pages internes du navigateur, servies par le navigateur lui-même et jamais par le réseau, que

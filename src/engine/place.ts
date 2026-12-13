@@ -1,7 +1,8 @@
 // La place d'une différence ou d'un chevauchement d'un côté du diff net (spec #46) : la ligne de ce côté où
 // l'outline le situe, pour y mettre en évidence le nœud qui la contient, et y poser ses repères.
 
-import type { Difference, NetDiff, NetDiffTarget } from './index';
+import type { Difference, DifferencesAndOverlaps, NetDiffTarget, SideKind } from './index';
+import { firstIndex } from './sorted';
 
 /**
  * La place d'une différence ou d'un chevauchement du côté `side` : sa première ligne de ce côté ; quand il n'en
@@ -10,8 +11,8 @@ import type { Difference, NetDiff, NetDiffTarget } from './index';
  * null quand il se place en tête de source.
  */
 export function placeOn(
-  { differences, overlaps }: Pick<NetDiff, 'differences' | 'overlaps'>,
-  side: 'base' | 'after',
+  { differences, overlaps }: DifferencesAndOverlaps,
+  side: SideKind,
   target: NetDiffTarget,
 ): number | null {
   if (target.overlap === undefined) {
@@ -34,13 +35,6 @@ function lineAbove(line: number): number | null {
 
 /** La ligne de l'Après qui montre la ligne de contexte `line` de la base : décalée par les différences qui la précèdent. */
 function afterOfContext(differences: readonly Difference[], line: number): number {
-  let low = 0;
-  let high = differences.length;
-  while (low < high) {
-    const middle = (low + high) >> 1;
-    if (differences[middle]!.base.end <= line) low = middle + 1;
-    else high = middle;
-  }
-  const previous = differences[low - 1];
+  const previous = differences[firstIndex(differences, (difference) => difference.base.end > line) - 1];
   return previous ? line - previous.base.end + previous.after.end : line;
 }

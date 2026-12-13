@@ -1,9 +1,8 @@
 // Les textes de l'affichage, en français, avec le vocabulaire du glossaire. Les numéros de ligne
 // s'écrivent sans séparateur de milliers, comme dans la marge du diff et dans RDz.
 
-import type { Difference, DifferenceKind, LineRange, NetDiff, Overlap, OverlapEvent, OverlapNature } from '../engine';
+import type { Difference, DifferenceKind, LineRange, NetDiff, Overlap, OverlapEvent, OverlapNature, SideKind } from '../engine';
 import type { UnchangedItem } from './display-items';
-import type { SideKind } from './occurrences';
 
 /**
  * Le nom des deux côtés d'un diff : seul, dans une barre de repli (« base 1–9 »), et après « de »

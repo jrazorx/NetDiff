@@ -62,6 +62,12 @@ export interface Difference {
   readonly after: LineRange;
 }
 
+/**
+ * Un côté du diff net : la base reconstituée (`base`), ou l'Après du dernier change set (`after`). Ce que le
+ * diff net tient pour chacun est rangé sous `reconstructedBase` et `after` : `ofSide` le lit par son côté.
+ */
+export type SideKind = 'base' | 'after';
+
 export interface NetDiff {
   /**
    * Les lignes de la base reconstituée, telles que collées (colonnes 1-6 et 73-80 comprises), sans fin
@@ -166,6 +172,9 @@ export interface ChangedWords {
 /**
  * L'outline d'un côté du diff net : ses nœuds dans l'ordre du texte, chacun après son parent. Une liste plate
  * d'objets simples, qui passe du Worker à la page par clonage structuré : ce qu'on en lit passe par des fonctions.
+ * Des objets, et non les tableaux typés que recommande docs/research/stack-technique.md (§3.3) pour les échanges
+ * avec le Worker : quelques milliers de nœuds, dont le calcul et le clonage tiennent dans le budget du diff net
+ * (mesuré sur 50 000 lignes par tests/e2e/outline-performance.spec.ts).
  */
 export type Outline = readonly OutlineNode[];
 
@@ -211,6 +220,9 @@ export interface OutlineNode {
  * nœud marqué est modifié, sauf s'il est lui-même ajouté ou supprimé.
  */
 export type OutlineMark = 'added' | 'deleted' | 'modified';
+
+/** Les différences et les chevauchements du diff net : ce d'où se tirent leurs places d'un côté, et les repères de l'outline. */
+export type DifferencesAndOverlaps = Pick<NetDiff, 'differences' | 'overlaps'>;
 
 /** Une différence ou un chevauchement du diff net, par rang : ce dont `placeOn` donne la place d'un côté. */
 export type NetDiffTarget =
@@ -286,7 +298,7 @@ export type OverlapPlace = OverlapOnLines | OverlapBanner;
  */
 export interface OverlapOnLines {
   readonly kind: 'lines';
-  readonly side: 'base' | 'after';
+  readonly side: SideKind;
   readonly lines: LineRange;
 }
 
@@ -497,5 +509,15 @@ export { originOf, sideName, splitLines, stateOrigins } from './chain-states';
  */
 export { deepestNode } from './outline';
 export { placeOn } from './place';
+/**
+ * `ofSide` : ce que le diff net tient pour un côté (ses lignes, ses jetons, son outline), lu par le nom du côté.
+ * `otherSide` : l'autre côté.
+ */
+export { ofSide, otherSide } from './sides';
+/**
+ * `firstIndex` : le rang du premier élément d'un tableau trié qui vérifie un test, par dichotomie ; les lignes du
+ * diff net, et ce qui s'y place (différences, nœuds de l'outline, éléments affichés), sont dans l'ordre du texte.
+ */
+export { firstIndex } from './sorted';
 /** `SideText` : un côté du diff net, ses lignes et leurs jetons de l'analyseur lexical. */
 export type { SideText } from './line-pairs';

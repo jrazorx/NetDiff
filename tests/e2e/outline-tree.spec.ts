@@ -5,9 +5,9 @@
 // gardent leur effet quand le focus y est. COBOL synthétique uniquement (ADR-0002).
 
 import { OVERLAP_CHAIN } from '../cobol/overlap-chain.ts';
-import { text } from '../cobol/pgm0.ts';
+import { PGM0, replaceLine, text } from '../cobol/pgm0.ts';
 import { clickWord } from './click-word.ts';
-import { expect, test } from './fixtures.ts';
+import { expect, OUTLINE_WIDTH, scrollerOf, test } from './fixtures.ts';
 
 /** Un programme fictif : une division sans enfant, une autre avec une section, et deux sections de paragraphes. */
 const BEFORE_LINES = [
@@ -58,7 +58,7 @@ const LONG_BEFORE = longProgram('FIN');
 const LONG_AFTER = longProgram('FIN DU PROGRAMME');
 
 // Assez large pour les deux colonnes du côte à côte, à côté du panneau et de l'outline.
-test.use({ viewport: { width: 1860, height: 720 } });
+test.use({ viewport: { width: 1600 + OUTLINE_WIDTH, height: 720 } });
 
 test.describe('réduire et développer', () => {
   test('une section, puis une division, se réduisent et se développent d’un clic sur leur triangle, sans saut', async ({ app }) => {
@@ -108,6 +108,31 @@ test.describe('réduire et développer', () => {
     await expect(app.outlineNode('DATA DIVISION')).toHaveAttribute('aria-expanded', 'true');
     await expect(app.outlineNode('TRAITEMENT SECTION')).toHaveAttribute('aria-expanded', 'true');
     await expect(app.outlineNode('WORKING-STORAGE SECTION')).toBeVisible();
+    await expect(app.outlineNode('2000-TRAITER')).toBeVisible();
+  });
+
+  test('passer à l’autre côté, ou à une autre source, puis revenir, redéveloppe tout : ce qui était réduit n’est pas retrouvé', async ({ app }) => {
+    await app.openChangeSet(BEFORE, AFTER);
+    await app.outlineSide('Base').click();
+    await app.outlineTwisty('TRAITEMENT SECTION').click();
+    await expect(app.outlineNode('2000-TRAITER')).toBeHidden();
+
+    await app.outlineSide('Après').click();
+    await expect(app.outlineNode('TRAITEMENT SECTION')).toHaveAttribute('aria-expanded', 'true');
+    await app.outlineSide('Base').click();
+
+    await expect(app.outlineTree).toHaveAccessibleName('Outline de la base reconstituée');
+    await expect(app.outlineNode('TRAITEMENT SECTION'), 'de retour sur la base').toHaveAttribute('aria-expanded', 'true');
+    await expect(app.outlineNode('2000-TRAITER')).toBeVisible();
+
+    await app.outlineTwisty('TRAITEMENT SECTION').click();
+    await expect(app.outlineNode('2000-TRAITER')).toBeHidden();
+    await app.addSource();
+    await app.pasteChangeSet(PGM0, text(replaceLine(17, '           ADD 2 TO WS-CPT')));
+    await expect(app.outlineNode('9000-ERREUR')).toBeVisible();
+    await app.sourceRow('PGMARB').click();
+
+    await expect(app.outlineNode('TRAITEMENT SECTION'), 'de retour sur la source').toHaveAttribute('aria-expanded', 'true');
     await expect(app.outlineNode('2000-TRAITER')).toBeVisible();
   });
 
@@ -259,6 +284,18 @@ test.describe('au clavier', () => {
     await expect(app.outlineNode('2000-TRAITER')).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(app.outlineNode('3000-CONTROLER')).toBeFocused();
+  });
+
+  test('Espace ne saute pas au nœud : comme ailleurs dans la page, il fait défiler l’outline', async ({ app, page }) => {
+    await app.openChangeSet(LONG_BEFORE, LONG_AFTER);
+    const scroll = await scrollerOf(app.outlineTree);
+    await app.outlineNode('DEBUT SECTION').focus();
+
+    await page.keyboard.press(' ');
+
+    await expect.poll(() => scroll.evaluate((element) => element.scrollTop), 'la colonne défile').toBeGreaterThan(0);
+    await expect(app.outlineTree.locator('[aria-current]'), 'aucun saut').toHaveCount(0);
+    await expect(app.outlineNode('DEBUT SECTION')).toBeFocused();
   });
 
   test('avec le focus dans l’arbre, N/P, C/⇧C, F7/⇧F7 et Échap gardent leur effet, et une lettre tapée ne déplace pas le focus', async ({

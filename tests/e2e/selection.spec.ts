@@ -7,7 +7,7 @@ import type { Locator } from '@playwright/test';
 import { text } from '../cobol/pgm0.ts';
 import { clickBlank, clickWord } from './click-word.ts';
 import { paintedBackground } from './contrast.ts';
-import { expect, test, type NetDiffPage } from './fixtures.ts';
+import { expect, OUTLINE_WIDTH, test, type NetDiffPage } from './fixtures.ts';
 import { lit, litLines } from './lit-occurrences.ts';
 import { hex } from './pixels.ts';
 import { doubleClick, selectAcross, selectedText, selectText } from './select-text.ts';
@@ -48,8 +48,8 @@ function occurrenceCount(app: NetDiffPage): Locator {
 /** Ouvre le diff net du programme fictif. */
 const open = (app: NetDiffPage) => app.openChangeSet(text(BEFORE_LINES), text(AFTER_LINES));
 
-// La colonne du diff garde la même largeur à côté du panneau et de l'outline (260 px, ADR-0008).
-test.use({ viewport: { width: 1660, height: 1000 } });
+// La colonne du diff garde la même largeur à côté du panneau et de l'outline (ADR-0008).
+test.use({ viewport: { width: 1400 + OUTLINE_WIDTH, height: 1000 } });
 
 test('une sous-chaîne sélectionnée s’allume dans un nom, un littéral et un commentaire, sans la casse, des deux côtés et en vue unifiée', async ({
   app,
@@ -128,7 +128,7 @@ test('rien ne s’allume pour un caractère seul, plus de 200 caractères, des b
 });
 
 test.describe('affichage', () => {
-  test.use({ viewport: { width: 1660, height: 420 } });
+  test.use({ viewport: { width: 1400 + OUTLINE_WIDTH, height: 420 } });
 
   test('le fond, les repères du ruban et la ligne d’état sont ceux du clic sur un mot', async ({ app, page }) => {
     await open(app);

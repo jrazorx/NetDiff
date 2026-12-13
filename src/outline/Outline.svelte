@@ -9,8 +9,7 @@
 -->
 <script lang="ts">
   import { tick, untrack } from 'svelte';
-  import type { SideKind } from '../diff-view/diff-view';
-  import type { Outline } from '../engine';
+  import type { Outline, SideKind } from '../engine';
   import { TreeItems, type TreeShape } from './tree-items';
 
   interface Props {
@@ -21,20 +20,21 @@
     /** Le nœud courant, mis en évidence, par son rang dans l'outline, ou null. */
     current: number | null;
     /**
-     * Le nombre de lignes désignées dans le diff : à chacune, le nœud courant développe ses parents réduits et défile
+     * Le compte des lignes désignées dans le diff : à chacune, le nœud courant développe ses parents réduits et défile
      * en vue, même s'il était déjà le nœud courant.
      */
-    designations: number;
+    designationCount: number;
     /** Un clic sur un nom : le saut vers l'en-tête du nœud de ce rang. */
     onJump: (node: number) => void;
     /** La bascule Base / Après : le côté demandé. */
     onSide: (side: SideKind) => void;
   }
 
-  let { outline, side, current, designations, onJump, onSide }: Props = $props();
+  let { outline, side, current, designationCount, onJump, onSide }: Props = $props();
 
-  /** Le côté dans les textes, avec son article. */
-  const sideName = $derived(side === 'base' ? 'la base reconstituée' : "l'Après");
+  /** Chaque côté dans les textes, avec son article. */
+  const SIDE_TEXTS: Readonly<Record<SideKind, string>> = { base: 'la base reconstituée', after: "l'Après" };
+  const sideText = $derived(SIDE_TEXTS[side]);
 
   /** La zone où l'arbre défile, et l'arbre : un élément par nœud, dans l'ordre de l'outline. */
   let scroll = $state<HTMLElement>();
@@ -53,7 +53,7 @@
   // Le nœud courant défile dans la colonne pour rester visible, à chaque ligne désignée, une fois le document à
   // jour : ses parents réduits développés, et aria-current posé sur lui.
   $effect(() => {
-    void designations;
+    void designationCount;
     if (current === null || !outline) return;
     const node = current;
     void tick().then(() => reveal(node));
@@ -84,31 +84,33 @@
   });
 
   /**
-   * Les nœuds réduits, par leur rang, et l'outline à laquelle ils appartiennent : une nouvelle outline (un autre
-   * diff net, l'autre côté) est toute développée. Rien n'en est retenu ailleurs (ADR-0002).
+   * Les nœuds réduits, par leur rang. Chaque outline qui s'affiche est toute développée : un autre diff net, l'autre
+   * côté, une autre source, même déjà vus. Rien n'en est retenu, ni ici ni ailleurs (ADR-0002).
    */
-  let folding = $state.raw<{ outline: Outline | null; collapsed: ReadonlySet<number> }>({ outline: null, collapsed: new Set() });
-  const collapsed = $derived(folding.outline === outline ? folding.collapsed : new Set<number>());
+  let collapsed = $derived.by((): ReadonlySet<number> => {
+    void outline;
+    return new Set();
+  });
 
   /** Réduit ou développe le nœud de ce rang. */
   function setCollapsed(node: number, value: boolean) {
     const next = new Set(collapsed);
     if (value) next.add(node);
     else next.delete(node);
-    folding = { outline, collapsed: next };
+    collapsed = next;
   }
 
   // Le nœud mis en évidence développe ses parents réduits, comme avec « Lier à l'éditeur » dans RDz, et ils le
   // restent ensuite : à chaque ligne désignée, même dans ce nœud. Avant le rendu : l'effet qui le fait défiler en
   // vue le trouve à sa place.
   $effect.pre(() => {
-    void designations;
+    void designationCount;
     if (current === null || !outline) return;
     const node = current;
     untrack(() => {
       const next = new Set(collapsed);
       for (let parent = outline[node]?.parent ?? null; parent !== null; parent = outline[parent]!.parent) next.delete(parent);
-      if (next.size < collapsed.size) folding = { outline, collapsed: next };
+      if (next.size < collapsed.size) collapsed = next;
     });
   });
 
@@ -206,9 +208,9 @@
   /**
    * Le clavier dans l'arbre, selon le motif d'arbre des ARIA Authoring Practices : ↑/↓ d'un nœud visible à
    * l'autre ; → développe un nœud réduit, ou va au premier enfant ; ← réduit un nœud développé, ou va au parent ;
-   * Début/Fin au premier et au dernier nœud visibles ; Entrée (ou Espace) saute à l'en-tête, le focus restant
-   * dans l'arbre. Aucune autre touche n'est retenue : pas de recherche à la frappe, et les raccourcis du diff (N,
-   * P, C, F7, Échap), écoutés sur le document, y gardent leur effet.
+   * Début/Fin au premier et au dernier nœud visibles ; Entrée saute à l'en-tête, le focus restant dans l'arbre.
+   * Aucune autre touche n'est retenue : pas de recherche à la frappe, Espace fait défiler la colonne comme ailleurs
+   * dans la page, et les raccourcis du diff (N, P, C, F7, Échap), écoutés sur le document, y gardent leur effet.
    */
   function onKey(event: KeyboardEvent, node: number) {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -238,7 +240,6 @@
         next = visibleFrom(hidden.length, -1);
         break;
       case 'Enter':
-      case ' ':
         onJump(node);
         break;
       default:
@@ -266,7 +267,7 @@
 {#if !outline}
   <p class="empty">L'outline s'affichera avec le diff net.</p>
 {:else if outline.length === 0}
-  <p class="empty">Rien à montrer : {sideName} n'a ni division, ni section, ni paragraphe.</p>
+  <p class="empty">Rien à montrer : {sideText} n'a ni division, ni section, ni paragraphe.</p>
 {:else}
   <!--
     L'arbre, à plat : un nœud par ligne, dans l'ordre du texte, son nom en retrait selon son niveau, ses repères à
@@ -282,7 +283,7 @@
     <ul
       class="tree"
       role="tree"
-      aria-label="Outline de {sideName}"
+      aria-label="Outline de {sideText}"
       bind:this={tree}
       onfocusin={(event) => (focused = nodeOf(event.target))}
       onfocusout={(event) => {

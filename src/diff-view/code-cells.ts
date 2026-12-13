@@ -5,7 +5,7 @@
 
 import type { DisplayItem } from './display-items';
 import type { Side } from './document';
-import type { SideKind } from './occurrences';
+import type { SideKind } from '../engine';
 
 /** La ligne que montre une cellule de code : son côté, et son rang. */
 export interface CellLine {

@@ -3,10 +3,10 @@
 // que la page en fait : le nœud le plus profond qui contient une ligne, et la place d'une différence ou d'un
 // chevauchement d'un côté.
 // COBOL synthétique uniquement (ADR-0002) : colonnes 1-6 à blanc, indicateur en colonne 7, zone A en
-// colonne 8, zone B en colonne 12.
+// colonne 8, instructions en colonne B (la colonne 12).
 
 import { describe, expect, test } from 'vitest';
-import { computeNetDiff, deepestNode, placeOn, type NetDiff, type NetDiffTarget, type Outline } from '../../src/engine/index.ts';
+import { computeNetDiff, deepestNode, ofSide, placeOn, type NetDiff, type NetDiffTarget, type Outline, type SideKind } from '../../src/engine/index.ts';
 import { OVERLAP_CHAIN } from '../cobol/overlap-chain.ts';
 import { PGM0, PGM0_LINES, text } from '../cobol/pgm0.ts';
 
@@ -308,9 +308,9 @@ describe('le nœud le plus profond qui contient une ligne', () => {
 
 describe('la place d’une différence ou d’un chevauchement d’un côté', () => {
   /** La place, en clair : l'indice de sa ligne de ce côté et son texte, ou null. */
-  function placed(netDiff: NetDiff, side: 'base' | 'after', target: NetDiffTarget): string | null {
+  function placed(netDiff: NetDiff, side: SideKind, target: NetDiffTarget): string | null {
     const line = placeOn(netDiff, side, target);
-    return line === null ? null : `${line} ${(side === 'base' ? netDiff.reconstructedBase : netDiff.after)[line]!.trim()}`;
+    return line === null ? null : `${line} ${ofSide(netDiff, side)[line]!.trim()}`;
   }
 
   // Le change set 1 ajoute MOVE SPACES TO WS-LIB, que le change set 2 réintroduit ; le change set 2 remet

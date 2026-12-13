@@ -15,7 +15,7 @@
 // Ses occurrences ont leur voie sur le ruban et leur compte dans la ligne d'état. F7 et ⇧F7 passent de
 // l'une à l'autre, par la navigation des différences, depuis le mot cliqué ou le texte sélectionné.
 
-import type { NetDiff } from '../engine';
+import type { NetDiff, SideKind } from '../engine';
 import { characterAt, domPoint, type CellLine, type CodeCells } from './code-cells';
 import { visibleRange } from './columns';
 import type { DisplayItem } from './display-items';
@@ -23,7 +23,7 @@ import { ROW_HEIGHT, type Side } from './document';
 import { countedRank, drawSearch, placeSearch, type PlacedOccurrences } from './highlight';
 import type { Layout } from './layout';
 import { step, type Screen } from './navigation';
-import { TextIndex, WordIndex, wordAround, type Search, type SideKind, type Word } from './occurrences';
+import { TextIndex, WordIndex, wordAround, type Search, type Word } from './occurrences';
 import type { OccurrenceLane, Ribbon } from './ribbon';
 import { occurrenceMarkerTitle, type HighlightSummary, type SideNames } from './texts';
 

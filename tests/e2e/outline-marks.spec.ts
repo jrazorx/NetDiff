@@ -61,10 +61,14 @@ const THEMES = [
   { theme: 'light', name: 'thème clair' },
 ] as const;
 
-/** Vérifie que le nœud `label` porte, dans l'ordre, les repères `names`, chacun visible, nommé et avec son infobulle. */
+/**
+ * Vérifie que le nœud `label` porte, dans l'ordre, les repères `names`, chacun visible, nommé et avec son infobulle,
+ * et que le lecteur d'écran les dit en description du nœud, qui garde son libellé pour nom.
+ */
 async function expectMarks(app: NetDiffPage, label: string, names: readonly string[]): Promise<void> {
   const marks = app.outlineMarks(label);
   await expect(marks, label).toHaveCount(names.length);
+  await expect(app.outlineNode(label), `${label} : ses repères, en description`).toHaveAccessibleDescription(names.join(' '));
   for (const [index, name] of names.entries()) {
     await expect(marks.nth(index), `${label} : ${name}`).toBeVisible();
     await expect(marks.nth(index), `${label} : ${name}`).toHaveAccessibleName(name);

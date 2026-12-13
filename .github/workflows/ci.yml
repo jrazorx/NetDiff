@@ -29,7 +29,10 @@ concurrency:
 jobs:
   verifier:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Sur les runners, le parcours Playwright prend environ 11 min, puis les mesures @perf environ 7, un seul
+    # worker à la fois pour qu'aucun test ne leur dispute le processeur : à 20 min, le job était coupé en pleine
+    # mesure. 30 min laissent sa marge à un runner lent, sans laisser tourner longtemps un job bloqué.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
